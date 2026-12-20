@@ -1,0 +1,82 @@
+#include "DSP/Analysis/StftProcessor.h"
+#include "DSP/Core/Windows.h"
+
+#include <algorithm>
+#include <cassert>
+
+namespace spectrair
+{
+void StftProcessor::prepare (int maxChannels, int fftOrder, int overlap)
+{
+    assert (maxChannels >= 1);
+    assert (overlap == 2 || overlap == 4 || overlap == 8);
+    fft.prepare (fftOrder);
+    n = 1 << fftOrder;
+    hop = n / overlap;
+    mask = n - 1;
+    maxCh = maxChannels;
+    makeSqrtHann (win, n);
+    synthesisScale = 2.0f * (float) hop / (float) n;
+    input.assign ((std::size_t) maxCh, std::vector<float> ((std::size_t) n, 0.0f));
+    accumulator.assign ((std::size_t) maxCh, std::vector<float> ((std::size_t) n, 0.0f));
+    spectra.assign ((std::size_t) maxCh, std::vector<std::complex<float>> ((std::size_t) numBins()));
+    spectrumPointers.resize ((std::size_t) maxCh);
+    for (int c = 0; c < maxCh; ++c)
+        spectrumPointers[(std::size_t) c] = spectra[(std::size_t) c].data();
+    frame.assign ((std::size_t) n, 0.0f);
+    reset();
+}
+
+void StftProcessor::reset() noexcept
+{
+    for (auto& b : input)
+        std::fill (b.begin(), b.end(), 0.0f);
+    for (auto& b : accumulator)
+        std::fill (b.begin(), b.end(), 0.0f);
+    pos = 0;
+    hopCount = 0;
+}
+
+void StftProcessor::runFrame (int numChannels, Client& client) noexcept
+{
+    // Oldest sample of the frame sits right after the newest one (pos) in each ring.
+    for (int c = 0; c < numChannels; ++c)
+    {
+        const float* in = input[(std::size_t) c].data();
+        for (int i = 0; i < n; ++i)
+            frame[(std::size_t) i] = in[(pos + 1 + i) & mask] * win[(std::size_t) i];
+        fft.forward (frame.data(), spectra[(std::size_t) c].data());
+    }
+    client.processFrame (spectrumPointers.data(), numChannels, numBins());
+    for (int c = 0; c < numChannels; ++c)
+    {
+        fft.inverse (spectra[(std::size_t) c].data(), frame.data());
+        float* acc = accumulator[(std::size_t) c].data();
+        for (int i = 0; i < n; ++i)
+            acc[(pos + 1 + i) & mask] += frame[(std::size_t) i] * win[(std::size_t) i] * synthesisScale;
+    }
+}
+
+void StftProcessor::process (float* const* io, int numChannels, int numSamples, Client& client) noexcept
+{
+    numChannels = std::min (numChannels, maxCh);
+    for (int s = 0; s < numSamples; ++s)
+    {
+        for (int c = 0; c < numChannels; ++c)
+            input[(std::size_t) c][(std::size_t) pos] = io[c][s];
+        if (++hopCount >= hop)
+        {
+            hopCount = 0;
+            runFrame (numChannels, client);
+        }
+        const int out = (pos + 1) & mask;
+        for (int c = 0; c < numChannels; ++c)
+        {
+            float& a = accumulator[(std::size_t) c][(std::size_t) out];
+            io[c][s] = a;
+            a = 0.0f;
+        }
+        pos = out;
+    }
+}
+} // namespace spectrair
