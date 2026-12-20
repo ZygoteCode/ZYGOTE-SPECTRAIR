@@ -8,7 +8,7 @@
   "intendedResult": "Makes room for the kick (sidechain) in the bass.",
   "intensity": "Moderate",
   "limitations": "Needs the kick routed to the sidechain input",
-  "notes": "Start from here, then set Depth by ear while comparing with Gain Match on. Route the sidechain signal to the plug-in's sidechain input.",
+  "notes": "Start from here, then set Depth by ear while comparing with Gain Match on. For bass and low-mid resonances use the Ultra quality mode: Balanced and High Quality cannot separate the harmonics of low notes. Route the sidechain signal to the plug-in's sidechain input.",
   "author": "ZygoteCode",
   "version": "1.0.0",
   "parameters": {

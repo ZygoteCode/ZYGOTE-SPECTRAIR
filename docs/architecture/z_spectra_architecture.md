@@ -42,7 +42,7 @@ ingresso ─ codifica │                                                       
                     │                                       │                                                   │
                     │                                 ISTFT (WOLA)                                              │
                     │                                       │                                                   │
-                    │        ZHRE generatore armonico (HP 3 kHz, ADAA, 2×) ─► + (solo armoniche, ritardo compensato)
+                    │        ZHRE generatore armonico (HP 3 kHz, ADAA, 2×, decorrelato) ─► + (solo armoniche, ritardo compensato)
                     │                                       │                                                   │
                     │                                 decodifica M/S                                            │
                     └───────────────────────────────────────┴─► mix dry/wet · gain match · output · delta ◄────┘

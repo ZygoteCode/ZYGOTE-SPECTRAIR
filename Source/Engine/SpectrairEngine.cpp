@@ -10,6 +10,15 @@
 
 namespace spectrair
 {
+namespace
+{
+/** ZSCI: share of the lift allowed on a bin that the engine reduces by reductionDb. */
+inline float coordinationFactor (float reductionDb) noexcept
+{
+    return (float) (1.0 - smoothstep ((double) reductionDb, 0.2, 1.5));
+}
+} // namespace
+
 void SpectrairEngine::qualityGeometry (QualityMode q, double sampleRate, int& fftOrder, int& overlap) noexcept
 {
     const int rateSteps = std::clamp ((int) std::lround (std::log2 (std::max (sampleRate, 8000.0) / 48000.0)), 0, 2);
@@ -190,6 +199,10 @@ void SpectrairEngine::processFrame (std::complex<float>* const* spectra, int num
     }
 
     // --- ZHRE / ZAPEI: enhancement targets; ZSCI: no lift where the engine reduces ---
+    // Typical soft-detection cuts are 0.5-1.5 dB (median 0.5, 90th percentile 1.4 dB measured on the
+    // validation material), so a cut of 1.5 dB already forbids any lift on its bin. The rule is applied
+    // to the targets (so that the budget sees what will be applied) and again to the smoothed gains
+    // below (so that the frequency and time smoothing of the lift cannot refill a cut).
     airScale = SpectralAir::adaptiveScale (analyzerLinked, s);
     SpectralAir::computeTargets (analyzerLinked, s, airScale, scratch.data());
     for (int c = 0; c < numChannels; ++c)
@@ -197,7 +210,7 @@ void SpectrairEngine::processFrame (std::complex<float>* const* spectra, int num
         float* e = targetEnhance[(std::size_t) c].data();
         const float* r = targetReduction[(std::size_t) c].data();
         for (int k = 0; k < numBins; ++k)
-            e[k] = scratch[(std::size_t) k] * (s.coordination ? (float) (1.0 - smoothstep (r[k], 0.5, 3.0)) : 1.0f);
+            e[k] = scratch[(std::size_t) k] * (s.coordination ? coordinationFactor (r[k]) : 1.0f);
     }
 
     // Exciter amount (ZAPEI + ZSCI): never re-create what the suppression removes in its target band.
@@ -228,9 +241,11 @@ void SpectrairEngine::processFrame (std::complex<float>* const* spectra, int num
             te[k] *= (float) lambdaE;
         }
         const float* r = smoothReduction[(std::size_t) c].process (tr, 400.0);
-        const float* e = smoothEnhance[(std::size_t) c].process (te, 200.0);
+        const float* eSmooth = smoothEnhance[(std::size_t) c].process (te, 200.0);
         std::copy (r, r + numBins, appliedReduction[(std::size_t) c].begin());
-        std::copy (e, e + numBins, appliedEnhance[(std::size_t) c].begin());
+        float* e = appliedEnhance[(std::size_t) c].data(); // the smoother keeps its own state
+        for (int k = 0; k < numBins; ++k)
+            e[k] = s.coordination ? eSmooth[k] * coordinationFactor (r[k]) : eSmooth[k];
         std::complex<float>* X = spectra[c];
         for (int k = 0; k < numBins; ++k)
         {

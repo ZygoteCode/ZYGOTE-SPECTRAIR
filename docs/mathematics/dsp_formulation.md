@@ -106,14 +106,40 @@ $$\lambda_Z=\big(1-0{,}7\,\mathrm{dyn}\,S(L_{HF}-L_{HF,ref};-6,6)\big)\big(1-0{,
 $x_{hp}=\mathrm{HP}_2(x,3\,\mathrm{kHz})$ a $2f_s$ (halfband FIR Kaiser 63 tap), $u=g\,x_{hp}$, $g=1+9\cdot\mathrm{Excitation}$,
 $f(u)=\tanh(u+b)-\tanh b$ ($b=0{,}15$, armoniche pari e dispari);
 ADAA del primo ordine $y_n=\frac{F(u_n)-F(u_{n-1})}{u_n-u_{n-1}}$ con $F(u)=\ln\cosh(u+b)-u\tanh b$;
-sottrazione della parte lineare $f'(0)\frac{u_n+u_{n-1}}2$; $h=\mathrm{LP}_2(\mathrm{HP}_2(y/g,4{,}8\,\mathrm{kHz}),0{,}42f_s)$;
-decimazione halfband. Latenza 31 campioni, compensata sul percorso principale. Misure (48 kHz, tono 3,5 kHz,
-Density 1, Excitation 0,7): armoniche a −14,4 dB dal segnale; componenti non armoniche −68 dB; nessuna armonica
-generata da un tono a 200 Hz (< −80 dB). Ampiezza: $\mathrm{Density}\cdot\lambda_Z\cdot g_{noise}\cdot g_{supp}\cdot12$.
+sottrazione della parte lineare per piccoli segnali $f'(0)\,r_n$, $r_n=\frac{u_n+u_{n-1}}2$ (ciò che l'ADAA fa di un
+termine lineare).
+
+*Componente in fase (Bussgang).* Un saturatore compressivo meno la sua pendenza per piccoli segnali contiene ancora
+una componente in fase con l'ingresso: per $u=A\cos\theta$ il termine cubico $c_3u^3$ ($c_3=f'''(b)/6\approx-0{,}304$)
+dà $\tfrac34c_3A^3$ alla fondamentale, tre volte la terza armonica ($\tfrac14c_3A^3$). Sommata in parallelo, questa
+componente **taglia** la banda d'ingresso invece di aggiungere armoniche (misurato prima della correzione: −4,1 dB
+su un seno a 12 kHz di ampiezza 0,3 con Density 1; −1,9 dB in 9–14 kHz sulle vocali con Density 0,5). Con più
+componenti il guadagno in fase dipende dalla frequenza: per la componente $j$ vale
+$c_3\big(\tfrac34a_j^2+\tfrac32\sum_{k\neq j}a_k^2\big)$, quindi una componente debole accanto a una forte viene
+compressa il doppio (compressione incrociata). Rimedio: regressione ai minimi quadrati, in corsa, dell'uscita del
+saturatore su quattro regressori $g_0=r$, $g_i=\mathrm{HP}_2(g_{i-1},2{,}7f_{src})$, le cui diverse risposte di
+fase e ampiezza permettono a coefficienti reali di seguire un guadagno in fase variabile con la frequenza senza
+lasciare errore in quadratura:
+$$y_h=y-\textstyle\sum_i k_ig_i,\qquad (R+\rho I)\,k=r_{yg},\quad \rho=10^{-3}\,\mathrm{tr}R,$$
+con correlazioni $R$, $r_{yg}$ mediate da due poli in cascata (2 × 2,5 ms), soluzione di Cholesky ogni 8 campioni e
+coefficienti interpolati linearmente fra le soluzioni (a gradini, o con l'ondulazione dei prodotti in aliasing alla
+frequenza di soluzione, modulerebbero l'ingresso in bande laterali non armoniche: −70 e −77 dB misurati nelle due
+varianti scartate, −111 dB in quella adottata).
+Poi $h=\mathrm{LP}_2(\mathrm{HP}_2(y_h/g,4{,}8\,\mathrm{kHz}),0{,}42f_s)$ e decimazione halfband. Latenza 31 campioni,
+compensata sul percorso principale.
+
+Misure (48 kHz, Density 1, Excitation 0,7; test automatici): tono 3,5 kHz → terza armonica −21,9 dB, componenti non
+armoniche −111 dB; seno 12 kHz da solo → −0,004 dB alla sua frequenza; 4 kHz forte + 12,5 kHz 20 dB sotto → −0,0004 e
+−0,19 dB; nessuna armonica da un tono a 200 Hz (< −80 dB). Ampiezza:
+$\mathrm{Density}\cdot\lambda_Z\cdot g_{noise}\cdot g_{supp}\cdot12$.
 
 ## 7. ZSCI e ZSB — coordinamento e budget
 
-**Regole ZSCI**: $E_c(k)\leftarrow E(k)\,(1-S(R_c(k);0{,}5;3))$ (niente lift dove si riduce);
+**Regole ZSCI**: $E_c(k)\leftarrow E(k)\,(1-S(R_c(k);0{,}2;1{,}5))$ (niente lift dove si riduce), applicata due volte:
+sulle curve bersaglio (così il budget vede ciò che verrà applicato) e sui guadagni già smussati da ZTCE (altrimenti lo
+smussamento in frequenza e nel tempo del lift riempie di nuovo il taglio). Soglie scelte sulla distribuzione misurata
+dei tagli del rilevamento soft attorno a una risonanza (mediana 0,48 dB, 90° percentile 1,41 dB): con le soglie
+iniziali 0,5–3 dB, dove il motore tagliava più di 1 dB l'aria restituiva ancora 0,81 dB su 1,32 (test A/B/C/D);
 $g_{supp}=1-S(\bar R_{5..16k};0{,}5;4)$ (niente armoniche dove la soppressione toglie energia HF); strategie dei modi (§5
 dell'architettura).
 

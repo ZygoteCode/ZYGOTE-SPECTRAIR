@@ -8,7 +8,7 @@
   "intendedResult": "Definition through harmonics above 3 kHz, controlled.",
   "intensity": "Moderate",
   "limitations": "Settings are a starting point: every source is different.",
-  "notes": "Start from here, then set Depth by ear while comparing with Gain Match on. Air and harmonics are withheld where the engine reduces resonances and on sibilant frames.",
+  "notes": "Start from here, then set Depth by ear while comparing with Gain Match on. For bass and low-mid resonances use the Ultra quality mode: Balanced and High Quality cannot separate the harmonics of low notes. Air and harmonics are withheld where the engine reduces resonances and on sibilant frames.",
   "author": "ZygoteCode",
   "version": "1.0.0",
   "parameters": {

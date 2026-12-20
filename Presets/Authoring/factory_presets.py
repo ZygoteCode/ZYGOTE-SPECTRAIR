@@ -386,10 +386,16 @@ REFERENCE = [
 ]
 
 
-def notes_for(params: dict) -> str:
+def notes_for(params: dict, category: str) -> str:
     n = []
     if params.get("depth", 0) > 0:
         n.append("Start from here, then set Depth by ear while comparing with Gain Match on.")
+    if params.get("depth", 0) > 0 and (category == "Bass" or params.get("highHz", 18000) <= 1000):
+        # Measured: a +9 dB boom at 220 Hz on a 55 Hz bass is cut by 0.05 dB in Balanced and 1.0 dB in Ultra.
+        n.append("For bass and low-mid resonances use the Ultra quality mode: Balanced and High Quality cannot "
+                 "separate the harmonics of low notes.")
+    if params.get("depth", 0) > 0 and category in ("Drums", "Percussion", "Drum Bus"):
+        n.append("Short rings that follow each hit are reduced only lightly; lower Selectivity for a faster reaction.")
     if params.get("midAir", 0) or params.get("highAir", 0) or params.get("density", 0):
         n.append("Air and harmonics are withheld where the engine reduces resonances and on sibilant frames.")
     if params.get("scMode") in ("Key", "Unmask"):
@@ -425,7 +431,7 @@ def write(name, category, source_family, intensity, objective, params, limitatio
         "intensity": INTENSITY[intensity],
         "limitations": limitation or ("Deliberately strong: compare at matched loudness." if intensity >= 3
                                       else "Settings are a starting point: every source is different."),
-        "notes": notes_for(params),
+        "notes": notes_for(params, category),
         "author": "ZygoteCode", "version": "1.0.0",
         "parameters": params,
     }

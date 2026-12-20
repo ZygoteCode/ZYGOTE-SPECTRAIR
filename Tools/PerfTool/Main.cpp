@@ -23,7 +23,7 @@ int main()
     for (int scenario = 0; scenario < 2; ++scenario)
     {
     std::printf ("\n## %s\n\n", scenario == 0 ? "Typical: stereo, linked analysis, control + air + harmonics, no sidechain"
-                                               : "Worst case: stereo, 50 %% link (three analyses), unmasking sidechain, every module, gain match");
+                                               : "Worst case: stereo, 50 % link (three analyses), unmasking sidechain, every module, gain match");
     std::printf ("| Quality | fs (Hz) | block | latency (samples) | median per block (us) | p99 per block (us) | real-time load (%%) |\n");
     std::printf ("|---|---|---|---|---|---|---|\n");
     for (int q = 0; q < 5; ++q)

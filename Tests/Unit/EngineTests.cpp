@@ -201,6 +201,36 @@ TEST_CASE ("The harmonic generator adds upper harmonics without aliasing and ign
     CHECK (levelAt (yl[0], start, 600.0, fs) - f0 < -80.0);
 }
 
+TEST_CASE ("The harmonic generator adds harmonics only and leaves the source frequencies untouched", "[engine][harmonics]")
+{
+    // A compressive shaper minus its small-signal slope still holds a component in phase with its
+    // input (Bussgang): added in parallel it would cut the source band instead of adding harmonics.
+    const double fs = 48000.0;
+    EngineSettings s = neutral();
+    s.mode = ProcessingMode::SpectralEnhance;
+    s.harmonicDensity = 1.0; s.excitation = 0.7;
+    const int n = (int) (3.0 * fs), start = (int) fs;
+
+    const auto x = sine (12000.0, n, fs, 0.3);
+    const auto y = run (x, fs, s);
+    const double single = levelAt (y[0], start, 12000.0, fs) - levelAt (x, start, 12000.0, fs);
+
+    auto pair = sine (4000.0, n, fs, 0.3);
+    const auto weak = sine (12500.0, n, fs, 0.03);
+    for (int i = 0; i < n; ++i)
+        pair[(std::size_t) i] += weak[(std::size_t) i];
+    const auto yp = run (pair, fs, s);
+    const double strong = levelAt (yp[0], start, 4000.0, fs) - levelAt (pair, start, 4000.0, fs);
+    const double weakChange = levelAt (yp[0], start, 12500.0, fs) - levelAt (pair, start, 12500.0, fs);
+    const double second = levelAt (yp[0], start, 8000.0, fs) - levelAt (pair, start, 4000.0, fs);
+    INFO ("12 kHz alone " << single << " dB; 4 kHz " << strong << " dB, weak 12.5 kHz " << weakChange
+          << " dB, 8 kHz harmonic " << second << " dB");
+    CHECK (std::abs (single) < 0.15);
+    CHECK (std::abs (strong) < 0.15);
+    CHECK (std::abs (weakChange) < 0.3);
+    CHECK (second > -45.0); // harmonics are still generated
+}
+
 TEST_CASE ("A tighter spectral budget scales the processing down, enhancement first", "[engine][budget]")
 {
     const double fs = 48000.0;

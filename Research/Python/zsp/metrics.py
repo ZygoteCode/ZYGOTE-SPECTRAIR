@@ -74,20 +74,24 @@ def thd_percent(y: np.ndarray, fs: float, f0: float, n_harm: int = 10) -> float:
     return float(100 * np.sqrt(harm / max(fund, 1e-30)))
 
 
-def nonharmonic_ratio_db(y: np.ndarray, fs: float, f0: float, guard_bins: int = 6) -> float:
-    """Energy outside the harmonics of f0 (aliasing, noise, IMD) relative to the harmonic energy, dB."""
+def nonharmonic_ratio_db(y: np.ndarray, fs: float, f0: float, guard_bins: int = 6,
+                         f_lo: float = 0.0, f_hi: float | None = None) -> float:
+    """Energy outside the harmonics of f0 (aliasing, noise, IMD) between f_lo and f_hi (default: up to
+    Nyquist) relative to the harmonic energy, dB. A harmonic that falls exactly on Nyquist is a harmonic."""
     y = y[len(y) // 4:]
     w = sps.get_window("blackmanharris", len(y))
     spec = np.abs(np.fft.rfft(y * w)) ** 2
     df = fs / len(y)
+    f = np.arange(len(spec)) * df
     mask = np.zeros(len(spec), bool)
     h = 1
-    while h * f0 < fs / 2:
+    while h * f0 <= fs / 2 + 0.5 * df:
         k = int(round(h * f0 / df))
         mask[max(0, k - guard_bins): k + guard_bins + 1] = True
         h += 1
     mask[:guard_bins] = True
-    return float(10 * np.log10(max(np.sum(spec[~mask]), 1e-30) / max(np.sum(spec[mask]), 1e-30)))
+    band = (f >= f_lo) & (f <= (fs / 2 if f_hi is None else f_hi))
+    return float(10 * np.log10(max(np.sum(spec[~mask & band]), 1e-30) / max(np.sum(spec[mask]), 1e-30)))
 
 
 def smpte_imd_percent(y: np.ndarray, fs: float, f1: float = 60.0, f2: float = 7000.0, orders: int = 3) -> float:

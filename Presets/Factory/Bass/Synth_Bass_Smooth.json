@@ -8,7 +8,7 @@
   "intendedResult": "Smooths resonant synth bass.",
   "intensity": "Moderate",
   "limitations": "Settings are a starting point: every source is different.",
-  "notes": "Start from here, then set Depth by ear while comparing with Gain Match on.",
+  "notes": "Start from here, then set Depth by ear while comparing with Gain Match on. For bass and low-mid resonances use the Ultra quality mode: Balanced and High Quality cannot separate the harmonics of low notes.",
   "author": "ZygoteCode",
   "version": "1.0.0",
   "parameters": {

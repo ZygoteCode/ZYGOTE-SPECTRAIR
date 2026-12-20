@@ -8,7 +8,7 @@
   "intendedResult": "Control that never touches the transients.",
   "intensity": "Moderate",
   "limitations": "Settings are a starting point: every source is different.",
-  "notes": "Start from here, then set Depth by ear while comparing with Gain Match on.",
+  "notes": "Start from here, then set Depth by ear while comparing with Gain Match on. Short rings that follow each hit are reduced only lightly; lower Selectivity for a faster reaction.",
   "author": "ZygoteCode",
   "version": "1.0.0",
   "parameters": {

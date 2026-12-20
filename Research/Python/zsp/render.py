@@ -15,24 +15,29 @@ ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_EXE = ROOT / "build" / "release" / "Tools" / "spectrair_render.exe"
 
 
+# Silence appended to every render so that the latency-compensated output covers the whole input:
+# cutting the aligned output short (or padding it with zeros) puts a step into the last analysis
+# frames, whose leakage fills deep spectral valleys and reads as a processing artefact.
+TAIL_SAMPLES = 4 * 4096 + 64   # longer than the largest latency (Ultra at 176.4/192 kHz)
+
+
 @dataclass
 class RenderResult:
-    output: np.ndarray            # (channels, samples)
+    output: np.ndarray            # (channels, input samples + TAIL_SAMPLES), as rendered
     latency: int
-    telemetry: np.ndarray | None  # (frames, columns)
+    telemetry: np.ndarray | None  # (frames, columns), frames of the original input only
     columns: list[str]
     curves: np.ndarray | None     # (frames, 2 * bins): reduction then lift, channel 0
     fft_size: int
     hop: int
+    n_input: int                  # length of the input before the appended silence
 
     def column(self, name: str) -> np.ndarray:
         return self.telemetry[:, self.columns.index(name)]
 
     def aligned(self) -> np.ndarray:
-        """Output shifted back by the reported latency (same length, zero padded)."""
-        y = np.zeros_like(self.output)
-        y[:, : self.output.shape[1] - self.latency] = self.output[:, self.latency:]
-        return y
+        """Output shifted back by the reported latency: complete and as long as the input."""
+        return self.output[:, self.latency:self.latency + self.n_input]
 
 
 def exe() -> Path:
@@ -45,6 +50,10 @@ def exe() -> Path:
 def render(x: np.ndarray, fs: float, settings: dict | None = None, sidechain: np.ndarray | None = None,
            curves: bool = False, block: int = 512) -> RenderResult:
     x = np.atleast_2d(x).astype(np.float32)
+    n_input = x.shape[1]
+    x = np.pad(x, ((0, 0), (0, TAIL_SAMPLES)))
+    if sidechain is not None:
+        sidechain = np.pad(np.atleast_2d(sidechain).astype(np.float32), ((0, 0), (0, TAIL_SAMPLES)))
     with tempfile.TemporaryDirectory() as d:
         d = Path(d)
         wavfile.write(d / "in.wav", int(fs), x.T)
@@ -64,4 +73,8 @@ def render(x: np.ndarray, fs: float, settings: dict | None = None, sidechain: np
         tel = np.load(d / "tel.npy")
         cur = np.load(d / "curves.npy") if curves else None
     y = np.atleast_2d(y.T.astype(np.float64))
-    return RenderResult(y, meta["latency_samples"], tel, meta["columns"], cur, meta["fft_size"], meta["hop"])
+    frames = -(-n_input // int(meta["hop"]))   # frames that start inside the original input
+    tel = tel[:frames]
+    if cur is not None:
+        cur = cur[:frames]
+    return RenderResult(y, meta["latency_samples"], tel, meta["columns"], cur, meta["fft_size"], meta["hop"], n_input)
