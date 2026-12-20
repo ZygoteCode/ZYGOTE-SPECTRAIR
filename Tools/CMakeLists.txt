@@ -6,3 +6,10 @@ add_executable(spectrair_render
 target_link_libraries(spectrair_render PRIVATE spectrair_dsp)
 zygote_apply_compiler_options(spectrair_render)
 set_target_properties(spectrair_render PROPERTIES FOLDER "SPECTRAIR")
+
+# spectrair_ui_snapshot: renders the editor off-screen to a PNG (UI review without a host).
+if (ZYGOTE_HAVE_PLUGIN)
+    add_executable(spectrair_ui_snapshot UISnapshot/Main.cpp)
+    target_link_libraries(spectrair_ui_snapshot PRIVATE spectrair_plugin_shared)
+    set_target_properties(spectrair_ui_snapshot PROPERTIES FOLDER "SPECTRAIR")
+endif()

@@ -201,35 +201,62 @@ TEST_CASE ("The harmonic generator adds upper harmonics without aliasing and ign
     CHECK (levelAt (yl[0], start, 600.0, fs) - f0 < -80.0);
 }
 
-TEST_CASE ("A tighter spectral budget scales the processing down", "[engine][budget]")
+TEST_CASE ("A tighter spectral budget scales the processing down, enhancement first", "[engine][budget]")
 {
     const double fs = 48000.0;
-    // Bright noise with two strong resonances: large reduction, lift and harmonics are all requested.
-    const auto x = withResonance (withResonance (noise ((int) (3.0 * fs), 21u, 0.1), 3500.0, 15.0, 6.0, fs), 7000.0, 12.0, 6.0, fs);
-    auto meanReduction = [&] (double budget) {
-        EngineSettings s;
-        s.depth = 1.0; s.sensitivity = 1.0; s.midAir = 1.0; s.highAir = 1.0; s.harmonicDensity = 1.0; s.spectralBudget = budget;
+    struct Result { double reduction, lift, lambdaR, lambdaE; };
+    auto measure = [&] (const std::vector<float>& x, EngineSettings s) {
         SpectrairEngine e;
         e.prepare (fs, 512, 1, s.quality);
         e.setSettings (s);
         std::vector<float> io = x;
-        double sum = 0.0, lam = 0.0, lamE = 0.0;
+        Result r { 0, 0, 0, 0 };
         int n = 0;
         for (int start = 0; start < (int) io.size(); start += 512)
         {
             float* p[1] = { io.data() + start };
             e.process (p, 1, std::min (512, (int) io.size() - start));
-            if (start > (int) fs) { sum += e.telemetry().meanReductionDb; lam += e.telemetry().lambdaReduction; lamE += e.telemetry().lambdaEnhance; ++n; }
+            if (start > (int) fs)
+            {
+                const auto& t = e.telemetry();
+                r.reduction += t.meanReductionDb; r.lift += t.meanEnhanceDb; r.lambdaR += t.lambdaReduction; r.lambdaE += t.lambdaEnhance;
+                ++n;
+            }
         }
-        return std::array<double, 3> { sum / n, lam / n, lamE / n };
+        r.reduction /= n; r.lift /= n; r.lambdaR /= n; r.lambdaE /= n;
+        return r;
     };
-    const auto tight = meanReduction (0.0), open = meanReduction (1.0);
-    INFO ("tight: mean reduction " << tight[0] << " dB, lambda_r " << tight[1] << ", lambda_e " << tight[2]
-          << "; unlimited: " << open[0] << " dB, lambda_r " << open[1] << ", lambda_e " << open[2]);
-    CHECK (tight[2] < 0.5);          // enhancement goes first
-    CHECK (tight[0] < open[0]);       // then the reduction
-    CHECK (open[1] > 0.999);
-    CHECK (open[2] > 0.999);
+
+    SECTION ("strong enhancement is scaled before the reduction")
+    {
+        const auto x = withResonance (harmonicTone (150.0, (int) (3.0 * fs), fs, -9.0), 3500.0, 10.0, 10.0, fs);
+        EngineSettings s;
+        s.depth = 0.6; s.midAir = 1.0; s.highAir = 1.0; s.harmonicDensity = 1.0; s.enhanceCeilingDb = 12.0;
+        s.spectralBudget = 0.0;
+        const auto tight = measure (x, s);
+        s.spectralBudget = 1.0;
+        const auto open = measure (x, s);
+        INFO ("tight: lift " << tight.lift << " dB, lambda_e " << tight.lambdaE << ", lambda_r " << tight.lambdaR
+              << "; unlimited: lift " << open.lift << " dB, lambda_e " << open.lambdaE);
+        CHECK (tight.lambdaE < 0.6);
+        CHECK (tight.lift < open.lift);
+        CHECK (open.lambdaE > 0.999);
+        CHECK (open.lambdaR > 0.999);
+    }
+    SECTION ("with no enhancement to give up, the reduction is scaled")
+    {
+        auto x = withResonance (harmonicTone (130.0, (int) (3.0 * fs), fs, -6.0), 2500.0, 15.0, 12.0, fs);
+        x = withResonance (x, 5000.0, 15.0, 12.0, fs);
+        EngineSettings s;
+        s.mode = ProcessingMode::SpectralControl;
+        s.depth = 1.0; s.sensitivity = 1.0; s.maxCutDb = 24.0; s.spectralBudget = 0.0;
+        const auto tight = measure (x, s);
+        s.spectralBudget = 1.0;
+        const auto open = measure (x, s);
+        INFO ("tight: reduction " << tight.reduction << " dB, lambda_r " << tight.lambdaR << "; unlimited: " << open.reduction << " dB");
+        CHECK (tight.lambdaR < 0.95);
+        CHECK (tight.reduction < open.reduction);
+    }
 }
 
 TEST_CASE ("Mid/Side processing keeps a mono signal mono", "[engine][stereo]")

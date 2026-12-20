@@ -13,6 +13,7 @@ constexpr double kLevelTauS = 0.040;
 constexpr double kNeighbourErb = 1.5;
 constexpr int kMinNeighbours = 2;
 constexpr double kPeakProminenceDb = 2.0;
+constexpr double kPeakBelowLocalMaxDb = 18.0; // weaker peaks are valley noise or window side lobes, not partials
 constexpr double kFloorRiseDbPerS = 1.0;
 } // namespace
 
@@ -34,7 +35,8 @@ void SpectralAnalyzer::prepare (const Config& c)
     peaks.assign ((std::size_t) bins, 0);
     peakLevel.assign ((std::size_t) bins, 0.0f);
     peakErb.assign ((std::size_t) bins, 0.0f);
-    kernelTonality.prepare (bins, c.sampleRate, c.fftSize, 1.0);
+    peakWeight.assign ((std::size_t) bins, 0.0f);
+    kernelTonality.prepare (bins, c.sampleRate, c.fftSize, 1.0, 3.0); // >= ~15 bins: stable flatness at low frequencies
 
     // ERB bands (one per ERB number) for flux.
     bandOf.assign ((std::size_t) bins, 0);
@@ -97,6 +99,15 @@ void SpectralAnalyzer::findPeaks() noexcept
         }
         if (L[k] - std::max (minL, minR) < kPeakProminenceDb)
             continue;
+        // Only peaks within 18 dB of the local maximum (+-0.5 ERB) count, as candidates and as
+        // neighbours: decaying noise in the valleys between partials (found after sibilant bursts)
+        // otherwise drags the neighbour line down and makes real partials look like resonances.
+        const int span = std::max (3, (int) std::lround (0.5 * erb::bandwidthHz (k * df) / df));
+        float localMax = L[k];
+        for (int j = std::max (0, k - span); j <= std::min (bins - 1, k + span); ++j)
+            localMax = std::max (localMax, L[j]);
+        if (L[k] < localMax - kPeakBelowLocalMaxDb)
+            continue;
         // Parabolic interpolation of the peak level and position (ERB number).
         const double a = L[k - 1], b = L[k], c = L[k + 1];
         const double den = a - 2.0 * b + c;
@@ -115,36 +126,40 @@ void SpectralAnalyzer::computeExcess (double detail) noexcept
         return;
     // Detail: narrow (0.12 ERB) to broad (0.5 ERB) spreading of each peak's excess.
     const double sigma = 0.5 - 0.38 * clamp01 (detail);
+    // Neighbour weights: only tonal neighbours describe the envelope of the partials. Noise peaks
+    // (weight ~0) are ignored, so a partial next to a noise region (the top of a harmonic series,
+    // decaying noise after a sibilant) is not judged against them.
+    for (int j = 0; j < numPeaks; ++j)
+        peakWeight[(std::size_t) j] = (float) smoothstep (tonal[(std::size_t) peaks[(std::size_t) j]], 0.13, 0.30);
     int lo = 0, hi = 0;
     for (int i = 0; i < numPeaks; ++i)
     {
         const double e0 = peakErb[(std::size_t) i];
         while (lo < numPeaks && peakErb[(std::size_t) lo] < e0 - kNeighbourErb) ++lo;
         while (hi < numPeaks && peakErb[(std::size_t) hi] <= e0 + kNeighbourErb) ++hi;
-        // Weighted least squares line through neighbours (excluding i), weights 1.
-        double s0 = 0, s1 = 0, s2 = 0, t0 = 0, t1 = 0;
-        int count = 0;
-        for (int j = lo; j < hi; ++j)
-        {
-            if (j == i) continue;
-            const double x = peakErb[(std::size_t) j] - e0, y = peakLevel[(std::size_t) j];
-            s0 += 1; s1 += x; s2 += x * x; t0 += y; t1 += x * y;
-            ++count;
-        }
-        if (count < kMinNeighbours)
-        {
-            // Too few neighbours in range: use the nearest peaks on each side.
-            s0 = s1 = s2 = t0 = t1 = 0; count = 0;
-            for (int j = std::max (0, i - kMinNeighbours); j <= std::min (numPeaks - 1, i + kMinNeighbours); ++j)
+        auto fit = [&] (int from, int to, double& intercept) {
+            double s0 = 0, s1 = 0, s2 = 0, t0 = 0, t1 = 0;
+            for (int j = from; j < to; ++j)
             {
                 if (j == i) continue;
+                // A neighbour describes the envelope only if its level is comparable (within 18-30 dB):
+                // decaying noise 50 dB below the last partials of a series must not drag the line
+                // down (diagnosed with analyser telemetry: 27 dB of false excess at 15.8 kHz).
+                const double dl = std::abs ((double) peakLevel[(std::size_t) j] - peakLevel[(std::size_t) i]);
+                const double w = peakWeight[(std::size_t) j] * (1.0 - smoothstep (dl, 18.0, 30.0));
                 const double x = peakErb[(std::size_t) j] - e0, y = peakLevel[(std::size_t) j];
-                s0 += 1; s1 += x; s2 += x * x; t0 += y; t1 += x * y;
-                ++count;
+                s0 += w; s1 += w * x; s2 += w * x * x; t0 += w * y; t1 += w * x * y;
             }
-        }
-        const double det = s0 * s2 - s1 * s1;
-        const double intercept = (std::abs (det) > 1.0e-9) ? (t0 * s2 - s1 * t1) / det : t0 / std::max (1.0, s0);
+            if (s0 < 1.5) // fewer than about two tonal neighbours: no evidence
+                return false;
+            const double det = s0 * s2 - s1 * s1;
+            intercept = (std::abs (det) > 1.0e-9 * std::max (1.0, s0 * s2)) ? (t0 * s2 - s1 * t1) / det : t0 / s0;
+            return true;
+        };
+        double intercept = 0.0;
+        if (! fit (lo, hi, intercept)
+            && ! fit (std::max (0, i - kMinNeighbours - 1), std::min (numPeaks, i + kMinNeighbours + 2), intercept))
+            continue;
         const double excess = peakLevel[(std::size_t) i] - intercept;
         if (excess <= 0.0)
             continue;
@@ -225,6 +240,13 @@ void SpectralAnalyzer::analyse (const float* framePower, double detail, double p
 
     findPeaks();
     computeExcess (detail);
+    // Random peaks of noise (fricatives, cymbals, hiss) are not resonances: weight the excess by the
+    // tonality of its neighbourhood. Measured (N = 2048, 48 kHz): white and pink noise 0.08-0.12, a
+    // +12 dB Q15 resonance in pink noise 0.37, a harmonic tone 0.97 -> weight S(tonal; 0.13, 0.30).
+    // Found with the UI test signal: sibilant bursts produced up to 8 dB of reduction at random
+    // high frequencies.
+    for (int k = 0; k < bins; ++k)
+        excessInst[(std::size_t) k] *= (float) smoothstep (tonal[(std::size_t) k], 0.13, 0.30);
 
     // Persistence: one-pole average of the instantaneous excess.
     const float aP = (float) onePoleCoefficient (std::max (0.02, persistenceTauS), frameRate);

@@ -39,7 +39,7 @@ Queste regole valgono per tutto il motore e sono verificate in revisione del cod
 1. **Nessuna costruzione di filtri a fase minima con la trasformata di Hilbert** a partire da un profilo
    spettrale, e **nessuna convoluzione dell'ingresso con una risposta impulsiva ricavata dall'analisi**.
    - Nei modi STFT il guadagno è una maschera reale (fase zero) moltiplicata sullo spettro del frame e
-     risintetizzata con overlap-add pesato (WOLA, Allen & Rabiner 1977).
+     risintetizzata con overlap-add pesato (WOLA, finestre sqrt-Hann; ricostruzione verificata dai test).
    - Il modo a bassa latenza usa un banco di sezioni IIR parametriche (dynamic EQ classico), progettate con le
      formule del cookbook RBJ e non ottenute da un profilo spettrale.
 2. **La rilevazione non è un filtraggio passa-alto dello spettro di modulo né un detrending invertito.**
@@ -47,6 +47,11 @@ Queste regole valgono per tutto il motore e sono verificate in revisione del cod
      tempo, livello di ogni picco confrontato con una regressione sui picchi vicini **escludendo il picco
      stesso** ("leave-one-out"), più la persistenza in frequenza nel tempo (esperimenti E01–E02).
    - Le zone rumorose usano statistiche di banda su scala ERB.
+   - I rilevatori del tipo "spettro meno spettro smussato" (media o mediana lungo la frequenza, come in
+     Grachten et al. 2019 e nel metodo "media locale" dell'esperimento E01) somigliano al filtraggio
+     passa-alto lungo la frequenza della rivendicazione 3 di US10587238B2: restano **solo riferimenti
+     sperimentali** negli script di ricerca e non entrano nel motore. (Inferenza da far valutare nella
+     revisione dei brevetti, non una conclusione legale.)
 3. **La riduzione è una funzione a soglia dell'eccesso stimato** (ginocchio morbido, profondità, tetto Max
    Reduction, protezioni), non l'inversione di uno spettro. Non c'è combinazione forma/livello nella forma
    p·A^(B^q)·B.

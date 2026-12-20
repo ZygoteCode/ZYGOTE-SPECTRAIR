@@ -1,0 +1,90 @@
+// spectrair_ui_snapshot - renders the plugin editor off-screen to a PNG after processing synthetic
+// material (harmonic voice-like tone with a resonance, sibilant bursts), so the interface can be
+// reviewed without a host.
+//
+//   spectrair_ui_snapshot <out.png> [width height [page 0..4]]
+
+#include "Plugin/PluginEditor.h"
+#include "Plugin/PluginProcessor.h"
+
+#include <cmath>
+
+int main (int argc, char** argv)
+{
+    if (argc < 2)
+    {
+        std::printf ("usage: spectrair_ui_snapshot <out.png> [width height [page]]\n");
+        return 2;
+    }
+    const juce::File out (juce::File::getCurrentWorkingDirectory().getChildFile (argv[1]));
+    const int width = argc >= 4 ? std::atoi (argv[2]) : spectrair::SpectrairEditor::kWidth;
+    const int height = argc >= 4 ? std::atoi (argv[3]) : spectrair::SpectrairEditor::kHeight;
+    const int page = argc >= 5 ? std::atoi (argv[4]) : 0;
+
+    juce::ScopedJuceInitialiser_GUI juceInit;
+    spectrair::SpectrairProcessor processor;
+    auto set = [&processor] (const char* pid, float v) {
+        if (auto* p = processor.getValueTreeState().getParameter (pid))
+            p->setValueNotifyingHost (p->convertTo0to1 (v));
+    };
+    namespace id = spectrair::params::id;
+    set (id::depth, 0.7f);
+    set (id::sensitivity, 0.6f);
+    set (id::midAir, 0.45f);
+    set (id::highAir, 0.5f);
+    set (id::density, 0.35f);
+    const double fs = 48000.0;
+    const int block = 480;
+    processor.setPlayConfigDetails (2, 2, fs, block);
+    processor.prepareToPlay (fs, block);
+
+    std::unique_ptr<juce::AudioProcessorEditor> editorBase (processor.createEditorAndMakeActive());
+    auto* editor = dynamic_cast<spectrair::SpectrairEditor*> (editorBase.get());
+    if (editor == nullptr)
+        return 1;
+    editor->setSize (width, height);
+    editor->showPage (page);
+
+    // About 4 s: a 180 Hz harmonic tone (1/k) through a +10 dB resonance at 3.2 kHz, syllabic
+    // envelope, sibilant noise bursts.
+    juce::AudioBuffer<float> buffer (2, block);
+    juce::MidiBuffer midi;
+    juce::Random rng (7);
+    double phase = 0.0;
+    const double w0 = 2.0 * juce::MathConstants<double>::pi * 3200.0 / fs, alpha = std::sin (w0) / (2.0 * 12.0), A = std::pow (10.0, 10.0 / 40.0);
+    const double b0 = 1 + alpha * A, b1 = -2 * std::cos (w0), b2 = 1 - alpha * A, a0 = 1 + alpha / A, a1 = -2 * std::cos (w0), a2 = 1 - alpha / A;
+    double z1 = 0.0, z2 = 0.0;
+    for (int b = 0; b < 400; ++b)
+    {
+        for (int i = 0; i < block; ++i)
+        {
+            const double t = (b * block + i) / fs;
+            phase += 2.0 * juce::MathConstants<double>::pi * 180.0 * (1.0 + 0.004 * std::sin (2.0 * juce::MathConstants<double>::pi * 5.0 * t)) / fs;
+            double v = 0.0;
+            for (int k = 1; k * 180 < 16000; ++k)
+                v += std::sin (k * phase) / k;
+            v *= 0.12 * (0.55 + 0.45 * std::sin (juce::MathConstants<double>::pi * std::fmod (t, 0.3) / 0.3));
+            if (std::fmod (t, 1.1) < 0.09)
+                v += 0.08 * (rng.nextFloat() * 2.0f - 1.0f);
+            const double y = (b0 * v + z1) / a0;
+            z1 = (b1 * v - a1 * y) / a0 + z2;
+            z2 = (b2 * v - a2 * y) / a0;
+            buffer.setSample (0, i, (float) y);
+            buffer.setSample (1, i, (float) y);
+        }
+        processor.processBlock (buffer, midi);
+        if (b % 3 == 0)
+            editor->refreshFromProcessor();
+    }
+    editor->refreshFromProcessor();
+
+    const auto image = editor->createComponentSnapshot (editor->getLocalBounds(), true, 1.0f);
+    out.deleteFile();
+    juce::FileOutputStream stream (out);
+    juce::PNGImageFormat png;
+    if (! stream.openedOk() || ! png.writeImageToStream (image, stream))
+        return 1;
+    std::printf ("wrote %s (%dx%d)\n", out.getFullPathName().toRawUTF8(), image.getWidth(), image.getHeight());
+    editorBase.reset();
+    return 0;
+}
