@@ -1,0 +1,81 @@
+# Strategia di validazione e benchmark
+
+Obiettivo: dimostrare con esperimenti riproducibili che cosa ZYGOTE SPECTRAIR fa e che cosa non fa. Nessuna
+superiorità rispetto a soothe3, Fresh Air o altri prodotti viene dichiarata senza un confronto a livello
+allineato con versioni legalmente disponibili; nessuna metrica singola viene presentata come misura della
+"naturalezza". Le soglie di superamento qui sotto sono **proposte da calibrare** con gli ascolti; quelle
+derivate dalle note di ricerca portano il loro codice (vedi `docs/research/user_pain_points.md` e
+`competitive_analysis.md`).
+
+## 1. Materiale di prova
+
+| Insieme | Contenuto | Stato |
+|---|---|---|
+| **Sintetico etichettato** (`Research/Python/zsp/signals.py`) | toni armonici con pendenza e vibrato; rumore bianco/rosa; risonanze RBJ note (frequenza, guadagno, Q); voce sintetica a formanti con fricative e plosive etichettate; batteria sintetica; seni, coppie di toni, sweep | in uso (deterministico, con verità a terra) |
+| **Voce cantata reale**: VocalSet (Wilkins, Seetharaman, Wahl, Pardo, ISMIR 2018; Zenodo 1442513; **CC BY 4.0**) | 20 cantanti, estratti, note lunghe, belt, falsetto, vibrato… | in uso per misure interne; l'audio **non** viene distribuito nel repository (il percorso locale si passa con la variabile `SPECTRAIR_VOCALSET`) |
+| Strumenti reali, mix completi, parlato reale | registrazioni con licenza esplicita o del proprietario | **da fare** (serve materiale autorizzato) |
+
+## 2. Famiglie di test
+
+### 2.1 Risonanze (spec. 11.2)
+Segnali: toni armonici, rumore e voce con picchi stretti (Q 15–30) e larghi (Q 2–6), statici e in movimento
+(sweep lento della frequenza), armonici e inarmonici, con transitori. Misure (uscita allineata alla latenza,
+livelli per bande ERB e per armonica):
+- attenuazione alla frequenza della risonanza; errore sulla frequenza centrale della riduzione (dalla curva di
+  guadagno esportata); larghezza a metà riduzione;
+- variazione delle bande vicine (±1 ERB) e lontane; stabilità (deviazione standard della riduzione nel tempo);
+- tempo di risposta e overshoot su gradini di risonanza.
+Criteri proposti: la risonanza scende di ≥ 3 dB a Depth 100 %, le armoniche non risonanti cambiano < 0,3 dB
+(test automatico), il materiale pulito cambia < 0,2 dB (test automatico).
+
+### 2.2 Preservazione del carattere (11.3)
+Segnali puliti (senza risonanze aggiunte). Misure: inviluppo spettrale per bande ERB su vocali e su fricative
+separatamente, energia armonica, HNR stimato, centroide, flatness, crest factor, risposta ai transitori.
+Criteri proposti: mediana delle bande vocaliche entro −0,3 dB ai default, peggior banda entro −1,5 dB;
+"do no harm" su registrazioni pulite: riduzione media ≤ 1 dB e variazione di loudness ≤ 0,5 LU (UPP-9).
+
+### 2.3 Enhancement (11.4)
+- THD e componenti non armoniche su seni (1–8 kHz), IMD SMPTE (60 Hz + 7 kHz) e tra componenti acute
+  (7 + 8 kHz, 19 + 20 kHz), aliasing su sweep; criterio: componenti non armoniche < −60 dB rispetto al
+  segnale (test automatico) e ANMR < −10 dB quando sarà disponibile la misura percettiva (AE-4).
+- Sibilanti: livello delle fricative etichettate con e senza Sibilance Protection; criterio proposto: le
+  fricative salgono ≤ 1 dB mentre la banda d'aria sulle vocali sale ≥ 2 dB (AE-3).
+- Rumore: livello del fondo nelle pause con aria al massimo; criterio: ≤ 1 dB di aumento (OS-11).
+- Livello: con Gain Match la loudness d'uscita resta entro ±0,5 dB da quella d'ingresso.
+
+### 2.4 Coordinamento (11.5) — il test che giustifica l'architettura
+Stesso materiale (voce con risonanza in alto e fricative, segnali brillanti e scuri), quattro configurazioni:
+- **A** solo soppressione (Spectral Control);
+- **B** solo enhancement (Spectral Enhance);
+- **C** soppressione + enhancement **senza** coordinamento (interruttore di ricerca `coordination = false`:
+  regole ZSCI e budget ZSB spenti = due processori in serie con le stesse impostazioni);
+- **D** Z-SPECTRA completo (coordinamento attivo).
+Misure: energia ricreata alla frequenza della risonanza soppressa (C contro D), aumento delle sibilanti,
+variazione della brillantezza, costo di trasformazione, livello allineato, artefatti (curtosi spettrale come
+indicatore di rumore musicale, da validare). Ipotesi da verificare: D ricrea meno energia nella risonanza
+soppressa e alza meno le sibilanti di C, a parità di aria sulle vocali.
+
+### 2.5 Tempo reale, latenza, CPU
+Latenza riportata = misurata, al campione, in ogni modo e frequenza (test automatico); CPU per modo con
+`spectrair_perf` (caso peggiore stereo, tutte le funzioni attive) a 44,1/48/96 kHz; zero allocazioni e
+invarianza a blocchi (test automatici).
+
+## 3. Test d'ascolto (11.6) — protocollo, non ancora eseguiti
+- **ABX** per l'udibilità (artefatti, differenze a parità di livello), almeno 16 prove per condizione,
+  significatività con test binomiale.
+- **Valutazioni a stimoli multipli** (stile MUSHRA, con riferimento nascosto e ancore) per naturalezza,
+  chiarezza, brillantezza, intelligibilità, fatica, transitori, artefatti, preferenza.
+- Sempre **a loudness allineata** (Gain Match o allineamento offline), ordine randomizzato, ascoltatori
+  multipli (almeno 10 per una prima indicazione), sorgenti multiple, più livelli d'intensità.
+- Analisi: modelli misti (ascoltatore come effetto casuale); nessuna superiorità statistica dichiarata senza
+  partecipanti e analisi adeguati.
+
+## 4. Confronto con i concorrenti (11.7) — politica
+Solo con demo o licenze legalmente disponibili, stessi segnali e livelli, impostazioni, versione, frequenza,
+buffer e latenza documentati; nessun tentativo di replicare algoritmi non pubblici. **Non eseguito nella v0.1**
+(nessuna licenza disponibile in questo ambiente): tutte le affermazioni comparative restano ipotesi.
+
+## 5. Riproducibilità
+Ogni report in `Research/Reports/` riporta versione DSP, impostazioni, frequenza, blocco e latenza (sidecar
+JSON della telemetria). Gli script sono in `Research/Experiments/` e `Research/Python/`; i segnali sintetici
+sono seminati. Il renderer offline usa esattamente il motore del plug-in.

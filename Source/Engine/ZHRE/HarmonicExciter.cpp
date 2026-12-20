@@ -45,8 +45,8 @@ void HarmonicExciter::prepare (double sampleRate, int maxChannels)
     channels.assign ((std::size_t) maxChannels, Channel {});
     for (auto& ch : channels)
     {
-        ch.upHist.assign ((std::size_t) kHalfbandTaps, 0.0f);
-        ch.downHist.assign ((std::size_t) kHalfbandTaps, 0.0f);
+        ch.upHist.assign ((std::size_t) (2 * kHalfbandTaps), 0.0f);   // doubled: contiguous FIR window
+        ch.downHist.assign ((std::size_t) (2 * kHalfbandTaps), 0.0f);
     }
     setParameters (0.5, srcHz);
     reset();
@@ -98,31 +98,36 @@ float HarmonicExciter::process (int c, float x) noexcept
 {
     Channel& ch = channels[(std::size_t) c];
     const int taps = kHalfbandTaps;
-    // Upsample by 2: zero stuffing (x2 gain) through the halfband FIR, two output phases.
+    const float* h = halfband.data();
+    // FIR over a doubled ring: each sample is written at pos and pos + taps, so the newest `taps`
+    // samples are always contiguous (no modulo in the inner loop).
+    auto fir = [taps, h] (const float* newest) {
+        double acc = 0.0;
+        for (int i = 0; i < taps; ++i)
+            acc += h[i] * newest[-i];
+        return acc;
+    };
     float out = 0.0f;
     for (int phase = 0; phase < 2; ++phase)
     {
-        ch.upHist[(std::size_t) ch.upPos] = (phase == 0) ? 2.0f * x : 0.0f;
-        double acc = 0.0;
-        for (int i = 0; i < taps; ++i)
-            acc += halfband[(std::size_t) i] * ch.upHist[(std::size_t) ((ch.upPos - i + taps) % taps)];
-        ch.upPos = (ch.upPos + 1) % taps;
+        // Upsample by 2: zero stuffing (x2 gain) through the halfband FIR.
+        const float in = (phase == 0) ? 2.0f * x : 0.0f;
+        ch.upHist[(std::size_t) ch.upPos] = in;
+        ch.upHist[(std::size_t) (ch.upPos + taps)] = in;
+        const double up = fir (ch.upHist.data() + ch.upPos + taps);
+        ch.upPos = (ch.upPos + 1 == taps) ? 0 : ch.upPos + 1;
 
-        const double xhp = ch.hpIn.process (acc);
+        const double xhp = ch.hpIn.process (up);
         const double u = drive * xhp;
-        double h = shapeAdaa (ch, u) / drive;
-        h = ch.lpOut.process (ch.hpOut.process (h));
+        double y = shapeAdaa (ch, u) / drive;
+        y = ch.lpOut.process (ch.hpOut.process (y));
 
         // Downsample by 2: halfband FIR, keep one phase.
-        ch.downHist[(std::size_t) ch.downPos] = (float) h;
+        ch.downHist[(std::size_t) ch.downPos] = (float) y;
+        ch.downHist[(std::size_t) (ch.downPos + taps)] = (float) y;
         if (phase == 1)
-        {
-            double accd = 0.0;
-            for (int i = 0; i < taps; ++i)
-                accd += halfband[(std::size_t) i] * ch.downHist[(std::size_t) ((ch.downPos - i + taps) % taps)];
-            out = (float) accd;
-        }
-        ch.downPos = (ch.downPos + 1) % taps;
+            out = (float) fir (ch.downHist.data() + ch.downPos + taps);
+        ch.downPos = (ch.downPos + 1 == taps) ? 0 : ch.downPos + 1;
     }
     return out;
 }

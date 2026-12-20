@@ -44,6 +44,7 @@ public:
         const float* xp = a.persistentExcessDb();
         const float* L = a.levelDb();
         const float* pres = a.presence();
+        const float* lf = a.log2Frequency();
         const double fsDb = a.fullScaleDb();
         for (int k = 0; k < n; ++k)
         {
@@ -55,7 +56,7 @@ public:
                 continue;
             }
             const double evidence = (1.0 - sel) * xi[k] + sel * xp[k];
-            const double th = th0 - s.tiltDbPerOct * std::log2 (f / 1000.0);
+            const double th = th0 - s.tiltDbPerOct * lf[k];
             const double over = evidence - th;
             double r;
             if (over <= -0.5 * knee) r = 0.0;

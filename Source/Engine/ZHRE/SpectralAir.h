@@ -40,16 +40,17 @@ public:
         const double df = a.binHz();
         const double ceiling = std::max (0.0, s.enhanceCeilingDb);
         const double mid = clamp01 (s.midAir), high = clamp01 (s.highAir);
-        const double k8 = std::log2 (8000.0), k14 = std::log2 (14000.0);
         const float* pres = a.presence();
+        const float* lf = a.log2Frequency();   // log2(f / 1 kHz)
+        const double l5 = std::log2 (5.0), l8 = std::log2 (8.0), l14 = std::log2 (14.0);
         const double global = scale * clamp01 (s.amount);
         const double fs = df * 2.0 * (n - 1);
         for (int k = 0; k < n; ++k)
         {
             const double f = std::max (k * df, 1.0);
-            const double lf = std::log2 (f);
-            const double z = (lf - std::log2 (5000.0)) / 0.7;
-            const double base = ceiling * (mid * std::exp (-0.5 * z * z) + high * smoothstep (lf, k8, k14));
+            const double z = (lf[k] - l5) / 0.7;
+            const double bell = (std::abs (z) < 4.0) ? fastExp2 ((float) (-0.7213475 * z * z)) : 0.0; // exp(-z^2/2)
+            const double base = ceiling * (mid * bell + high * smoothstep (lf[k], l8, l14));
             if (base <= 1.0e-6 || global <= 0.0)
             {
                 enhanceDb[k] = 0.0f;

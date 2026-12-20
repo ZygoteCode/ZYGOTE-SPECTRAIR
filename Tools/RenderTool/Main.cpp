@@ -98,6 +98,7 @@ bool apply (EngineSettings& s, const std::string& key, const std::string& value,
         { "output", [] (EngineSettings& e, double x) { e.outputDb = x; } },
         { "drive", [] (EngineSettings& e, double x) { e.inputDriveDb = x; } },
         { "gainmatch", [] (EngineSettings& e, double x) { e.gainMatch = x > 0.5; } },
+        { "coordination", [] (EngineSettings& e, double x) { e.coordination = x > 0.5; } },
     };
     if (auto it = numeric.find (key); it != numeric.end()) { it->second (s, v); return true; }
     if (key == "detection") { s.detection = (value == "hard") ? DetectionMode::Hard : DetectionMode::Soft; return true; }

@@ -2,6 +2,7 @@
 
 #include "Engine/ZTCE/ErbKernel.h"
 
+#include <array>
 #include <vector>
 
 namespace spectrair
@@ -11,16 +12,19 @@ namespace spectrair
     Works on one power spectrum per frame (one channel, or the linked maximum of all channels) and
     estimates, per bin:
       - L(k):      time-smoothed level, dB (one-pole on power, tau 40 ms)
-      - Xi(k):     instantaneous peak excess, dB - every spectral peak (within 18 dB of the local maximum)
-                   is compared with a straight line fitted (level vs ERB number, weighted by the
-                   neighbours' tonality) through its neighbouring peaks within +-1.5 ERB, EXCLUDING the
-                   peak itself; the positive residual is spread over the peak with a
+      - Xi(k):     instantaneous peak excess, dB - every spectral peak, with a soft quality
+                   q = S(prominence; 1, 3 dB) S(L - local max; -24, -12 dB),
+                   is compared with a straight line fitted (level vs ERB number) through its neighbouring
+                   peaks within +-1.5 ERB of the same kind (similar tonality, level within 18-30 dB),
+                   EXCLUDING the peak itself; the positive residual is spread over the peak with a
                    Gaussian of 0.12-0.5 ERB (Detail). A harmonic that sits on the envelope of its
                    neighbours gets ~0; a harmonic lifted by a resonance gets its lift (E01/E02).
-      - Xp(k):     persistent excess, dB - Xi averaged over tau_p (0.15-1.2 s, Selectivity): a stationary
-                   resonance keeps it, a moving formant or a single transient does not.
-      - tonal(k):  0..1 tonality of the ERB neighbourhood (1 - spectral flatness); Xi is weighted by
-                   S(tonal; 0.13, 0.30) so that the random peaks of noise are not taken for resonances
+      - Xp(k):     persistent excess, dB - the raw excess averaged over tau_p (0.15-1.2 s, Selectivity): a
+                   stationary resonance keeps it (also in noise), a moving formant, a transient or the
+                   random peaks of noise do not.
+      - tonal(k):  0..1 tonality of the ERB neighbourhood (1 - spectral flatness over +-0.5 ERB, at least
+                   +-4 bins, rectangular window from prefix sums: O(1) per bin); Xi is weighted by
+                   S(tonal; 0.16, 0.30) so that the random peaks of noise are not taken for resonances
     and per frame:
       - transient: 0..1 onset strength (positive spectral flux of the unsmoothed spectrum in ERB bands,
                    relative to its running mean)
@@ -61,6 +65,8 @@ public:
     [[nodiscard]] double brightnessDb() const noexcept { return brightness; }
     [[nodiscard]] int peakCount() const noexcept { return numPeaks; }
     [[nodiscard]] const float* erbNumber() const noexcept { return erbNum.data(); }
+    /** log2(f / 1 kHz) of every bin (precomputed). */
+    [[nodiscard]] const float* log2Frequency() const noexcept { return log2Freq.data(); }
     [[nodiscard]] double binHz() const noexcept { return df; }
 
 private:
@@ -72,9 +78,12 @@ private:
     double df = 0.0, frameRate = 0.0, aLevel = 0.0, aFloorRise = 0.0;
     std::vector<float> erbNum, power, level, excessInst, excessPers, tonal, floor, scratch, prevBandDb, bandDb, presenceValue;
     double fullScale = 0.0;
-    std::vector<int> peaks, bandOf, bandStart;
-    std::vector<float> peakLevel, peakErb, peakWeight;
-    ErbKernel kernelTonality;
+    std::vector<float> log2Freq, regionDb;
+    std::vector<int> peaks, bandOf, bandStart, tonalHalf;
+    std::vector<double> prefixLog, prefixLin;
+    static constexpr int kGaussTable = 512;          // exp(-0.5 x^2) for x in [0, 3]
+    std::array<float, kGaussTable + 2> gaussTable {};
+    std::vector<float> peakLevel, peakErb, peakWeight, peakQuality;
     int numBands = 0;
     double fluxMean = 0.0, transientValue = 0.0, sibilanceValue = 0.0;
     double hfLevel = -120.0, hfRef = -120.0, brightness = 0.0, framesSeen = 0.0;

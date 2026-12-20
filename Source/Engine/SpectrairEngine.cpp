@@ -197,7 +197,7 @@ void SpectrairEngine::processFrame (std::complex<float>* const* spectra, int num
         float* e = targetEnhance[(std::size_t) c].data();
         const float* r = targetReduction[(std::size_t) c].data();
         for (int k = 0; k < numBins; ++k)
-            e[k] = scratch[(std::size_t) k] * (float) (1.0 - smoothstep (r[k], 0.5, 3.0));
+            e[k] = scratch[(std::size_t) k] * (s.coordination ? (float) (1.0 - smoothstep (r[k], 0.5, 3.0)) : 1.0f);
     }
 
     // Exciter amount (ZAPEI + ZSCI): never re-create what the suppression removes in its target band.
@@ -211,7 +211,7 @@ void SpectrairEngine::processFrame (std::complex<float>* const* spectra, int num
     }
     const double noiseGuard = smoothstep (analyzerLinked.hfLevelDb() - (-90.0), 0.0, 20.0);
     exciterGainTarget = clamp01 (s.harmonicDensity) * clamp01 (s.amount) * airScale * noiseGuard
-                        * (1.0 - smoothstep (suppressedTarget, 0.5, 4.0));
+                        * (s.coordination ? (1.0 - smoothstep (suppressedTarget, 0.5, 4.0)) : 1.0);
 
     // --- ZSB: budget (sets lambdaR, lambdaE) ---
     computeBudget (numChannels, numBins);
@@ -234,13 +234,12 @@ void SpectrairEngine::processFrame (std::complex<float>* const* spectra, int num
         std::complex<float>* X = spectra[c];
         for (int k = 0; k < numBins; ++k)
         {
-            const double gR = dbToGain (-r[k]), gE = dbToGain (e[k]);
             switch (s.monitor)
             {
-                case MonitorMode::ReductionOnly:   X[k] *= (float) (1.0 - gR); break;
-                case MonitorMode::EnhancementOnly: X[k] *= (float) (gR * (gE - 1.0)); break;
+                case MonitorMode::ReductionOnly:   X[k] *= (float) (1.0 - dbToGain (-r[k])); break;
+                case MonitorMode::EnhancementOnly: X[k] *= (float) (dbToGain (-r[k]) * (dbToGain (e[k]) - 1.0)); break;
                 case MonitorMode::Output:
-                case MonitorMode::Delta:           X[k] *= (float) (gR * gE); break;
+                case MonitorMode::Delta:           X[k] *= fastExp2 (0.16609640f * (e[k] - r[k])); break; // 10^(dB/20)
             }
             const double p = powerOwn[(std::size_t) c][(std::size_t) k];
             sumP += p; sumR += p * r[k]; sumE += p * e[k];
@@ -269,33 +268,35 @@ void SpectrairEngine::computeBudget (int numChannels, int numBins) noexcept
     const float* e = targetEnhance[0].data();
     const double trans = analyzerLinked.transient();
 
-    // Measures for a given pair of scales: reduction, brightness change, harmonics, transients, stereo.
+    // Aggregates of the target curves (one pass); every measure is then linear in the scales, so the
+    // bisection below costs O(1) per step. D_bright uses the first-order (energy-weighted dB) change of
+    // the 2-16 kHz share, |mean_HF(gain) - mean_all(gain)|, which matches the exact value within a few
+    // tenths of a dB for the gains involved.
+    double sp = 0, sr = 0, se = 0, hfP = 0, hfR = 0, hfE = 0, sTrans = 0, nTrans = 0, sSt = 0;
+    for (int k = 1; k < numBins; ++k)
+    {
+        const double pk = p[k];
+        sp += pk; sr += pk * r[k]; se += pk * e[k];
+        if (k >= kHf0 && k <= kHf1) { hfP += pk; hfR += pk * r[k]; hfE += pk * e[k]; }
+        const double f = k * df;
+        if (f > 1000.0 && f < 8000.0) { sTrans += r[k]; nTrans += 1; }
+        if (numChannels > 1) sSt += std::abs (targetReduction[0][(std::size_t) k] - targetReduction[1][(std::size_t) k]);
+    }
+    sp = std::max (sp, 1.0e-20);
+    hfP = std::max (hfP, 1.0e-20);
+    const double resMean = sr / sp;
+    const double brightE = hfE / hfP - se / sp, brightR = hfR / hfP - sr / sp;
+    const double harmUnit = exciterGainTarget * kExciterMakeup * std::sqrt (exciterPower / std::max (signalPower, 1.0e-24));
+    const double transMean = trans * sTrans / std::max (1.0, nTrans);
+    const double stereoMean = (numChannels > 1) ? sSt / numBins : 0.0;
     auto measure = [&] (double lr, double le) {
-        double sp = 0, sr = 0, hfIn = 0, allIn = 0, hfOut = 0, allOut = 0, sTrans = 0, nTrans = 0, sSt = 0;
-        for (int k = 1; k < numBins; ++k)
-        {
-            const double pk = p[k];
-            const double rk = lr * r[k], ek = le * e[k];
-            const double g2 = dbToPower (ek - rk);
-            sp += pk; sr += pk * rk;
-            allIn += pk; allOut += pk * g2;
-            if (k >= kHf0 && k <= kHf1) { hfIn += pk; hfOut += pk * g2; }
-            const double f = k * df;
-            if (f > 1000.0 && f < 8000.0) { sTrans += rk; nTrans += 1; }
-            if (numChannels > 1) sSt += std::abs (lr * (targetReduction[0][(std::size_t) k] - targetReduction[1][(std::size_t) k]));
-        }
-        const double dRes = sr / std::max (sp, 1.0e-20);
-        const double dBright = std::abs (powerToDb (hfOut / std::max (allOut, 1.0e-20)) - powerToDb (hfIn / std::max (allIn, 1.0e-20)));
-        // Generated-harmonics amplitude relative to the signal at the target gain (measured powers).
-        const double dHarm = le * exciterGainTarget * kExciterMakeup * std::sqrt (exciterPower / std::max (signalPower, 1.0e-24));
-        const double dTrans = trans * sTrans / std::max (1.0, nTrans);
-        const double dSt = (numChannels > 1) ? sSt / numBins : 0.0;
-        return SpectralBudget::cost (SpectralBudget::normalise (dRes, dBright, dHarm, dTrans, dSt));
+        return SpectralBudget::cost (SpectralBudget::normalise (lr * resMean, std::abs (le * brightE - lr * brightR), le * harmUnit,
+                                                                lr * transMean, lr * stereoMean));
     };
 
     double modeScale = 1.0;
     if (s.mode == ProcessingMode::MixBus) modeScale = 0.5;
-    const double jMax = (s.mode == ProcessingMode::Creative) ? 1.0e9 : SpectralBudget::maxCost (s.spectralBudget, modeScale);
+    const double jMax = (s.mode == ProcessingMode::Creative || ! s.coordination) ? 1.0e9 : SpectralBudget::maxCost (s.spectralBudget, modeScale);
     double targetE = 1.0, targetR = 1.0;
     const double j = measure (1.0, 1.0);
     if (j > jMax)

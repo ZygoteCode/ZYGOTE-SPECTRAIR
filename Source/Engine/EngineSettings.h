@@ -60,5 +60,8 @@ struct EngineSettings
     bool gainMatch = false;        // level-matched output (A/B at equal loudness)
     MonitorMode monitor = MonitorMode::Output;
     double inputDriveDb = 0.0;     // detector drive (affects analysis only)
+
+    // --- Research switch (not a plugin parameter) ---
+    bool coordination = true;      // false: ZSCI rules and ZSB budget off = "two processors in series" (validation test 11.5 C)
 };
 } // namespace spectrair
