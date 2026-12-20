@@ -1,0 +1,209 @@
+// spectrair_render - offline renderer driven by the Python research harness.
+//
+//   spectrair_render --in in.wav --out out.wav [--sc sidechain.wav] [--set key=value ...]
+//                    [--telemetry tel.npy] [--curves curves.npy] [--block N]
+//
+// --telemetry writes one row per STFT frame (columns listed in the sidecar <telemetry>.json together
+// with the settings, the latency and the DSP version); --curves writes, per frame, the applied
+// reduction and lift of channel 0 (2 x numBins columns), for analysis of what the engine did.
+
+#include "DSP/Core/DspInfo.h"
+#include "Engine/SpectrairEngine.h"
+#include "WavFile.h"
+
+#include <cstdio>
+#include <cstdlib>
+#include <fstream>
+#include <functional>
+#include <map>
+#include <sstream>
+#include <string>
+#include <vector>
+
+using namespace spectrair;
+
+namespace
+{
+struct Options
+{
+    std::string in, out, sc, telemetry, curves;
+    std::vector<std::pair<std::string, std::string>> sets;
+    int block = 512;
+};
+
+void usage()
+{
+    std::fprintf (stderr,
+                  "spectrair_render (DSP %s)\n"
+                  "usage: spectrair_render --in in.wav --out out.wav [--sc sidechain.wav] [--set key=value ...]\n"
+                  "                        [--telemetry tel.npy] [--curves curves.npy] [--block N]\n",
+                  DspInfo::versionString());
+}
+
+bool parse (int argc, char** argv, Options& o)
+{
+    for (int i = 1; i < argc; ++i)
+    {
+        const std::string a = argv[i];
+        auto next = [&]() -> std::string { return (i + 1 < argc) ? std::string (argv[++i]) : std::string(); };
+        if (a == "--in") o.in = next();
+        else if (a == "--out") o.out = next();
+        else if (a == "--sc") o.sc = next();
+        else if (a == "--telemetry") o.telemetry = next();
+        else if (a == "--curves") o.curves = next();
+        else if (a == "--block") o.block = std::max (1, std::atoi (next().c_str()));
+        else if (a == "--set")
+        {
+            const std::string kv = next();
+            const auto eq = kv.find ('=');
+            if (eq == std::string::npos) return false;
+            o.sets.emplace_back (kv.substr (0, eq), kv.substr (eq + 1));
+        }
+        else { std::fprintf (stderr, "unknown argument: %s\n", a.c_str()); return false; }
+    }
+    return ! o.in.empty() && ! o.out.empty();
+}
+
+bool apply (EngineSettings& s, const std::string& key, const std::string& value, std::string& error)
+{
+    const double v = std::atof (value.c_str());
+    static const std::map<std::string, std::function<void (EngineSettings&, double)>> numeric {
+        { "depth", [] (EngineSettings& e, double x) { e.depth = x; } },
+        { "sensitivity", [] (EngineSettings& e, double x) { e.sensitivity = x; } },
+        { "detail", [] (EngineSettings& e, double x) { e.detail = x; } },
+        { "selectivity", [] (EngineSettings& e, double x) { e.selectivity = x; } },
+        { "attack", [] (EngineSettings& e, double x) { e.attackMs = x; } },
+        { "release", [] (EngineSettings& e, double x) { e.releaseMs = x; } },
+        { "maxcut", [] (EngineSettings& e, double x) { e.maxCutDb = x; } },
+        { "low", [] (EngineSettings& e, double x) { e.lowHz = x; } },
+        { "high", [] (EngineSettings& e, double x) { e.highHz = x; } },
+        { "tilt", [] (EngineSettings& e, double x) { e.tiltDbPerOct = x; } },
+        { "deess", [] (EngineSettings& e, double x) { e.deEss = x; } },
+        { "midair", [] (EngineSettings& e, double x) { e.midAir = x; } },
+        { "highair", [] (EngineSettings& e, double x) { e.highAir = x; } },
+        { "density", [] (EngineSettings& e, double x) { e.harmonicDensity = x; } },
+        { "excitation", [] (EngineSettings& e, double x) { e.excitation = x; } },
+        { "ceiling", [] (EngineSettings& e, double x) { e.enhanceCeilingDb = x; } },
+        { "dynamic", [] (EngineSettings& e, double x) { e.dynamicEnhance = x; } },
+        { "budget", [] (EngineSettings& e, double x) { e.spectralBudget = x; } },
+        { "character", [] (EngineSettings& e, double x) { e.characterPreservation = x; } },
+        { "transient", [] (EngineSettings& e, double x) { e.transientProtection = x; } },
+        { "sibilance", [] (EngineSettings& e, double x) { e.sibilanceProtection = x; } },
+        { "amount", [] (EngineSettings& e, double x) { e.amount = x; } },
+        { "link", [] (EngineSettings& e, double x) { e.link = x; } },
+        { "scamount", [] (EngineSettings& e, double x) { e.sidechainAmount = x; } },
+        { "schp", [] (EngineSettings& e, double x) { e.sidechainHpHz = x; } },
+        { "sclp", [] (EngineSettings& e, double x) { e.sidechainLpHz = x; } },
+        { "mix", [] (EngineSettings& e, double x) { e.mix = x; } },
+        { "output", [] (EngineSettings& e, double x) { e.outputDb = x; } },
+        { "drive", [] (EngineSettings& e, double x) { e.inputDriveDb = x; } },
+        { "gainmatch", [] (EngineSettings& e, double x) { e.gainMatch = x > 0.5; } },
+    };
+    if (auto it = numeric.find (key); it != numeric.end()) { it->second (s, v); return true; }
+    if (key == "detection") { s.detection = (value == "hard") ? DetectionMode::Hard : DetectionMode::Soft; return true; }
+    if (key == "stereo") { s.stereo = (value == "ms") ? StereoMode::MidSide : StereoMode::LeftRight; return true; }
+    if (key == "sc") { s.sidechain = (value == "key") ? SidechainMode::Key : (value == "unmask") ? SidechainMode::Unmask : SidechainMode::Off; return true; }
+    if (key == "monitor")
+    {
+        static const std::map<std::string, MonitorMode> m { { "output", MonitorMode::Output }, { "delta", MonitorMode::Delta },
+                                                            { "reduction", MonitorMode::ReductionOnly }, { "enhancement", MonitorMode::EnhancementOnly } };
+        if (auto it = m.find (value); it != m.end()) { s.monitor = it->second; return true; }
+    }
+    if (key == "mode")
+    {
+        static const std::map<std::string, ProcessingMode> m {
+            { "control", ProcessingMode::SpectralControl }, { "enhance", ProcessingMode::SpectralEnhance }, { "hybrid", ProcessingMode::Hybrid },
+            { "vocal", ProcessingMode::VocalIntegrity }, { "instrument", ProcessingMode::Instrument }, { "mixbus", ProcessingMode::MixBus },
+            { "creative", ProcessingMode::Creative } };
+        if (auto it = m.find (value); it != m.end()) { s.mode = it->second; return true; }
+    }
+    if (key == "quality")
+    {
+        static const std::map<std::string, QualityMode> m {
+            { "eco", QualityMode::Eco }, { "lowlatency", QualityMode::LowLatency }, { "balanced", QualityMode::Balanced },
+            { "hq", QualityMode::HighQuality }, { "ultra", QualityMode::Ultra } };
+        if (auto it = m.find (value); it != m.end()) { s.quality = it->second; return true; }
+    }
+    error = "unknown setting " + key + "=" + value;
+    return false;
+}
+} // namespace
+
+int main (int argc, char** argv)
+{
+    Options o;
+    if (! parse (argc, argv, o)) { usage(); return 2; }
+    tools::AudioData in, sc, out;
+    std::string error;
+    if (! tools::readWav (o.in, in, error)) { std::fprintf (stderr, "%s\n", error.c_str()); return 1; }
+    const bool haveSc = ! o.sc.empty();
+    if (haveSc && ! tools::readWav (o.sc, sc, error)) { std::fprintf (stderr, "%s\n", error.c_str()); return 1; }
+
+    EngineSettings s;
+    for (const auto& [k, v] : o.sets)
+        if (! apply (s, k, v, error)) { std::fprintf (stderr, "%s\n", error.c_str()); return 2; }
+
+    const int nCh = std::min (in.numChannels(), SpectrairEngine::kMaxChannels);
+    const int nS = in.numSamples();
+    SpectrairEngine engine;
+    engine.prepare (in.sampleRate, o.block, nCh, s.quality);
+    engine.setSettings (s);
+    out.sampleRate = in.sampleRate;
+    out.channels.assign ((std::size_t) nCh, std::vector<float> ((std::size_t) nS, 0.0f));
+    for (int c = 0; c < nCh; ++c)
+        out.channels[(std::size_t) c] = in.channels[(std::size_t) c];
+
+    std::vector<float> telRows, curveRows;
+    const int nb = engine.numBins();
+    long long lastFrame = 0;
+    std::vector<float*> ptr ((std::size_t) nCh);
+    std::vector<const float*> scPtr (2, nullptr);
+    std::vector<float> scSilence ((std::size_t) o.block, 0.0f);
+    for (int start = 0; start < nS; start += o.block)
+    {
+        const int len = std::min (o.block, nS - start);
+        for (int c = 0; c < nCh; ++c)
+            ptr[(std::size_t) c] = out.channels[(std::size_t) c].data() + start;
+        int scCh = 0;
+        if (haveSc)
+        {
+            scCh = std::min (sc.numChannels(), 2);
+            for (int c = 0; c < scCh; ++c)
+                scPtr[(std::size_t) c] = (start < sc.numSamples() && start + len <= sc.numSamples()) ? sc.channels[(std::size_t) c].data() + start : scSilence.data();
+        }
+        engine.process (ptr.data(), nCh, len, haveSc ? scPtr.data() : nullptr, scCh);
+        if (engine.framesProcessed() != lastFrame)
+        {
+            lastFrame = engine.framesProcessed();
+            const auto& t = engine.telemetry();
+            for (float v : { (float) lastFrame, t.meanReductionDb, t.maxReductionDb, t.meanEnhanceDb, t.exciterLevelDb, t.transient,
+                             t.sibilance, t.budgetCost, t.budgetLimit, t.lambdaReduction, t.lambdaEnhance, t.brightnessDb, (float) (start + len) })
+                telRows.push_back (v);
+            if (! o.curves.empty())
+            {
+                curveRows.insert (curveRows.end(), engine.displayReductionDb(), engine.displayReductionDb() + nb);
+                curveRows.insert (curveRows.end(), engine.displayEnhanceDb(), engine.displayEnhanceDb() + nb);
+            }
+        }
+    }
+    if (! tools::writeWavFloat32 (o.out, out, error)) { std::fprintf (stderr, "%s\n", error.c_str()); return 1; }
+
+    if (! o.telemetry.empty())
+    {
+        const int cols = 13;
+        if (! tools::writeNpyFloat32 (o.telemetry, telRows, (int) telRows.size() / cols, cols, error)) { std::fprintf (stderr, "%s\n", error.c_str()); return 1; }
+        std::ofstream js (o.telemetry + ".json");
+        js << "{\n  \"dsp_version\": \"" << DspInfo::versionString() << "\",\n  \"latency_samples\": " << engine.latencySamples()
+           << ",\n  \"fft_size\": " << engine.fftSize() << ",\n  \"hop\": " << engine.hopSize() << ",\n  \"sample_rate\": " << in.sampleRate
+           << ",\n  \"block\": " << o.block << ",\n  \"columns\": [\"frame\", \"mean_reduction_db\", \"max_reduction_db\", \"mean_enhance_db\", "
+           << "\"exciter_level_db\", \"transient\", \"sibilance\", \"budget_cost\", \"budget_limit\", \"lambda_reduction\", \"lambda_enhance\", "
+           << "\"brightness_db\", \"sample\"],\n  \"settings\": {";
+        for (std::size_t i = 0; i < o.sets.size(); ++i)
+            js << (i ? ", " : "") << "\"" << o.sets[i].first << "\": \"" << o.sets[i].second << "\"";
+        js << "}\n}\n";
+    }
+    if (! o.curves.empty())
+        if (! tools::writeNpyFloat32 (o.curves, curveRows, (int) curveRows.size() / (2 * nb), 2 * nb, error)) { std::fprintf (stderr, "%s\n", error.c_str()); return 1; }
+    std::printf ("latency %d\n", engine.latencySamples());
+    return 0;
+}

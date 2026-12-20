@@ -14,12 +14,12 @@ namespace
 struct Identity final : StftProcessor::Client
 {
     int frames = 0;
-    void processFrame (std::complex<float>* const*, int, int) noexcept override { ++frames; }
+    void processFrame (std::complex<float>* const*, int, const std::complex<float>* const*, int, int) noexcept override { ++frames; }
 };
 
 struct HalfGain final : StftProcessor::Client
 {
-    void processFrame (std::complex<float>* const* spectra, int numChannels, int numBins) noexcept override
+    void processFrame (std::complex<float>* const* spectra, int numChannels, const std::complex<float>* const*, int, int numBins) noexcept override
     {
         for (int c = 0; c < numChannels; ++c)
             for (int k = 0; k < numBins; ++k)

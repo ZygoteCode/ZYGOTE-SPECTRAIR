@@ -1,0 +1,103 @@
+#pragma once
+
+#include "DSP/Analysis/StftProcessor.h"
+#include "DSP/Core/DelayLine.h"
+#include "DSP/Filtering/Biquad.h"
+#include "Engine/EngineSettings.h"
+#include "Engine/ZAPE/SpectralAnalyzer.h"
+#include "Engine/ZHRE/HarmonicExciter.h"
+#include "Engine/ZTCE/GainSmoother.h"
+
+#include <array>
+#include <atomic>
+#include <complex>
+#include <vector>
+
+namespace spectrair
+{
+/** Per-frame state of the engine, for meters, the GUI spectrum display and offline telemetry.
+    Written by the audio thread once per STFT frame (plain data; the plugin copies it to the GUI). */
+struct FrameTelemetry
+{
+    float meanReductionDb = 0.0f;   // energy-weighted mean reduction, all channels
+    float maxReductionDb = 0.0f;
+    float meanEnhanceDb = 0.0f;     // energy-weighted mean spectral lift
+    float exciterLevelDb = -120.0f; // generated harmonics relative to the signal
+    float transient = 0.0f;
+    float sibilance = 0.0f;
+    float budgetCost = 0.0f;        // J
+    float budgetLimit = 0.0f;       // J_max
+    float lambdaReduction = 1.0f;
+    float lambdaEnhance = 1.0f;
+    float brightnessDb = 0.0f;
+};
+
+/** Z-SPECTRA engine: ZAPE analysis -> ZRCE/ZRCS reduction targets, ZHRE/ZAPEI enhancement targets ->
+    ZSCI coordination -> ZSB budget -> ZTCE smoothing -> STFT gain application, then the band-limited
+    harmonic generator, stereo decoding, latency-compensated dry/wet mix, output and monitoring.
+    JUCE-independent. prepare() allocates; process() is real-time safe. */
+class SpectrairEngine final : private StftProcessor::Client
+{
+public:
+    static constexpr int kMaxChannels = 2;
+
+    void prepare (double sampleRate, int maxBlockSize, int numChannels, QualityMode quality);
+    void reset() noexcept;
+
+    /** Settings are copied on the audio thread before each block (quality changes need prepare()). */
+    void setSettings (const EngineSettings& s) noexcept;
+
+    /** In-place processing. sidechain may be nullptr (then the sidechain mode has no effect). */
+    void process (float* const* io, int numChannels, int numSamples, const float* const* sidechain = nullptr, int sidechainChannels = 0) noexcept;
+
+    [[nodiscard]] int latencySamples() const noexcept { return latency; }
+    [[nodiscard]] QualityMode preparedQuality() const noexcept { return quality; }
+    [[nodiscard]] int fftSize() const noexcept { return stft.fftSize(); }
+    [[nodiscard]] int hopSize() const noexcept { return stft.hopSize(); }
+    [[nodiscard]] const FrameTelemetry& telemetry() const noexcept { return tel; }
+    [[nodiscard]] long long framesProcessed() const noexcept { return frameCount; }
+
+    /** Display curves of the last frame (numBins values each): linked input level (dB), applied
+        reduction and lift (dB, channel 0). Read by the plugin on the audio thread to fill its GUI FIFO. */
+    [[nodiscard]] const float* displayInputDb() const noexcept { return analyzerLinked.levelDb(); }
+    [[nodiscard]] const float* displayReductionDb() const noexcept { return appliedReduction[0].data(); }
+    [[nodiscard]] const float* displayEnhanceDb() const noexcept { return appliedEnhance[0].data(); }
+    [[nodiscard]] int numBins() const noexcept { return stft.numBins(); }
+    [[nodiscard]] double sampleRate() const noexcept { return fs; }
+
+    /** FFT order and overlap of a quality mode at a sample rate (sizes scale with the rate). */
+    static void qualityGeometry (QualityMode q, double sampleRate, int& fftOrder, int& overlap) noexcept;
+
+private:
+    void processFrame (std::complex<float>* const* spectra, int numChannels,
+                       const std::complex<float>* const* analysis, int numAnalysis, int numBins) noexcept override;
+    void computeBudget (int numChannels, int numBins) noexcept;
+
+    double fs = 48000.0;
+    int maxChannels = 2, latency = 0, exciterDelay = 0;
+    QualityMode quality = QualityMode::Balanced;
+    EngineSettings settings {};
+    StftProcessor stft;
+    SpectralAnalyzer analyzerLinked, analyzerSidechain;
+    std::array<SpectralAnalyzer, kMaxChannels> analyzerOwn;
+    std::array<GainSmoother, kMaxChannels> smoothReduction, smoothEnhance;
+    std::array<std::vector<float>, kMaxChannels> targetReduction, targetEnhance, appliedReduction, appliedEnhance, powerOwn;
+    std::vector<float> powerLinked, powerSidechain, scratch, linkedReduction;
+    HarmonicExciter exciter;
+    DelayLine dryDelay, mainDelay;
+    std::array<Biquad, 2> scHp, scLp;
+    std::vector<float> scMono;                      // filtered mono sidechain of the current block
+    std::vector<std::vector<float>> dryBuffer;
+    bool sidechainActive = false;
+
+    // Frame-level coordination results.
+    double lambdaR = 1.0, lambdaE = 1.0, exciterGainTarget = 0.0, exciterGain = 0.0, airScale = 0.0;
+    double exciterPower = 0.0, signalPower = 0.0, gainMatchState = 1.0, gainMatchDry = 0.0, gainMatchWet = 0.0;
+    double aExciterGain = 0.0, aGainMatch = 0.0, aGainMatchApply = 0.0, aPower = 0.0;
+    // Harmonic generator output gain at Harmonic Density 1: on a 3.5 kHz tone with Excitation 0.7 the
+    // generated harmonics sit about 14 dB below the signal (E05, Research/Experiments).
+    static constexpr double kExciterMakeup = 12.0;
+    FrameTelemetry tel {};
+    long long frameCount = 0;
+};
+} // namespace spectrair

@@ -5,6 +5,9 @@ add_library(spectrair_dsp STATIC
     Core/DspInfo.cpp
     Core/Fft.cpp
     Analysis/StftProcessor.cpp
+    ../Engine/ZAPE/SpectralAnalyzer.cpp
+    ../Engine/ZHRE/HarmonicExciter.cpp
+    ../Engine/SpectrairEngine.cpp
 )
 
 target_include_directories(spectrair_dsp PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")

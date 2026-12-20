@@ -1,0 +1,64 @@
+#pragma once
+
+namespace spectrair
+{
+enum class ProcessingMode : int { SpectralControl = 0, SpectralEnhance, Hybrid, VocalIntegrity, Instrument, MixBus, Creative };
+enum class QualityMode : int { Eco = 0, LowLatency, Balanced, HighQuality, Ultra };
+enum class StereoMode : int { LeftRight = 0, MidSide };
+enum class MonitorMode : int { Output = 0, Delta, ReductionOnly, EnhancementOnly };
+enum class SidechainMode : int { Off = 0, Key, Unmask };
+enum class DetectionMode : int { Soft = 0, Hard };
+
+/** Every user-facing control of the engine, in physical units. The plugin maps its parameters here;
+    the offline renderer sets them by name. Defaults = a neutral, gentle Hybrid setting. */
+struct EngineSettings
+{
+    // --- Resonance (ZRCS) ---
+    double depth = 0.5;            // 0..1: fraction of the excess above threshold that is removed
+    double sensitivity = 0.5;      // 0..1: threshold on the peak excess, 9 dB (0) .. 1.5 dB (1)
+    double detail = 0.5;           // 0..1: width of what counts as one resonance, broad (0) .. narrow (1)
+    double selectivity = 0.5;      // 0..1: weight of persistent (stationary) over instantaneous excess
+    double attackMs = 8.0;         // reduction attack at 1 kHz (faster above, slower below)
+    double releaseMs = 120.0;      // reduction release at 1 kHz
+    double maxCutDb = 12.0;        // ceiling of the reduction at any frequency
+    double lowHz = 80.0;           // processing range
+    double highHz = 18000.0;
+    double tiltDbPerOct = 0.0;     // detection sensitivity tilt around 1 kHz (positive = more sensitive above)
+    double deEss = 0.0;            // 0..1, sibilance-sensitive broadband attenuation of 4-11 kHz on sibilant frames
+    DetectionMode detection = DetectionMode::Soft;
+
+    // --- Air & presence (ZHRE / ZAPEI) ---
+    double midAir = 0.0;           // 0..1, presence region lift (around 5 kHz)
+    double highAir = 0.0;          // 0..1, air shelf (above about 10 kHz)
+    double harmonicDensity = 0.0;  // 0..1, band-limited harmonic generation amount
+    double excitation = 0.5;       // 0..1, drive of the harmonic generator
+    double enhanceCeilingDb = 6.0; // maximum spectral lift at any frequency
+    double dynamicEnhance = 0.7;   // 0..1, how strongly the lift follows the level law (quiet detail up, loud peaks less)
+
+    // --- Global intelligence (ZSCI / ZSB) ---
+    double spectralBudget = 0.6;          // 0..1, allowed total transformation (1 = unlimited)
+    double characterPreservation = 0.5;   // 0..1
+    double transientProtection = 0.5;     // 0..1
+    double sibilanceProtection = 0.6;     // 0..1, keeps enhancement and harmonics off sibilant frames
+    double amount = 1.0;                  // 0..1, global processing amount
+    ProcessingMode mode = ProcessingMode::Hybrid;
+    QualityMode quality = QualityMode::Balanced;
+
+    // --- Stereo ---
+    StereoMode stereo = StereoMode::LeftRight;
+    double link = 1.0;             // 0..1, shared analysis between channels
+
+    // --- Sidechain ---
+    SidechainMode sidechain = SidechainMode::Off;
+    double sidechainAmount = 0.5;  // 0..1
+    double sidechainHpHz = 20.0;
+    double sidechainLpHz = 20000.0;
+
+    // --- Output ---
+    double mix = 1.0;              // 0..1 dry/wet
+    double outputDb = 0.0;
+    bool gainMatch = false;        // level-matched output (A/B at equal loudness)
+    MonitorMode monitor = MonitorMode::Output;
+    double inputDriveDb = 0.0;     // detector drive (affects analysis only)
+};
+} // namespace spectrair
