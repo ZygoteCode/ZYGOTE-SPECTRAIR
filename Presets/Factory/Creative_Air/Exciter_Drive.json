@@ -1,0 +1,30 @@
+{
+  "schema": "zygote-spectrair-preset",
+  "schemaVersion": 1,
+  "name": "Exciter Drive",
+  "category": "Creative Air",
+  "description": "Driven harmonics for a hyped top end.",
+  "intendedSource": "sound design material and creative processing",
+  "intendedResult": "Driven harmonics for a hyped top end.",
+  "intensity": "Extreme",
+  "limitations": "Can sound harsh: by design",
+  "notes": "Start from here, then set Depth by ear while comparing with Gain Match on. Air and harmonics are withheld where the engine reduces resonances and on sibilant frames. Creative mode ignores the spectral budget.",
+  "author": "ZygoteCode",
+  "version": "1.0.0",
+  "parameters": {
+    "mode": "Creative Spectral",
+    "depth": 0.2,
+    "sensitivity": 0.5,
+    "detail": 0.5,
+    "selectivity": 0.55,
+    "attack": 8,
+    "release": 130,
+    "maxCut": 10,
+    "character": 0.45,
+    "transientProtection": 0.55,
+    "budget": 1.0,
+    "density": 1.0,
+    "excitation": 1.0,
+    "highAir": 0.3
+  }
+}

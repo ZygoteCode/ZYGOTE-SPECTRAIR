@@ -1,0 +1,29 @@
+{
+  "schema": "zygote-spectrair-preset",
+  "schemaVersion": 1,
+  "name": "Drum Crack Air",
+  "category": "Drums",
+  "description": "Air and crack for drums, transients preserved.",
+  "intendedSource": "drum tracks and percussion",
+  "intendedResult": "Air and crack for drums, transients preserved.",
+  "intensity": "Moderate",
+  "limitations": "Settings are a starting point: every source is different.",
+  "notes": "Start from here, then set Depth by ear while comparing with Gain Match on. Air and harmonics are withheld where the engine reduces resonances and on sibilant frames.",
+  "author": "ZygoteCode",
+  "version": "1.0.0",
+  "parameters": {
+    "mode": "Hybrid Intelligence",
+    "depth": 0.35,
+    "sensitivity": 0.5,
+    "detail": 0.45,
+    "selectivity": 0.7,
+    "attack": 12,
+    "release": 90,
+    "maxCut": 9,
+    "character": 0.4,
+    "transientProtection": 0.85,
+    "budget": 0.6,
+    "highAir": 0.3,
+    "midAir": 0.2
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "schema": "zygote-spectrair-preset",
+  "schemaVersion": 1,
+  "name": "Glossy Pop Vocal",
+  "category": "Vocal - Bright Pop",
+  "description": "Bright and glossy with harmonics, sibilance protected.",
+  "intendedSource": "lead or backing vocals (sung or spoken), close-miked",
+  "intendedResult": "Bright and glossy with harmonics, sibilance protected.",
+  "intensity": "Strong",
+  "limitations": "Can sound too bright on already bright voices: the engine reduces lift automatically, still check",
+  "notes": "Start from here, then set Depth by ear while comparing with Gain Match on. Air and harmonics are withheld where the engine reduces resonances and on sibilant frames.",
+  "author": "ZygoteCode",
+  "version": "1.0.0",
+  "parameters": {
+    "mode": "Hybrid Intelligence",
+    "depth": 0.5,
+    "sensitivity": 0.5,
+    "detail": 0.55,
+    "selectivity": 0.5,
+    "attack": 6,
+    "release": 110,
+    "maxCut": 10,
+    "lowHz": 120,
+    "highHz": 16000,
+    "character": 0.7,
+    "sibilanceProtection": 0.9,
+    "transientProtection": 0.5,
+    "budget": 0.55,
+    "highAir": 0.55,
+    "density": 0.35
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "schema": "zygote-spectrair-preset",
+  "schemaVersion": 1,
+  "name": "Presence Lift",
+  "category": "Vocal - Air & Presence",
+  "description": "Brings the vocal forward with a dynamic lift around 5 kHz.",
+  "intendedSource": "lead or backing vocals (sung or spoken), close-miked",
+  "intendedResult": "Brings the vocal forward with a dynamic lift around 5 kHz.",
+  "intensity": "Moderate",
+  "limitations": "Settings are a starting point: every source is different.",
+  "notes": "Air and harmonics are withheld where the engine reduces resonances and on sibilant frames.",
+  "author": "ZygoteCode",
+  "version": "1.0.0",
+  "parameters": {
+    "mode": "Spectral Enhance",
+    "depth": 0.0,
+    "sensitivity": 0.5,
+    "detail": 0.55,
+    "selectivity": 0.5,
+    "attack": 6,
+    "release": 110,
+    "maxCut": 10,
+    "lowHz": 120,
+    "highHz": 16000,
+    "character": 0.7,
+    "sibilanceProtection": 0.75,
+    "transientProtection": 0.5,
+    "budget": 0.55,
+    "midAir": 0.45,
+    "highAir": 0.1
+  }
+}

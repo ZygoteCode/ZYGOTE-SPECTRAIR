@@ -1,0 +1,30 @@
+{
+  "schema": "zygote-spectrair-preset",
+  "schemaVersion": 1,
+  "name": "Untreated Room Help",
+  "category": "Vocal - Podcast",
+  "description": "Steady resonance control for speech recorded in untreated rooms.",
+  "intendedSource": "lead or backing vocals (sung or spoken), close-miked",
+  "intendedResult": "Steady resonance control for speech recorded in untreated rooms.",
+  "intensity": "Strong",
+  "limitations": "Reverberation stays: only steady resonant peaks are reduced",
+  "notes": "Start from here, then set Depth by ear while comparing with Gain Match on.",
+  "author": "ZygoteCode",
+  "version": "1.0.0",
+  "parameters": {
+    "mode": "Vocal Integrity",
+    "depth": 0.6,
+    "sensitivity": 0.5,
+    "detail": 0.55,
+    "selectivity": 0.85,
+    "attack": 6,
+    "release": 110,
+    "maxCut": 10,
+    "lowHz": 100,
+    "highHz": 4000,
+    "character": 0.7,
+    "sibilanceProtection": 0.75,
+    "transientProtection": 0.5,
+    "budget": 0.55
+  }
+}

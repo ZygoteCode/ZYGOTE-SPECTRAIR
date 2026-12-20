@@ -1,0 +1,32 @@
+{
+  "schema": "zygote-spectrair-preset",
+  "schemaVersion": 1,
+  "name": "Radio Presenter",
+  "category": "Vocal - Broadcast",
+  "description": "Firm upper-mid control and forward presence.",
+  "intendedSource": "lead or backing vocals (sung or spoken), close-miked",
+  "intendedResult": "Firm upper-mid control and forward presence.",
+  "intensity": "Strong",
+  "limitations": "Settings are a starting point: every source is different.",
+  "notes": "Start from here, then set Depth by ear while comparing with Gain Match on. Air and harmonics are withheld where the engine reduces resonances and on sibilant frames.",
+  "author": "ZygoteCode",
+  "version": "1.0.0",
+  "parameters": {
+    "mode": "Hybrid Intelligence",
+    "depth": 0.65,
+    "sensitivity": 0.5,
+    "detail": 0.55,
+    "selectivity": 0.5,
+    "attack": 6,
+    "release": 110,
+    "maxCut": 10,
+    "lowHz": 120,
+    "highHz": 16000,
+    "character": 0.7,
+    "sibilanceProtection": 0.75,
+    "transientProtection": 0.5,
+    "budget": 0.55,
+    "midAir": 0.35,
+    "tilt": 0.5
+  }
+}

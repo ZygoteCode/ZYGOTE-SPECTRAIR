@@ -80,6 +80,8 @@ juce::Result PresetManager::parse (const juce::String& text, PresetInfo& info, j
     info.intendedSource = root["intendedSource"].toString();
     info.intendedResult = root["intendedResult"].toString();
     info.limitations    = root["limitations"].toString();
+    info.intensity      = root["intensity"].toString();
+    info.notes          = root["notes"].toString();
     if (info.category.isEmpty())
         info.category = "User";
     parameters = root["parameters"];

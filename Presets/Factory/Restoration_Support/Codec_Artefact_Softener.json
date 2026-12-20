@@ -1,0 +1,28 @@
+{
+  "schema": "zygote-spectrair-preset",
+  "schemaVersion": 1,
+  "name": "Codec Artefact Softener",
+  "category": "Restoration Support",
+  "description": "Softens peaky codec artefacts.",
+  "intendedSource": "recordings that need corrective support before restoration tools",
+  "intendedResult": "Softens peaky codec artefacts.",
+  "intensity": "Moderate",
+  "limitations": "Cannot repair missing data",
+  "notes": "Start from here, then set Depth by ear while comparing with Gain Match on.",
+  "author": "ZygoteCode",
+  "version": "1.0.0",
+  "parameters": {
+    "mode": "Spectral Control",
+    "depth": 0.5,
+    "sensitivity": 0.5,
+    "detail": 0.5,
+    "selectivity": 0.3,
+    "attack": 8,
+    "release": 130,
+    "maxCut": 10,
+    "character": 0.6,
+    "transientProtection": 0.55,
+    "budget": 0.6,
+    "lowHz": 2000
+  }
+}

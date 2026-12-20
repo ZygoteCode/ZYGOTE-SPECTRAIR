@@ -1,0 +1,30 @@
+{
+  "schema": "zygote-spectrair-preset",
+  "schemaVersion": 1,
+  "name": "Clarity Without Thinning",
+  "category": "Vocal - Natural Clarity",
+  "description": "Controls upper-mid build-ups but protects the body and formants.",
+  "intendedSource": "lead or backing vocals (sung or spoken), close-miked",
+  "intendedResult": "Controls upper-mid build-ups but protects the body and formants.",
+  "intensity": "Moderate",
+  "limitations": "Settings are a starting point: every source is different.",
+  "notes": "Start from here, then set Depth by ear while comparing with Gain Match on.",
+  "author": "ZygoteCode",
+  "version": "1.0.0",
+  "parameters": {
+    "mode": "Vocal Integrity",
+    "depth": 0.45,
+    "sensitivity": 0.5,
+    "detail": 0.55,
+    "selectivity": 0.5,
+    "attack": 6,
+    "release": 110,
+    "maxCut": 10,
+    "lowHz": 300,
+    "highHz": 16000,
+    "character": 0.85,
+    "sibilanceProtection": 0.75,
+    "transientProtection": 0.5,
+    "budget": 0.55
+  }
+}

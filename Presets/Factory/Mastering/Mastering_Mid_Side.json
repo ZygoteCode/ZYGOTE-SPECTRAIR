@@ -1,0 +1,30 @@
+{
+  "schema": "zygote-spectrair-preset",
+  "schemaVersion": 1,
+  "name": "Mastering Mid/Side",
+  "category": "Mastering",
+  "description": "Mid/side resonance control for mastering.",
+  "intendedSource": "group buses and full mixes",
+  "intendedResult": "Mid/side resonance control for mastering.",
+  "intensity": "Moderate",
+  "limitations": "Settings are a starting point: every source is different.",
+  "notes": "Start from here, then set Depth by ear while comparing with Gain Match on.",
+  "author": "ZygoteCode",
+  "version": "1.0.0",
+  "parameters": {
+    "mode": "Mix Bus",
+    "depth": 0.25,
+    "sensitivity": 0.45,
+    "detail": 0.4,
+    "selectivity": 0.7,
+    "attack": 15,
+    "release": 200,
+    "maxCut": 3,
+    "ceiling": 2.0,
+    "character": 0.6,
+    "transientProtection": 0.7,
+    "budget": 0.3,
+    "stereoMode": "Mid/Side",
+    "link": 0.5
+  }
+}

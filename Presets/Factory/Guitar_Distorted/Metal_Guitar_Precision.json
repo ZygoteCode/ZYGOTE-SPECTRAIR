@@ -1,0 +1,27 @@
+{
+  "schema": "zygote-spectrair-preset",
+  "schemaVersion": 1,
+  "name": "Metal Guitar Precision",
+  "category": "Guitar - Distorted",
+  "description": "Strong, precise control for modern metal guitars.",
+  "intendedSource": "electric or acoustic guitar tracks",
+  "intendedResult": "Strong, precise control for modern metal guitars.",
+  "intensity": "Extreme",
+  "limitations": "Strong: compare at matched loudness",
+  "notes": "Start from here, then set Depth by ear while comparing with Gain Match on.",
+  "author": "ZygoteCode",
+  "version": "1.0.0",
+  "parameters": {
+    "mode": "Instrument",
+    "depth": 0.8,
+    "sensitivity": 0.7,
+    "detail": 0.75,
+    "selectivity": 0.55,
+    "attack": 8,
+    "release": 130,
+    "maxCut": 14,
+    "character": 0.45,
+    "transientProtection": 0.55,
+    "budget": 0.6
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "schema": "zygote-spectrair-preset",
+  "schemaVersion": 1,
+  "name": "Room Resonance Control",
+  "category": "Vocal - Spoken Word",
+  "description": "Targets steady room resonances in speech.",
+  "intendedSource": "lead or backing vocals (sung or spoken), close-miked",
+  "intendedResult": "Targets steady room resonances in speech.",
+  "intensity": "Strong",
+  "limitations": "Cannot remove reverberation, only steady resonant peaks",
+  "notes": "Start from here, then set Depth by ear while comparing with Gain Match on.",
+  "author": "ZygoteCode",
+  "version": "1.0.0",
+  "parameters": {
+    "mode": "Vocal Integrity",
+    "depth": 0.6,
+    "sensitivity": 0.5,
+    "detail": 0.65,
+    "selectivity": 0.85,
+    "attack": 6,
+    "release": 110,
+    "maxCut": 10,
+    "lowHz": 100,
+    "highHz": 3000,
+    "character": 0.7,
+    "sibilanceProtection": 0.75,
+    "transientProtection": 0.5,
+    "budget": 0.55
+  }
+}

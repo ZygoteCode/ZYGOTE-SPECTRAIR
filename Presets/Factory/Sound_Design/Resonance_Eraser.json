@@ -1,0 +1,27 @@
+{
+  "schema": "zygote-spectrair-preset",
+  "schemaVersion": 1,
+  "name": "Resonance Eraser",
+  "category": "Sound Design",
+  "description": "Removes almost all resonances for a flat, unusual timbre.",
+  "intendedSource": "sound design material and creative processing",
+  "intendedResult": "Removes almost all resonances for a flat, unusual timbre.",
+  "intensity": "Extreme",
+  "limitations": "Deliberately extreme",
+  "notes": "Start from here, then set Depth by ear while comparing with Gain Match on. Creative mode ignores the spectral budget.",
+  "author": "ZygoteCode",
+  "version": "1.0.0",
+  "parameters": {
+    "mode": "Creative Spectral",
+    "depth": 1.0,
+    "sensitivity": 0.9,
+    "detail": 0.5,
+    "selectivity": 0.2,
+    "attack": 8,
+    "release": 130,
+    "maxCut": 24,
+    "character": 0.45,
+    "transientProtection": 0.55,
+    "budget": 1.0
+  }
+}

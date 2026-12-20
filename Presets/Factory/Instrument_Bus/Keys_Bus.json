@@ -1,0 +1,28 @@
+{
+  "schema": "zygote-spectrair-preset",
+  "schemaVersion": 1,
+  "name": "Keys Bus",
+  "category": "Instrument Bus",
+  "description": "Smooths a keys bus.",
+  "intendedSource": "group buses and full mixes",
+  "intendedResult": "Smooths a keys bus.",
+  "intensity": "Moderate",
+  "limitations": "Settings are a starting point: every source is different.",
+  "notes": "Start from here, then set Depth by ear while comparing with Gain Match on.",
+  "author": "ZygoteCode",
+  "version": "1.0.0",
+  "parameters": {
+    "mode": "Mix Bus",
+    "depth": 0.35,
+    "sensitivity": 0.45,
+    "detail": 0.4,
+    "selectivity": 0.7,
+    "attack": 15,
+    "release": 200,
+    "maxCut": 6,
+    "ceiling": 2.5,
+    "character": 0.7,
+    "transientProtection": 0.7,
+    "budget": 0.45
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "schema": "zygote-spectrair-preset",
+  "schemaVersion": 1,
+  "name": "High-Gain Smoother",
+  "category": "Guitar - Distorted",
+  "description": "Smooth, tight high-gain tone.",
+  "intendedSource": "electric or acoustic guitar tracks",
+  "intendedResult": "Smooth, tight high-gain tone.",
+  "intensity": "Strong",
+  "limitations": "Settings are a starting point: every source is different.",
+  "notes": "Start from here, then set Depth by ear while comparing with Gain Match on.",
+  "author": "ZygoteCode",
+  "version": "1.0.0",
+  "parameters": {
+    "mode": "Instrument",
+    "depth": 0.6,
+    "sensitivity": 0.5,
+    "detail": 0.5,
+    "selectivity": 0.5,
+    "attack": 8,
+    "release": 130,
+    "maxCut": 10,
+    "character": 0.35,
+    "transientProtection": 0.55,
+    "budget": 0.6
+  }
+}

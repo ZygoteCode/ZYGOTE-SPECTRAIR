@@ -1,0 +1,30 @@
+{
+  "schema": "zygote-spectrair-preset",
+  "schemaVersion": 1,
+  "name": "Surgical Vocal Peaks",
+  "category": "Vocal - High Detail",
+  "description": "Narrow and selective: only clear, stationary peaks.",
+  "intendedSource": "lead or backing vocals (sung or spoken), close-miked",
+  "intendedResult": "Narrow and selective: only clear, stationary peaks.",
+  "intensity": "Strong",
+  "limitations": "Moving peaks are left alone by design",
+  "notes": "Start from here, then set Depth by ear while comparing with Gain Match on.",
+  "author": "ZygoteCode",
+  "version": "1.0.0",
+  "parameters": {
+    "mode": "Vocal Integrity",
+    "depth": 0.7,
+    "sensitivity": 0.5,
+    "detail": 0.9,
+    "selectivity": 0.85,
+    "attack": 6,
+    "release": 110,
+    "maxCut": 10,
+    "lowHz": 120,
+    "highHz": 16000,
+    "character": 0.7,
+    "sibilanceProtection": 0.75,
+    "transientProtection": 0.5,
+    "budget": 0.55
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "schema": "zygote-spectrair-preset",
+  "schemaVersion": 1,
+  "name": "Nasal Honk Control",
+  "category": "Vocal - Harshness Control",
+  "description": "Targets nasal resonances around 800 Hz - 1.5 kHz.",
+  "intendedSource": "lead or backing vocals (sung or spoken), close-miked",
+  "intendedResult": "Targets nasal resonances around 800 Hz - 1.5 kHz.",
+  "intensity": "Moderate",
+  "limitations": "Settings are a starting point: every source is different.",
+  "notes": "Start from here, then set Depth by ear while comparing with Gain Match on.",
+  "author": "ZygoteCode",
+  "version": "1.0.0",
+  "parameters": {
+    "mode": "Vocal Integrity",
+    "depth": 0.45,
+    "sensitivity": 0.5,
+    "detail": 0.6,
+    "selectivity": 0.5,
+    "attack": 6,
+    "release": 110,
+    "maxCut": 10,
+    "lowHz": 600,
+    "highHz": 2000,
+    "character": 0.55,
+    "sibilanceProtection": 0.75,
+    "transientProtection": 0.5,
+    "budget": 0.55
+  }
+}

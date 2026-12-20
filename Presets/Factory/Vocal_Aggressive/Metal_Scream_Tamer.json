@@ -1,0 +1,30 @@
+{
+  "schema": "zygote-spectrair-preset",
+  "schemaVersion": 1,
+  "name": "Metal Scream Tamer",
+  "category": "Vocal - Aggressive",
+  "description": "Strong control of piercing peaks in screamed vocals.",
+  "intendedSource": "lead or backing vocals (sung or spoken), close-miked",
+  "intendedResult": "Strong control of piercing peaks in screamed vocals.",
+  "intensity": "Extreme",
+  "limitations": "Screams are noise-like: only clear peaks are reduced",
+  "notes": "Start from here, then set Depth by ear while comparing with Gain Match on.",
+  "author": "ZygoteCode",
+  "version": "1.0.0",
+  "parameters": {
+    "mode": "Vocal Integrity",
+    "depth": 0.85,
+    "sensitivity": 0.75,
+    "detail": 0.55,
+    "selectivity": 0.25,
+    "attack": 2,
+    "release": 110,
+    "maxCut": 15,
+    "lowHz": 120,
+    "highHz": 16000,
+    "character": 0.7,
+    "sibilanceProtection": 0.75,
+    "transientProtection": 0.5,
+    "budget": 0.55
+  }
+}

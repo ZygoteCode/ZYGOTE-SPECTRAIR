@@ -1,0 +1,30 @@
+{
+  "schema": "zygote-spectrair-preset",
+  "schemaVersion": 1,
+  "name": "Belting Edge Control",
+  "category": "Vocal - Harshness Control",
+  "description": "Fast control of peaks that appear only on loud, pushed notes.",
+  "intendedSource": "lead or backing vocals (sung or spoken), close-miked",
+  "intendedResult": "Fast control of peaks that appear only on loud, pushed notes.",
+  "intensity": "Strong",
+  "limitations": "Very fast settings can soften consonant attacks: raise Transient Protection if needed",
+  "notes": "Start from here, then set Depth by ear while comparing with Gain Match on.",
+  "author": "ZygoteCode",
+  "version": "1.0.0",
+  "parameters": {
+    "mode": "Vocal Integrity",
+    "depth": 0.65,
+    "sensitivity": 0.5,
+    "detail": 0.55,
+    "selectivity": 0.3,
+    "attack": 3,
+    "release": 80,
+    "maxCut": 10,
+    "lowHz": 120,
+    "highHz": 16000,
+    "character": 0.7,
+    "sibilanceProtection": 0.75,
+    "transientProtection": 0.5,
+    "budget": 0.55
+  }
+}

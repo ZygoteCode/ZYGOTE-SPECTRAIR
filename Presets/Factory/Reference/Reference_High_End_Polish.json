@@ -1,0 +1,29 @@
+{
+  "schema": "zygote-spectrair-preset",
+  "schemaVersion": 1,
+  "name": "Reference - High-End Polish",
+  "category": "Reference",
+  "description": "Reference: polish of the top end.",
+  "intendedSource": "group buses and full mixes",
+  "intendedResult": "Reference: polish of the top end.",
+  "intensity": "Moderate",
+  "limitations": "Settings are a starting point: every source is different.",
+  "notes": "Start from here, then set Depth by ear while comparing with Gain Match on. Air and harmonics are withheld where the engine reduces resonances and on sibilant frames.",
+  "author": "ZygoteCode",
+  "version": "1.0.0",
+  "parameters": {
+    "mode": "Hybrid Intelligence",
+    "depth": 0.35,
+    "sensitivity": 0.5,
+    "detail": 0.5,
+    "selectivity": 0.55,
+    "attack": 8,
+    "release": 130,
+    "maxCut": 10,
+    "character": 0.45,
+    "transientProtection": 0.55,
+    "budget": 0.6,
+    "lowHz": 2000,
+    "highAir": 0.35
+  }
+}

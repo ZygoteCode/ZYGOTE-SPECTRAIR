@@ -1,0 +1,30 @@
+{
+  "schema": "zygote-spectrair-preset",
+  "schemaVersion": 1,
+  "name": "Broadcast Live",
+  "category": "Vocal - Broadcast",
+  "description": "For live use: choose the Low Latency quality mode with this preset.",
+  "intendedSource": "lead or backing vocals (sung or spoken), close-miked",
+  "intendedResult": "For live use: choose the Low Latency quality mode with this preset.",
+  "intensity": "Moderate",
+  "limitations": "Low Latency mode has coarse low-frequency resolution: resonance control acts mostly above 1 kHz",
+  "notes": "Start from here, then set Depth by ear while comparing with Gain Match on.",
+  "author": "ZygoteCode",
+  "version": "1.0.0",
+  "parameters": {
+    "mode": "Vocal Integrity",
+    "depth": 0.5,
+    "sensitivity": 0.5,
+    "detail": 0.4,
+    "selectivity": 0.5,
+    "attack": 6,
+    "release": 110,
+    "maxCut": 10,
+    "lowHz": 120,
+    "highHz": 16000,
+    "character": 0.7,
+    "sibilanceProtection": 0.75,
+    "transientProtection": 0.5,
+    "budget": 0.55
+  }
+}

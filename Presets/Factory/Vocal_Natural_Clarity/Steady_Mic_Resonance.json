@@ -1,0 +1,30 @@
+{
+  "schema": "zygote-spectrair-preset",
+  "schemaVersion": 1,
+  "name": "Steady Mic Resonance",
+  "category": "Vocal - Natural Clarity",
+  "description": "Targets a resonance that stays at one frequency (microphone or room).",
+  "intendedSource": "lead or backing vocals (sung or spoken), close-miked",
+  "intendedResult": "Targets a resonance that stays at one frequency (microphone or room).",
+  "intensity": "Moderate",
+  "limitations": "Moving resonances are left to the lower-selectivity presets",
+  "notes": "Start from here, then set Depth by ear while comparing with Gain Match on.",
+  "author": "ZygoteCode",
+  "version": "1.0.0",
+  "parameters": {
+    "mode": "Vocal Integrity",
+    "depth": 0.45,
+    "sensitivity": 0.5,
+    "detail": 0.7,
+    "selectivity": 0.85,
+    "attack": 6,
+    "release": 110,
+    "maxCut": 10,
+    "lowHz": 120,
+    "highHz": 16000,
+    "character": 0.7,
+    "sibilanceProtection": 0.75,
+    "transientProtection": 0.5,
+    "budget": 0.55
+  }
+}

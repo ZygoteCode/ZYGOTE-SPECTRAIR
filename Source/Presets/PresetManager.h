@@ -20,7 +20,7 @@ namespace spectrair::presets
 struct PresetInfo
 {
     juce::String key;          // "factory:<name>" or "user:<file name>"
-    juce::String name, category, description, intendedSource, intendedResult, limitations;
+    juce::String name, category, description, intendedSource, intendedResult, limitations, intensity, notes;
     bool factory = false;
     juce::File file;           // user presets
     juce::String json;         // factory presets (embedded text)

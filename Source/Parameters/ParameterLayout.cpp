@@ -42,8 +42,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
     l.add (std::make_unique<F> (juce::ParameterID { id::attack, 1 }, "Attack", skewed (0.5f, 100.0f, 10.0f), 8.0f, A().withStringFromValueFunction (ms)));
     l.add (std::make_unique<F> (juce::ParameterID { id::release, 1 }, "Release", skewed (10.0f, 1000.0f, 150.0f), 120.0f, A().withStringFromValueFunction (ms)));
     l.add (std::make_unique<F> (juce::ParameterID { id::maxCut, 1 }, "Max Cut", Range (0.0f, 24.0f, 0.1f), 12.0f, A().withStringFromValueFunction (db1)));
-    l.add (std::make_unique<F> (juce::ParameterID { id::lowHz, 1 }, "Low Limit", skewed (20.0f, 2000.0f, 200.0f), 80.0f, A().withStringFromValueFunction (hz)));
-    l.add (std::make_unique<F> (juce::ParameterID { id::highHz, 1 }, "High Limit", skewed (1000.0f, 20000.0f, 8000.0f), 18000.0f, A().withStringFromValueFunction (hz)));
+    l.add (std::make_unique<F> (juce::ParameterID { id::lowHz, 1 }, "Low Limit", skewed (20.0f, 8000.0f, 300.0f), 80.0f, A().withStringFromValueFunction (hz)));
+    l.add (std::make_unique<F> (juce::ParameterID { id::highHz, 1 }, "High Limit", skewed (200.0f, 20000.0f, 4000.0f), 18000.0f, A().withStringFromValueFunction (hz)));
     l.add (std::make_unique<F> (juce::ParameterID { id::tilt, 1 }, "Tilt", Range (-6.0f, 6.0f, 0.1f), 0.0f, A().withStringFromValueFunction (dbOct)));
     l.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { id::detection, 1 }, "Detection", juce::StringArray { "Soft", "Hard" }, 0));
     l.add (pct (id::deEss, "De-Ess", 0.0f, "Resonance"));
@@ -82,7 +82,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
 
 bool isExcludedFromPresets (const juce::String& pid)
 {
-    return pid == id::bypass || pid == id::monitor || pid == id::quality || pid == id::scMode || pid == id::gainMatch;
+    return pid == id::bypass || pid == id::monitor || pid == id::quality || pid == id::gainMatch;
 }
 
 ParameterReader::ParameterReader (juce::AudioProcessorValueTreeState& s) : state (s)

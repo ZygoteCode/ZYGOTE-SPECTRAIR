@@ -1,0 +1,30 @@
+{
+  "schema": "zygote-spectrair-preset",
+  "schemaVersion": 1,
+  "name": "Mastering Mud",
+  "category": "Mastering",
+  "description": "Clears low-mid mud in a master.",
+  "intendedSource": "group buses and full mixes",
+  "intendedResult": "Clears low-mid mud in a master.",
+  "intensity": "Moderate",
+  "limitations": "Settings are a starting point: every source is different.",
+  "notes": "Start from here, then set Depth by ear while comparing with Gain Match on.",
+  "author": "ZygoteCode",
+  "version": "1.0.0",
+  "parameters": {
+    "mode": "Mix Bus",
+    "depth": 0.3,
+    "sensitivity": 0.45,
+    "detail": 0.4,
+    "selectivity": 0.7,
+    "attack": 15,
+    "release": 200,
+    "maxCut": 3,
+    "ceiling": 2.0,
+    "character": 0.6,
+    "transientProtection": 0.7,
+    "budget": 0.3,
+    "lowHz": 150,
+    "highHz": 500
+  }
+}

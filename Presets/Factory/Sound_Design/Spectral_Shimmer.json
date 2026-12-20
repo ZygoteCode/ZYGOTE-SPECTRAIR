@@ -1,0 +1,31 @@
+{
+  "schema": "zygote-spectrair-preset",
+  "schemaVersion": 1,
+  "name": "Spectral Shimmer",
+  "category": "Sound Design",
+  "description": "Strong air and harmonics for shimmering textures.",
+  "intendedSource": "sound design material and creative processing",
+  "intendedResult": "Strong air and harmonics for shimmering textures.",
+  "intensity": "Strong",
+  "limitations": "Deliberately extreme",
+  "notes": "Start from here, then set Depth by ear while comparing with Gain Match on. Air and harmonics are withheld where the engine reduces resonances and on sibilant frames. Creative mode ignores the spectral budget.",
+  "author": "ZygoteCode",
+  "version": "1.0.0",
+  "parameters": {
+    "mode": "Creative Spectral",
+    "depth": 0.3,
+    "sensitivity": 0.5,
+    "detail": 0.5,
+    "selectivity": 0.55,
+    "attack": 8,
+    "release": 130,
+    "maxCut": 10,
+    "character": 0.45,
+    "transientProtection": 0.55,
+    "budget": 1.0,
+    "highAir": 0.8,
+    "density": 0.7,
+    "excitation": 0.8,
+    "ceiling": 10
+  }
+}

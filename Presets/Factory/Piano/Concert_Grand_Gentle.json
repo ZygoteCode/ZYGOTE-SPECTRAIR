@@ -1,0 +1,27 @@
+{
+  "schema": "zygote-spectrair-preset",
+  "schemaVersion": 1,
+  "name": "Concert Grand Gentle",
+  "category": "Piano",
+  "description": "Very light control for well-recorded grand piano.",
+  "intendedSource": "piano and keyboards",
+  "intendedResult": "Very light control for well-recorded grand piano.",
+  "intensity": "Gentle",
+  "limitations": "Settings are a starting point: every source is different.",
+  "notes": "Start from here, then set Depth by ear while comparing with Gain Match on.",
+  "author": "ZygoteCode",
+  "version": "1.0.0",
+  "parameters": {
+    "mode": "Instrument",
+    "depth": 0.25,
+    "sensitivity": 0.4,
+    "detail": 0.5,
+    "selectivity": 0.55,
+    "attack": 8,
+    "release": 130,
+    "maxCut": 10,
+    "character": 0.8,
+    "transientProtection": 0.55,
+    "budget": 0.6
+  }
+}

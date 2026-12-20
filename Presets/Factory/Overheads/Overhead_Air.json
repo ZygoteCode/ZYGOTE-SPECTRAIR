@@ -1,0 +1,28 @@
+{
+  "schema": "zygote-spectrair-preset",
+  "schemaVersion": 1,
+  "name": "Overhead Air",
+  "category": "Overheads",
+  "description": "Air on overheads, cymbal transients protected.",
+  "intendedSource": "drum tracks and percussion",
+  "intendedResult": "Air on overheads, cymbal transients protected.",
+  "intensity": "Moderate",
+  "limitations": "Settings are a starting point: every source is different.",
+  "notes": "Air and harmonics are withheld where the engine reduces resonances and on sibilant frames.",
+  "author": "ZygoteCode",
+  "version": "1.0.0",
+  "parameters": {
+    "mode": "Spectral Enhance",
+    "depth": 0.0,
+    "sensitivity": 0.5,
+    "detail": 0.45,
+    "selectivity": 0.7,
+    "attack": 12,
+    "release": 90,
+    "maxCut": 9,
+    "character": 0.4,
+    "transientProtection": 0.9,
+    "budget": 0.6,
+    "highAir": 0.35
+  }
+}

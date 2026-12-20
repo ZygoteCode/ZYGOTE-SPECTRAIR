@@ -1,0 +1,31 @@
+{
+  "schema": "zygote-spectrair-preset",
+  "schemaVersion": 1,
+  "name": "Lead Unmask Bus",
+  "category": "Sidechain",
+  "description": "Makes room for a lead instrument in a bus.",
+  "intendedSource": "group buses and full mixes",
+  "intendedResult": "Makes room for a lead instrument in a bus.",
+  "intensity": "Moderate",
+  "limitations": "Needs the lead routed to the sidechain input",
+  "notes": "Start from here, then set Depth by ear while comparing with Gain Match on. Route the sidechain signal to the plug-in's sidechain input.",
+  "author": "ZygoteCode",
+  "version": "1.0.0",
+  "parameters": {
+    "mode": "Instrument",
+    "depth": 0.3,
+    "sensitivity": 0.5,
+    "detail": 0.5,
+    "selectivity": 0.55,
+    "attack": 8,
+    "release": 130,
+    "maxCut": 10,
+    "character": 0.45,
+    "transientProtection": 0.55,
+    "budget": 0.6,
+    "scMode": "Unmask",
+    "scAmount": 0.55,
+    "scHp": 200,
+    "scLp": 10000
+  }
+}

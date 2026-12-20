@@ -1,0 +1,29 @@
+{
+  "schema": "zygote-spectrair-preset",
+  "schemaVersion": 1,
+  "name": "Mastering Air",
+  "category": "Mastering",
+  "description": "Subtle air for mastering.",
+  "intendedSource": "group buses and full mixes",
+  "intendedResult": "Subtle air for mastering.",
+  "intensity": "Moderate",
+  "limitations": "Settings are a starting point: every source is different.",
+  "notes": "Start from here, then set Depth by ear while comparing with Gain Match on. Air and harmonics are withheld where the engine reduces resonances and on sibilant frames.",
+  "author": "ZygoteCode",
+  "version": "1.0.0",
+  "parameters": {
+    "mode": "Mix Bus",
+    "depth": 0.1,
+    "sensitivity": 0.45,
+    "detail": 0.4,
+    "selectivity": 0.7,
+    "attack": 15,
+    "release": 200,
+    "maxCut": 3,
+    "ceiling": 2.0,
+    "character": 0.6,
+    "transientProtection": 0.7,
+    "budget": 0.3,
+    "highAir": 0.3
+  }
+}

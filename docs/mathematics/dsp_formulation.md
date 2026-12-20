@@ -35,32 +35,40 @@ Riferimento per le larghezze di banda, non modello completo dell'udito. Bark (Tr
 
 Per frame, con $P(k)=|X(k)|^2$ (sul massimo fra i canali se linkato; moltiplicato per il *detector drive*):
 
-1. **Livello mediato** $\bar P(k)\leftarrow P+a(\bar P-P)$, $\tau=40$ ms; $L(k)=10\log_{10}\bar P(k)$.
+1. **Livello mediato** $\bar P(k)\leftarrow P+a(\bar P-P)$, $\tau=40$ ms; $L(k)=10\log_{10}\bar P(k)$ (log veloce:
+   esponente dai bit del float più polinomio di grado 6 su $[1,2)$, errore $2\cdot10^{-6}$, test dedicato).
    Riferimento di fondo scala: $L_{FS}=20\log_{10}(\tfrac N2\cdot\tfrac2\pi)$ (seno a fondo scala con finestra sqrt-Hann).
-2. **Tonalità** su un intorno gaussiano di 1 ERB (almeno 3 bin di deviazione):
-   $\tau(k)=1-\exp\big(\overline{\ln\bar P}\big)/\overline{\bar P}$ (1 − flatness).
-   Misurato a $N=2048$: rumore bianco/rosa 0,08–0,12; gobba di una risonanza +12 dB Q15 nel rumore rosa 0,37;
-   tono armonico 0,97.
+   *Errore corretto*: i primi coefficienti del log veloce erano sbagliati (errore 0,3 unità, 0,9 dB) e
+   l'analisi dipendeva dal livello d'ingresso; lo ha rivelato il test di indipendenza dal livello.
+2. **Tonalità** su una finestra rettangolare di $\pm0{,}5$ ERB (almeno $\pm4$ bin), con somme prefisse di
+   $\log_2\bar P$ e di $\bar P$ (costo O(1) per bin): $\tau(k)=1-2^{\overline{\log_2\bar P}}/\overline{\bar P}$.
+   Misurato a $N=2048$: rumore bianco/rosa media 0,10 (95° percentile 0,13–0,19); gobba di una risonanza
+   +12 dB Q15 nel rumore rosa 0,27; tono armonico 0,97–0,99.
 3. **Presenza** (programma contro fondo):
-   $p(k)=S(L-L_{FS};-110,-90)\,\big[\tau+(1-\tau)\,S(L-L_{min};3,9)\big]$, con $L_{min}$ minimo lento per bin
-   (segue i minimi subito, sale di 1 dB/s). Un parziale stazionario (il cui minimo coincide con il suo livello)
-   resta presente; il fruscio di fondo stazionario no.
+   $p(k)=S(L_{reg}-L_{FS};-110,-90)\,\big[\tau+(1-\tau)\,S(L-L_{min};3,9)\big]$, con $L_{reg}$ livello medio
+   dell'intorno di 1 ERB (non del singolo bin: le valli profonde fra i parziali non devono commutare la soglia)
+   e $L_{min}$ minimo lento per bin (segue i minimi subito, sale di 1 dB/s). Un parziale stazionario (il cui
+   minimo coincide con il suo livello) resta presente; il fruscio di fondo stazionario no.
    *Errore corretto*: la prima versione usava solo $L-L_{min}$ e bloccava la riduzione sui toni stazionari.
-4. **Picchi**: massimi locali di $L$ con prominenza $\ge2$ dB entro $\pm\max(3\text{ bin},0{,}25\,\mathrm{ERB})$ e
-   **entro 18 dB dal massimo locale** ($\pm0{,}5$ ERB); posizione e livello interpolati parabolicamente.
+4. **Picchi**: massimi locali di $L$ con qualità morbida
+   $q=S(\text{prominenza};1,3\,\mathrm{dB})\cdot S(L-L_{max,loc};-24,-12\,\mathrm{dB})$ (prominenza entro
+   $\pm\max(3\text{ bin},0{,}25\,\mathrm{ERB})$, massimo locale entro $\pm0{,}5$ ERB); posizione e livello interpolati
+   parabolicamente. Decisioni continue: un piccolo cambiamento di livello non fa entrare o uscire picchi.
 5. **Eccesso "leave-one-out"** di ogni picco $i$: retta $\ell_i(E)$ ai minimi quadrati pesati sui picchi vicini
    entro $\pm1{,}5$ ERB, **escluso il picco stesso**, con pesi
-   $$w_j=S(\tau_j;0{,}13,0{,}30)\,\big(1-S(|L_j-L_i|;18,30)\big)$$
-   (solo vicini tonali e di livello confrontabile; se $\sum w_j<1{,}5$ non c'è evidenza). Eccesso
-   $d_i=\max(0,L_i-\ell_i(E_i))$, distribuito sui bin con una gaussiana di larghezza
-   $\sigma=0{,}5-0{,}38\cdot\mathrm{Detail}$ ERB, poi pesato per la tonalità del bin: $X_i(k)=S(\tau(k);0{,}13,0{,}30)\max_i(\ldots)$.
+   $$w_j=q_j\,\big(1-S(|\tau_j-\tau_i|;0{,}25,0{,}5)\big)\,\big(1-S(|L_j-L_i|;18,30)\big)$$
+   (vicini dello stesso tipo — parziali con parziali, rumore con rumore — e di livello confrontabile; se
+   $\sum w_j<1{,}5$ non c'è evidenza). Eccesso $d_i=q_i\max(0,L_i-\ell_i(E_i))$, distribuito sui bin con una
+   gaussiana tabulata di larghezza $\sigma=0{,}5-0{,}38\cdot\mathrm{Detail}$ ERB.
    Un'armonica sull'inviluppo dei vicini ha $d\approx0$; un'armonica sollevata da una risonanza ha il suo
    sollevamento (sottostimato quando la gonna della risonanza solleva anche i vicini). Esperimenti E01–E02:
    la media locale (spettro meno spettro smussato) dava falsi positivi di 27–48 dB sulle armoniche.
    *Errori corretti* (telemetria dell'analizzatore): picchi casuali del rumore delle sibilanti presi per
-   risonanze (peso tonale); rumore in decadimento 50 dB sotto gli ultimi parziali che trascinava giù la retta
-   (pesi per livello simile: falso eccesso di 27 dB a 15,8 kHz ridotto a 1,3 dB).
-6. **Persistenza** $X_p\leftarrow X_i+a_p(X_p-X_i)$, $\tau_p=0{,}15+1{,}05\cdot\mathrm{Selectivity}$ s.
+   risonanze; rumore in decadimento 50 dB sotto gli ultimi parziali che trascinava giù la retta (falso
+   eccesso di 27 dB a 15,8 kHz, ora circa 1 dB).
+6. **Persistenza** dell'eccesso grezzo $X_p\leftarrow X+a_p(X_p-X)$, $\tau_p=0{,}15+1{,}05\cdot\mathrm{Selectivity}$ s; l'evidenza
+   istantanea è invece pesata per la tonalità, $X_i=S(\tau;0{,}16,0{,}30)\,X$: nel rumore conta solo ciò che persiste
+   alla stessa frequenza (una risonanza sì, i picchi casuali no).
 7. **Onset**: flusso positivo dei livelli di banda ERB, $\phi=\overline{\max(0,\Delta L_b)}$; $t=S(\phi-\bar\phi;0{,}8,3)$.
 8. **Sibilanza**: quota di energia 4–11 kHz $q$ e sua flatness $f$; $\sigma=S(q;0{,}25,0{,}6)\,S(f;0{,}15,0{,}4)$.
 9. **Livello HF** $L_{HF}$ (2–16 kHz), riferimento lento $L_{HF,ref}$ (salita 3 s, discesa 1 s), **brillantezza**

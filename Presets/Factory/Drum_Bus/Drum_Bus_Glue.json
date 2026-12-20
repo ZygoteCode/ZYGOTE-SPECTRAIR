@@ -1,0 +1,27 @@
+{
+  "schema": "zygote-spectrair-preset",
+  "schemaVersion": 1,
+  "name": "Drum Bus Glue",
+  "category": "Drum Bus",
+  "description": "Very light smoothing.",
+  "intendedSource": "drum tracks and percussion",
+  "intendedResult": "Very light smoothing.",
+  "intensity": "Gentle",
+  "limitations": "Settings are a starting point: every source is different.",
+  "notes": "Start from here, then set Depth by ear while comparing with Gain Match on.",
+  "author": "ZygoteCode",
+  "version": "1.0.0",
+  "parameters": {
+    "mode": "Mix Bus",
+    "depth": 0.25,
+    "sensitivity": 0.5,
+    "detail": 0.45,
+    "selectivity": 0.7,
+    "attack": 12,
+    "release": 90,
+    "maxCut": 6,
+    "character": 0.4,
+    "transientProtection": 0.85,
+    "budget": 0.45
+  }
+}

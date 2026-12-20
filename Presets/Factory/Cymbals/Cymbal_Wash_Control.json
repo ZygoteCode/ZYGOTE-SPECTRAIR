@@ -1,0 +1,29 @@
+{
+  "schema": "zygote-spectrair-preset",
+  "schemaVersion": 1,
+  "name": "Cymbal Wash Control",
+  "category": "Cymbals",
+  "description": "Controls harsh cymbal wash.",
+  "intendedSource": "drum tracks and percussion",
+  "intendedResult": "Controls harsh cymbal wash.",
+  "intensity": "Moderate",
+  "limitations": "Cymbals are noise-like: the engine reacts mainly to persistent peaks",
+  "notes": "Start from here, then set Depth by ear while comparing with Gain Match on.",
+  "author": "ZygoteCode",
+  "version": "1.0.0",
+  "parameters": {
+    "mode": "Instrument",
+    "depth": 0.5,
+    "sensitivity": 0.5,
+    "detail": 0.45,
+    "selectivity": 0.7,
+    "attack": 12,
+    "release": 90,
+    "maxCut": 9,
+    "character": 0.4,
+    "transientProtection": 0.85,
+    "budget": 0.6,
+    "lowHz": 2000,
+    "highHz": 16000
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "schema": "zygote-spectrair-preset",
+  "schemaVersion": 1,
+  "name": "Electric Piano Smooth",
+  "category": "Piano",
+  "description": "Smooths bell-like peaks of electric pianos.",
+  "intendedSource": "piano and keyboards",
+  "intendedResult": "Smooths bell-like peaks of electric pianos.",
+  "intensity": "Moderate",
+  "limitations": "Settings are a starting point: every source is different.",
+  "notes": "Start from here, then set Depth by ear while comparing with Gain Match on.",
+  "author": "ZygoteCode",
+  "version": "1.0.0",
+  "parameters": {
+    "mode": "Instrument",
+    "depth": 0.5,
+    "sensitivity": 0.5,
+    "detail": 0.7,
+    "selectivity": 0.6,
+    "attack": 8,
+    "release": 130,
+    "maxCut": 10,
+    "character": 0.45,
+    "transientProtection": 0.55,
+    "budget": 0.6
+  }
+}

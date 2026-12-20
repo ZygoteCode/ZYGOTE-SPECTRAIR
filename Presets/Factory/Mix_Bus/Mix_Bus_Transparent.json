@@ -1,0 +1,28 @@
+{
+  "schema": "zygote-spectrair-preset",
+  "schemaVersion": 1,
+  "name": "Mix Bus Transparent",
+  "category": "Mix Bus",
+  "description": "Barely there: control only clear peaks.",
+  "intendedSource": "group buses and full mixes",
+  "intendedResult": "Barely there: control only clear peaks.",
+  "intensity": "Gentle",
+  "limitations": "Settings are a starting point: every source is different.",
+  "notes": "Start from here, then set Depth by ear while comparing with Gain Match on.",
+  "author": "ZygoteCode",
+  "version": "1.0.0",
+  "parameters": {
+    "mode": "Mix Bus",
+    "depth": 0.2,
+    "sensitivity": 0.35,
+    "detail": 0.4,
+    "selectivity": 0.85,
+    "attack": 15,
+    "release": 200,
+    "maxCut": 4,
+    "ceiling": 2.5,
+    "character": 0.6,
+    "transientProtection": 0.7,
+    "budget": 0.35
+  }
+}
