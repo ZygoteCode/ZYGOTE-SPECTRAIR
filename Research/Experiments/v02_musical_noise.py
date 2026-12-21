@@ -36,8 +36,9 @@ def programmes(seconds: float):
         "synthetic voice": S.voice_like(seconds, FS, seed=11).audio[:n],
         "drums with ring": np.tile(drum_ring()[0], 1 + int(seconds // 6))[:n],
     }
-    for name, x in load_voices(seconds)[::3]:
-        out[f"real voice {name}"] = x
+    for name, x in load_voices(seconds):
+        if name in ("spoken female1", "sung female4", "sung male5"):
+            out[f"real voice, {name}"] = x
     return out
 
 

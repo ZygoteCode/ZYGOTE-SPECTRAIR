@@ -991,3 +991,29 @@ TEST_CASE ("Vocal Integrity leaves moderate fixed peaks alone and cuts strong on
     CHECK (voiceResonant < -1.2);
     CHECK (instrumentResonant < voiceResonant);
 }
+
+TEST_CASE ("The air does not fill in a confirmed resonance", "[engine][coordination]")
+{
+    // A gliding tone through a +12 dB resonance at 6 kHz, inside the region of Mid Air: the cut comes and goes with the
+    // partials, and the lift must not return in between. Uncoordinated, the two work against each other.
+    const double fs = 48000.0;
+    const int n = (int) (10.0 * fs), start = (int) (6.0 * fs);
+    const auto resonant = withResonance (glidingTone (150.0, 0.15, 0.4, n, fs, 110), 6000.0, 12.0, 8.0, fs);
+    auto change = [&] (double air, bool coordinated, double f) {
+        EngineSettings s = neutral();
+        s.mode = ProcessingMode::Instrument;
+        s.depth = 0.5;
+        s.midAir = air;
+        s.spectralBudget = 1.0;
+        s.coordination = coordinated;
+        const auto y = run (resonant, fs, s)[0];
+        return levelAt (y, start, f, fs, 250.0) - levelAt (resonant, start, f, fs, 250.0);
+    };
+    const double alone = change (0.0, true, 6000.0), with = change (1.0, true, 6000.0), series = change (1.0, false, 6000.0);
+    const double beside = change (1.0, true, 4300.0) - change (0.0, true, 4300.0);
+    INFO ("at the resonance: control alone " << alone << " dB, with air " << with << " dB, uncoordinated " << series << " dB; lift beside it " << beside << " dB");
+    CHECK (alone < -1.0);
+    CHECK (with < alone + 0.3);
+    CHECK (series > with + 0.7);
+    CHECK (beside > 0.7);
+}

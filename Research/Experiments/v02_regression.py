@@ -18,13 +18,14 @@ from pathlib import Path
 
 import numpy as np
 from scipy import signal as sps
-from scipy.io import wavfile
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "Research" / "Python"))
+for sub in ("Research/Python", "Research/Experiments"):
+    sys.path.insert(0, str(ROOT / sub))
 from zsp import signals as S  # noqa: E402
 from zsp.evaluate import band_levels_db, compare, erb_band_edges  # noqa: E402
 from zsp.render import render  # noqa: E402
+from v02_voices import SINGERS, vocalset  # noqa: E402
 
 FS = 48000.0
 STRONG = {"depth": 1, "sensitivity": 0.6}
@@ -79,21 +80,15 @@ def drum_ring(seconds=6.0, ring_db=-10.0, ring_hz=900.0, tau=0.15, seed=1):
 
 
 def load_voices(seconds=8.0):
-    root = os.environ.get("SPECTRAIR_VOCALSET")
-    if not root or not Path(root).exists():
-        return []
+    """Six people of VocalSet, each speaking and singing: [("spoken female1", x), ("sung female1", x), ...]. Straight tones
+    and vibrato alternate. Until v0.2 only the spoken excerpts were read, and called singing: the detector got worse on
+    held notes and nobody saw it."""
     out = []
-    for singer in ("female1", "female4", "female7", "male2", "male5", "male9"):
-        files = sorted((Path(root) / singer / "excerpts").rglob("*.wav"))
-        if not files:
-            continue
-        fs, data = wavfile.read(files[0])
-        x = data.astype(np.float64)
-        x = x.mean(axis=1) if x.ndim > 1 else x
-        x /= max(np.max(np.abs(x)), 1e-9) / 0.5
-        if fs != FS:
-            x = sps.resample_poly(x, int(FS), int(fs))
-        out.append((singer, x[: int(seconds * FS)]))
+    for i, singer in enumerate(SINGERS["dev"]):
+        for kind, style in (("spoken", "spoken"), ("sung", "straight" if i % 2 == 0 else "vibrato")):
+            x = vocalset(singer, style, seconds)
+            if x is not None:
+                out.append((f"{kind} {singer}", x))
     return out
 
 
@@ -168,8 +163,8 @@ def build_cases(extra):
     add("drum ring 900", ringing, ds, lambda y: {"at": at(band_change(ringing, y), 900)}, stereo=True)
     add("drums without ring", dry, ds, lambda y: {"worst": worst(band_change(dry, y))}, stereo=True)
 
-    loop = S.drum_loop(8.0, FS, seed=2).audio
-    add("drum loop clean, default", loop, {"mode": "hybrid"}, lambda y: {"worst": worst(band_change(loop, y))}, stereo=True)
+    loop = S.drum_loop(14.0, FS, seed=2).audio     # from 6 s on: the long-term evidence has settled
+    add("drum loop clean, default", loop, {"mode": "hybrid"}, lambda y: {"worst": worst(band_change(loop, y, 6.0))}, stereo=True)
 
     # A 180 Hz voice-like tone with a noise burst every 1.1 s: the noise fills the empty region below the
     # fundamental for moments, which must not make the fundamental look like a bump.
@@ -206,11 +201,12 @@ def main():
             d = v - ref[name][k] if name in ref and k in ref[name] else None
             cells.append(f"{k} {v:+.2f}" + (f" ({d:+.2f})" if d is not None and abs(d) >= 0.005 else ""))
         print(f"{name:44s} " + "   ".join(cells))
-    voices = [r for n, r in results.items() if n.startswith("real voice") and "+10" in n]
-    if voices:
-        print(f"{'real voices, resonance: mean':44s} at {np.mean([r['at'] for r in voices]):+.2f}   elsewhere {np.mean([r['elsewhere'] for r in voices]):+.2f}")
-        cleanv = [r for n, r in results.items() if n.startswith("real voice") and n.endswith("clean")]
-        print(f"{'real voices, clean: mean':44s} median {np.mean([r['median'] for r in cleanv]):+.2f}   worst {np.mean([r['worst'] for r in cleanv]):+.2f}")
+    for kind in ("spoken", "sung"):
+        voices = [r for n, r in results.items() if n.startswith(f"real voice {kind}") and "+10" in n]
+        if voices:
+            cleanv = [r for n, r in results.items() if n.startswith(f"real voice {kind}") and n.endswith("clean")]
+            print(f"{f'{kind} voices, resonance: mean':44s} at {np.mean([r['at'] for r in voices]):+.2f}   elsewhere {np.mean([r['elsewhere'] for r in voices]):+.2f}")
+            print(f"{f'{kind} voices, clean: mean':44s} median {np.mean([r['median'] for r in cleanv]):+.2f}   worst {np.mean([r['worst'] for r in cleanv]):+.2f}")
     if a.save:
         Path(a.save).write_text(json.dumps(results, indent=1), encoding="utf-8")
     print(f"{len(cases)} cases in {time.time() - t0:.0f} s")

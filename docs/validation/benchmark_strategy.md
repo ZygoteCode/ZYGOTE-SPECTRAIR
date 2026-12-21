@@ -13,7 +13,8 @@ derivate dalle note di ricerca portano il loro codice (vedi `docs/research/user_
 |---|---|---|
 | **Sintetico etichettato** (`Research/Python/zsp/signals.py`) | toni armonici con pendenza e vibrato; rumore bianco/rosa; risonanze RBJ note (frequenza, guadagno, Q); voce sintetica a formanti con fricative e plosive etichettate; batteria sintetica; seni, coppie di toni, sweep | in uso (deterministico, con verità a terra) |
 | **Voce cantata reale**: VocalSet (Wilkins, Seetharaman, Wahl, Pardo, ISMIR 2018; Zenodo 1442513; **CC BY 4.0**) | 20 cantanti, estratti, note lunghe, belt, falsetto, vibrato… | in uso per misure interne; l'audio **non** viene distribuito nel repository (il percorso locale si passa con la variabile `SPECTRAIR_VOCALSET`) |
-| Strumenti reali, mix completi, parlato reale | registrazioni con licenza esplicita o del proprietario | **da fare** (serve materiale autorizzato) |
+| **Parlato reale**: PTDB-TUG (Pirker, Wohlmayr, Petrik, Pernkopf, Interspeech 2011; **ODbL 1.0**) | 20 lettori, frasi in inglese | in uso dalla v0.2 (8 voci) con le stesse regole (`SPECTRAIR_PTDB`) |
+| Strumenti reali, mix completi | registrazioni con licenza esplicita o del proprietario | **da fare** (serve materiale autorizzato); per ora linee sintetiche (chitarra, archi, basso, batteria) |
 
 ## 2. Famiglie di test
 
@@ -37,7 +38,8 @@ Criteri proposti: mediana delle bande vocaliche entro −0,3 dB ai default, pegg
 ### 2.3 Enhancement (11.4)
 - THD e componenti non armoniche su seni (1–8 kHz), IMD SMPTE (60 Hz + 7 kHz) e tra componenti acute
   (7 + 8 kHz, 19 + 20 kHz), aliasing su sweep; criterio: componenti non armoniche < −60 dB rispetto al
-  segnale (test automatico) e ANMR < −10 dB quando sarà disponibile la misura percettiva (AE-4).
+  segnale (test automatico) e ANMR < −10 dB (AE-4, misurata dalla v0.2). **Le frequenze di prova non devono essere
+  sottomultipli della frequenza di campionamento**: i loro alias cadono sulle armoniche e non si vedono (errore della v0.1).
 - Sibilanti: livello delle fricative etichettate con e senza Sibilance Protection; criterio proposto: le
   fricative salgono ≤ 1 dB mentre la banda d'aria sulle vocali sale ≥ 2 dB (AE-3).
 - Rumore: livello del fondo nelle pause con aria al massimo; criterio: ≤ 1 dB di aumento (OS-11).
@@ -51,14 +53,28 @@ Stesso materiale (voce con risonanza in alto e fricative, segnali brillanti e sc
   regole ZSCI e budget ZSB spenti = due processori in serie con le stesse impostazioni);
 - **D** Z-SPECTRA completo (coordinamento attivo).
 Misure: energia ricreata alla frequenza della risonanza soppressa (C contro D), aumento delle sibilanti,
-variazione della brillantezza, costo di trasformazione, livello allineato, artefatti (curtosi spettrale come
-indicatore di rumore musicale, da validare). Ipotesi da verificare: D ricrea meno energia nella risonanza
+variazione della brillantezza, costo di trasformazione, livello allineato, artefatti (indicatori di rumore
+musicale, §2.6). Ipotesi da verificare: D ricrea meno energia nella risonanza
 soppressa e alza meno le sibilanti di C, a parità di aria sulle vocali.
 
 ### 2.5 Tempo reale, latenza, CPU
 Latenza riportata = misurata, al campione, in ogni modo e frequenza (test automatico); CPU per modo con
 `spectrair_perf` (caso peggiore stereo, tutte le funzioni attive) a 44,1/48/96 kHz; zero allocazioni e
 invarianza a blocchi (test automatici).
+
+### 2.6 Rumore musicale (v0.2)
+Rumore bianco attraverso i guadagni che il programma chiede via sidechain: rapporto di kurtosis di Uemura, limite di lavoro 0,2 (meno
+di mezzo punto sulla scala d'ascolto di quel lavoro); forma dello spettro sul programma (Torcoli) contro un EQ statico con la curva
+media. Da validare con ascolti su soppressori di risonanze.
+
+### 2.7 Confronto fra versioni (v0.2)
+Il renderer costruito dal tag precedente elabora **oggi** gli stessi segnali: niente confronti con numeri di vecchi report. Oltre alle
+stesse manopole si confronta **a parità di danno** sulle voci pulite (si alza Depth della versione vecchia fino allo stesso danno).
+`v02_regression.py` ripete 56 casi in circa sei secondi a ogni modifica del motore.
+
+### 2.8 Preset (v0.2)
+Ogni preset sul materiale della sua famiglia, pulito e con una risonanza di +10 dB nel suo campo: taglio, peggiore banda pulita, loudness.
+La taratura cerca il bersaglio della sua intensità e **non** forza i casi che il motore non può rilevare.
 
 ## 3. Test d'ascolto (11.6) — protocollo, non ancora eseguiti
 - **ABX** per l'udibilità (artefatti, differenze a parità di livello), almeno 16 prove per condizione,
@@ -72,7 +88,7 @@ invarianza a blocchi (test automatici).
 
 ## 4. Confronto con i concorrenti (11.7) — politica
 Solo con demo o licenze legalmente disponibili, stessi segnali e livelli, impostazioni, versione, frequenza,
-buffer e latenza documentati; nessun tentativo di replicare algoritmi non pubblici. **Non eseguito nella v0.1**
+buffer e latenza documentati; nessun tentativo di replicare algoritmi non pubblici. **Non eseguito nella v0.1 né nella v0.2**
 (nessuna licenza disponibile in questo ambiente): tutte le affermazioni comparative restano ipotesi.
 
 ## 5. Riproducibilità

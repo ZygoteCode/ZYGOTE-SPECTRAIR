@@ -6,7 +6,9 @@
 > libertà di attuazione (freedom-to-operate) da parte di un professionista dei brevetti. La licenza AGPL del
 > codice non dà alcun diritto su brevetti di terzi.
 
-Fonte: `docs/research/research_notes/Risonanze spettrali e aria armonica/oeksound_soothe.md` (sezione "Patents").
+Fonti: `docs/research/research_notes/Risonanze spettrali e aria armonica/oeksound_soothe.md` (sezione "Patents") e,
+per la v0.2, `docs/research/reports/Tecniche DSP per SPECTRAIR seconda versione.md` con le sue note
+(`bandwidth_extension.md`, `masking_models.md`, `zero_latency_eq_loudness.md`).
 
 ## US10587238B2 — "Sound processing method" (Oeksound Oy; depositato 26/10/2017, concesso 10/03/2020)
 Stato secondo Google Patents: attivo, scadenza stimata 26/10/2037 (stima di Google, non una conclusione legale).
@@ -40,8 +42,10 @@ Queste regole valgono per tutto il motore e sono verificate in revisione del cod
    spettrale, e **nessuna convoluzione dell'ingresso con una risposta impulsiva ricavata dall'analisi**.
    - Nei modi STFT il guadagno è una maschera reale (fase zero) moltiplicata sullo spettro del frame e
      risintetizzata con overlap-add pesato (WOLA, finestre sqrt-Hann; ricostruzione verificata dai test).
-   - Il modo a bassa latenza usa un banco di sezioni IIR parametriche (dynamic EQ classico), progettate con le
-     formule del cookbook RBJ e non ottenute da un profilo spettrale.
+   - Il modo Zero Latency (v0.2) usa un banco di sezioni IIR parametriche (dynamic EQ classico): dodici campane a
+     variabili di stato di cui l'analisi decide frequenza, larghezza e profondità. Sono a fase minima perché lo è ogni
+     campana, non perché una risposta impulsiva sia stata ricavata da un profilo; non c'è trasformata di Hilbert né
+     convoluzione.
 2. **La rilevazione non è un filtraggio passa-alto dello spettro di modulo né un detrending invertito.**
    - La statistica principale è un **modello a picchi discreti**: picchi rilevati nello spettro mediato nel
      tempo, livello di ogni picco confrontato con una regressione sui picchi vicini **escludendo il picco
@@ -59,6 +63,37 @@ Queste regole valgono per tutto il motore e sono verificate in revisione del cod
    sopra **prima** di essere implementata. Il confronto si annota qui (tabella rivendicazioni / soluzione) e nel
    DEVELOPMENT_LOG.
 
+## Aggiunte della v0.2 (21/12/2026)
+
+### Rilevazione e filtro, rispetto ai due brevetti oeksound
+| Elemento rivendicato | Soluzione della v0.2 |
+|---|---|
+| profilo da filtro passa-alto lungo la frequenza | nessuno: picchi discreti, ciascuno contro la retta dei vicini, escluso sé stesso |
+| detrending dello spettro con adattamento di una curva, poi inversione | le **gobbe di lungo periodo** e il **profilo delle note** confrontano un punto con una retta **locale** attraverso i picchi dei due lati (1–3 o 2–6 ERB), centro escluso; il risultato è un'evidenza che passa per una soglia, non uno spettro da invertire. **È la parte più vicina a questo elemento: da far esaminare per prima** |
+| risposta che dipende dal livello, combinata come p·A^(B^q)·B | assente; il livello conta solo in Hard, come soglia |
+| convoluzione dell'ingresso con la risposta ottenuta | assente: maschera reale nei modi STFT, filtri IIR parametrici in Zero Latency |
+| analisi più lunga del blocco di applicazione | l'analisi da 8192 punti della banda bassa dà bersagli proiettati sui bin principali; anche qui nessuna convoluzione |
+
+### Restauro della banda (Restore)
+Le idee di base risultano scadute (SBR: US6680972B1, US7328162B2, US6708145B1; exciter Aphex: US4150253A; Sony US8295507B2
+decaduto); molte combinazioni recenti no. Regole seguite, con il brevetto che le motiva (stati e scadenze **presunti** da Google):
+
+| Brevetto | Che cosa rivendica, in breve | Regola nel codice |
+|---|---|---|
+| Dolby US9236061B2 e collegati (fino al 2033) | trasformata, fase moltiplicata per un fattore, risintesi | mai moltiplicare le fasi dei bin |
+| Fraunhofer US8996362B2 (2030), US9697838B2 (2033) | dilatazione nel tempo più decimazione; phase vocoder più copia | niente time-stretch, niente phase vocoder, niente copie |
+| Fraunhofer USRE50676E1, USRE50710E1 e altri (2030) | scelta guidata fra almeno due algoritmi su quattro | **un solo** generatore, nel dominio del tempo |
+| Harman EP3092640B1, US10192564B2 (2035) | trattamento proporzionale alla frequenza del taglio trovato | la quantità è sempre la manopola Restore; il taglio trovato decide solo **dove** |
+| Harman US10741196B2 (2036) | riconoscere materiale SBR dalla varianza spettrale | nessun riconoscitore di SBR |
+| Sony US10134418B2 (2034), US10381019B2 (2033) | il maggiore fra banda alta misurata e stimata | contenuto nuovo solo sopra il taglio, sommato, mai confrontato con il misurato |
+
+### Mascheramento
+Costanti prese dalla letteratura e da implementazioni aperte (Johnston, PEAQ, modello 2 MPEG). US8509450B2 (CSR, priorità 2010) rivendica
+guadagni che rendono l'audio udibile sopra il rumore ambientale a partire dalle soglie di mascheramento dei due segnali: qui non c'è
+rumore ambientale e il modello serve solo a **non** tagliare ciò che il segnale stesso copre.
+
 ## Da fare prima di una distribuzione commerciale
 - Leggere i testi completi delle rivendicazioni (US10587238B2, US20260057866A1 nella forma concessa, EP4513895).
+- Leggere i testi completi dei brevetti sul restauro della banda elencati sopra (qui solo le rivendicazioni indipendenti, in forma
+  condensata) e verificarne lo stato nei registri nazionali.
 - Far esaminare da un professionista la tabella rivendicazioni / soluzione del motore.

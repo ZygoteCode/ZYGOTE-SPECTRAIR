@@ -126,6 +126,7 @@ void SpectrairEngine::prepare (double sampleRate, int maxBlockSize, int numChann
     aVoice = onePoleCoefficient (2.0, analysisRate);
     scratch.assign ((std::size_t) n, 0.0f);
     linkedReduction.assign ((std::size_t) n, 0.0f);
+    confirmedFixed.assign ((std::size_t) n, 0.0f);
     exciter.prepare (fs, longExciterFilters (q));
     exciterDelay = HarmonicExciter::latencySamples (longExciterFilters (q));
     restorer.prepare (fs, stft.fftSize(), analysisHop, maxChannels, longExciterFilters (q)); // same latency
@@ -484,7 +485,7 @@ void SpectrairEngine::analyseFrame (const std::complex<float>* const* spectra, i
     }
     {
         SPECTRAIR_SCOPE ("targets");
-        ResonanceControl::computeTargets (analyzerLinked, s, curves, linkedReduction.data(), nullptr, protection, audible);
+        ResonanceControl::computeTargets (analyzerLinked, s, curves, linkedReduction.data(), nullptr, protection, audible, confirmedFixed.data());
         blendLowBand (linkedReduction.data());
     }
     // Adaptive link (L/R): where the two channels carry the same signal (coherence near 1) independent
@@ -547,6 +548,9 @@ void SpectrairEngine::analyseFrame (const std::complex<float>* const* spectra, i
     // validation material), so a cut of 1.5 dB already forbids any lift on its bin. The rule is applied
     // to the targets (so that the budget sees what will be applied) and again to the smoothed gains
     // below (so that the frequency and time smoothing of the lift cannot refill a cut).
+    // A confirmed resonance is not lifted either while its cut rests (between two notes, or while the peak falls
+    // between two partials): on a voice with a resonance at 6 kHz the air gave back 1.4 of 1.5 dB in those moments.
+    // Depth decides how far this goes: without resonance control the air is free.
     airScale = SpectralAir::adaptiveScale (analyzerLinked, s);
     {
     SPECTRAIR_SCOPE ("air targets");
@@ -555,8 +559,9 @@ void SpectrairEngine::analyseFrame (const std::complex<float>* const* spectra, i
     {
         float* e = targetEnhance[(std::size_t) c].data();
         const float* r = targetReduction[(std::size_t) c].data();
+        const float hold = s.coordination ? (float) smoothstep (s.depth * s.amount, 0.0, 0.5) : 0.0f;
         for (int k = 0; k < numBins; ++k)
-            e[k] = scratch[(std::size_t) k] * (s.coordination ? coordinationFactor (r[k]) : 1.0f);
+            e[k] = scratch[(std::size_t) k] * (s.coordination ? coordinationFactor (r[k]) * (1.0f - hold * confirmedFixed[(std::size_t) k]) : 1.0f);
     }
     }
 

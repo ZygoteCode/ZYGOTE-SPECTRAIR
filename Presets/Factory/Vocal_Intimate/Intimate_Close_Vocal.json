@@ -18,7 +18,7 @@
   "version": "1.1.0",
   "parameters": {
     "mode": "Vocal Integrity",
-    "depth": 0.4,
+    "depth": 0.56,
     "sensitivity": 0.5,
     "detail": 0.55,
     "selectivity": 0.5,

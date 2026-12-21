@@ -20,7 +20,7 @@
   "version": "1.1.0",
   "parameters": {
     "mode": "Hybrid Intelligence",
-    "depth": 0.85,
+    "depth": 0.81,
     "sensitivity": 0.5,
     "detail": 0.55,
     "selectivity": 0.5,

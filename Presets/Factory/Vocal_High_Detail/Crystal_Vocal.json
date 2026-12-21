@@ -21,7 +21,7 @@
   "parameters": {
     "mode": "Hybrid Intelligence",
     "depth": 0.9,
-    "sensitivity": 0.64,
+    "sensitivity": 0.71,
     "detail": 0.8,
     "selectivity": 0.5,
     "attack": 6,

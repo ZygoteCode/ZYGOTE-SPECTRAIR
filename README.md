@@ -6,13 +6,14 @@ peaks that stick out of their neighbourhood and reduces them dynamically, lifts 
 where the source lacks them, adds band-limited harmonics, and keeps the three from fighting each
 other under a single spectral budget.
 
-![ZYGOTE SPECTRAIR user interface](docs/images/spectrair_ui_v0.1.png)
+![ZYGOTE SPECTRAIR user interface](docs/images/spectrair_ui_v0.2.png)
 
-> **Status: v0.1.0, first public release.** The engine is verified by 31 automated test cases and by
-> objective measurements on labelled synthetic material and on six spoken excerpts of a public
-> singing-voice dataset ([validation report](Research/Reports/VALIDATION_v0.1.md)). It has **not
-> yet** been validated with listening tests, tested in a wide range of DAWs, or benchmarked against
-> other products. Feedback is welcome.
+> **Status: v0.2.0.** The engine is verified by 71 automated test cases and by objective
+> measurements on labelled synthetic material, spoken and sung excerpts of VocalSet and read speech of
+> PTDB-TUG ([validation report](Research/Reports/VALIDATION_v0.2.md), with v0.1 measured on the same
+> signals).
+> It has **not** been validated with listening tests, tested in a wide range of DAWs, or benchmarked
+> against other products. Feedback is welcome.
 
 ---
 
@@ -39,163 +40,156 @@ to lift, to add harmonics, or to leave it alone:
 ## Highlights
 
 - **Relative resonance detection.** Each spectral peak is compared with the line through its
-  neighbouring peaks (excluding itself) within ±1.5 ERB, so a harmonic series with a natural slope
-  is left alone and only the peaks that stick out are reduced. Soft detection is independent of the
-  input level; Hard detection adds an absolute threshold, like a dynamic EQ.
-- **Character protection.** Peaks that move (formants, vibrato) are treated as character; transients
-  and the vowel-formant region can be protected separately.
-- **Dynamic air.** Mid Air (around 5 kHz) and High Air (above about 10 kHz) lift weak detail more
-  than strong peaks, less on sources that are already bright, and not at all on sibilants or on the
-  noise floor.
-- **Harmonics only.** The harmonic generator works above 3 kHz at twice the sample rate with
-  antiderivative anti-aliasing, and its output is decorrelated from its input, so it adds
-  harmonics without lowering or raising the frequencies that are already there.
-- **Coordination and budget** (above), with switches for research comparisons.
-- **Seven modes**, **five quality modes** with measured latency, stereo L/R or M/S with link,
-  **sidechain Key and Unmask**, Delta and Reduction/Enhancement-only monitoring, automatic gain match.
-- **255 factory presets** in 36 categories, each with a description, intended source, objective,
-  intensity, limitations and usage notes.
-- **Deterministic and real-time safe:** no allocation, lock or I/O on the audio thread
-  (allocation-free processing is a test).
+  neighbouring peaks (excluding itself), so a harmonic series with a natural slope is left alone and
+  only the peaks that stick out are reduced. Soft detection is independent of the input level; Hard
+  detection adds an absolute threshold, like a dynamic EQ.
+- **Four time and frequency scales.** A long analysis for the low band separates the partials of bass
+  notes; bumps of the long-term spectrum reveal fixed resonances; Detail below 50 % finds wide ones;
+  Selectivity above 50 % finds the rings that return with every drum hit, and compares the notes of a
+  melody with each other to find the resonance of a body, a cabinet or a room.
+- **Only what is audible.** A masking model leaves alone the resonances that the rest of the signal
+  covers.
+- **Character protection.** Formants are tracked on voices and protected; peaks that move are treated
+  as character; the tone of a drum is not taken for a ring unless you ask for rings; transients can be
+  protected separately.
+- **Six bands in the display.** Drag a node to set where and how strongly the detector listens, give each
+  band its own depth, focus, attack and release, and listen to exactly what it removes.
+- **Dynamic air.** Mid Air and High Air lift weak detail more than strong peaks, less on sources that
+  are already bright, and not at all on sibilants or on the noise floor.
+- **Harmonics only.** The generator works above 3 kHz at four times the sample rate with
+  antiderivative anti-aliasing; **Timbre** goes from odd to even harmonics; its output is decorrelated
+  from its input, so it adds harmonics without changing the frequencies that are already there.
+- **Restore.** Finds where the band of a lossy file or an old recording ends and generates new content
+  above it, following the slope of the recording.
+- **Six quality modes**, from Ultra to **Zero Latency** (0 samples: filters driven by the analysis,
+  for playing live and for the stage).
+- **Learn** listens for eight seconds and proposes settings by fixed, documented rules.
+- **Honest comparison tools:** gain match at equal loudness (BS.1770), LUFS and true-peak-limited
+  output, A/B with **morphing**, Delta, Reduction Only, Enhancement Only.
+- **271 factory presets** with search, tags, audition and compare; tuned by measurement, not by ear.
+- **Coordination and budget** (above), Mid/Side with separate balance for cuts and air, adaptive
+  stereo link, sidechain Key and Unmask, keyboard control of the display, colour-blind safe palette.
+- **Deterministic and real-time safe:** no allocation, lock or I/O on the audio thread, the same result
+  for every block size (both are tests).
 
 ## How it works
 
 The engine is called **Z-SPECTRA**. All spectral processing happens in one STFT (weighted
-overlap-add, sqrt-Hann analysis and synthesis, perfect reconstruction); the harmonic generator runs
-in parallel in the time domain with its latency compensated.
+overlap-add, sqrt-Hann analysis and synthesis, perfect reconstruction); a longer analysis of the low
+band and a formant tracker listen in parallel, and the harmonic generator runs in the time domain with
+its latency compensated.
 
 | Subsystem | Role |
 |---|---|
-| **ZAPE** — analysis | smoothed spectrum, peaks with a soft quality, leave-one-out excess over neighbouring peaks (weighted by tonality class and level similarity), tonality, presence against the noise floor, persistence, onsets, sibilance, HF level, brightness |
-| **ZRCE / ZRCS** — resonance control | evidence (instantaneous and persistent), sensitivity threshold with a soft or hard knee, tilt, depth, protections, Max Cut |
-| **ZTCE** — time and frequency control | 0.25 ERB frequency smoothing, attack and release that are faster in the highs and slower in the lows, slew limits |
-| **ZHRE** — harmonic reconstruction | dynamic spectral lift (Mid Air, High Air) and the band-limited harmonic generator |
+| **ZAPE** — analysis | smoothed spectrum, peaks with a soft quality, leave-one-out excess over neighbouring peaks, persistence that advances with the programme, long-term bumps and note profile, 8192-point low-band analysis, formant tracking (LPC), tonality, presence against the noise floor, onsets, sibilance |
+| **ZRCE / ZRCS** — resonance control | evidence, threshold with a soft or hard knee, confirmation of fixed resonances (with rules of its own for voices), bands, tilt, depth, protections, audibility weight, tilted Max Cut |
+| **ZTCE** — time and frequency control | 0.25 ERB frequency smoothing, attack and release that are faster in the highs and slower in the lows, slew limits; in Zero Latency, twelve state-variable bells that follow the curve |
+| **ZHRE** — harmonic reconstruction | dynamic spectral lift (Mid Air, High Air), band-limited harmonic generator, band restoration |
 | **ZAPEI** — adaptive enhancement intelligence | less lift on bright sources and loud HF, none on sibilants or noise |
-| **ZSCI** — coordination | no lift where the engine cuts (from 0.2 dB of cut, fully blocked at 1.5 dB), no harmonics over suppressed regions, mode strategies |
+| **ZSCI** — coordination | no lift where the engine cuts (from 0.2 dB of cut, fully blocked at 1.5 dB) nor on a confirmed resonance while its cut rests, no harmonics over suppressed regions, mode strategies |
 | **ZSB** — spectral budget | one cost J = dᵀWd over resonance, brightness, harmonics, transients and stereo; enhancement scaled first, then reduction |
 
 The full description, with every formula and constant, is in
 [docs/mathematics/dsp_formulation.md](docs/mathematics/dsp_formulation.md) (Italian).
 
-## Measured results (v0.1.0)
+## Measured results (v0.2.0)
 
-From [Research/Reports/VALIDATION_v0.1.md](Research/Reports/VALIDATION_v0.1.md): 48 kHz, Balanced
-quality, outputs aligned by the reported latency, every number produced by the production DSP
-through the offline renderer. Synthetic material is labelled and seeded; it shows what the engine
-does to known signals and does not replace listening tests.
+From [Research/Reports/VALIDATION_v0.2.md](Research/Reports/VALIDATION_v0.2.md): 48 kHz, Balanced
+quality, outputs aligned by the reported latency, every number produced by the production DSP through
+the offline renderer; v0.1 is measured on the same signals with the renderer built from its tag.
+Synthetic material is labelled and seeded: it shows what the engine does to known signals and does not
+replace listening tests.
 
-### Resonance control (Spectral Control mode)
+### Resonance control
 
-*At resonance*: level change at the resonance. *Elsewhere*: largest change of the harmonics or ERB
-bands more than 1.5 ERB away. *Clean*: largest change on the same signal without the resonance.
+Change of level at the resonance, default settings (Depth 50 %) unless noted. *Clean*: the worst band
+of the same signal without the resonance.
 
-| Signal | Settings | At resonance (dB) | Elsewhere (dB) | Clean (dB) |
-|---|---|---|---|---|
-| 200 Hz harmonic tone, +12 dB Q15 at 3 kHz | default (Depth 50 %) | −2.07 | 0.00 | 0.00 |
-| 200 Hz harmonic tone, +12 dB Q15 at 3 kHz | Depth 100 %, Sensitivity 60 % | −5.13 | 0.00 | 0.00 |
-| pink noise, +12 dB Q15 at 3 kHz | default | −0.78 | −0.02 | −0.02 |
-| pink noise, +12 dB Q15 at 3 kHz | Depth 100 %, Sensitivity 60 % | −1.97 | −0.04 | −0.04 |
-| synthetic voice (vowels), +10 dB Q12 at 3.5 kHz | default | −1.61 | −0.51 | −0.51 |
-| synthetic voice (vowels), +10 dB Q12 at 3.5 kHz | Depth 100 %, Sensitivity 60 % | −3.30 | −1.29 | −1.44 |
+| Signal | v0.1 (dB) | v0.2 (dB) | v0.2 Zero Latency (dB) |
+|---|---|---|---|
+| 200 Hz harmonic tone, +12 dB Q15 at 3 kHz | −2.07 | −4.22 | −4.36 |
+| the same, Depth 100 %, Sensitivity 60 % (clean: 0.00) | −5.13 | −8.78 | −9.09 |
+| pink noise, +12 dB Q15 at 3 kHz | −0.78 | −2.33 | −2.38 |
+| synthetic voice, +10 dB Q12 at 3.5 kHz | −1.73 | −2.94 | −2.98 |
+| the same voice, clean, Vocal Integrity | −0.63 | −0.39 | −0.25 |
+| **wide** resonance, +8 dB Q3 at 5 kHz, Detail 0 | 0.00 | −5.93 | −5.95 |
+| 55 Hz **bass**, boom +9 dB Q8 at 220 Hz | −0.05 | −3.59 | −4.44 |
+| plucked line, body resonance +10 dB at 165 Hz, Selectivity 75 % | −0.04 | −2.21 | — |
+| **drum ring** at 900 Hz, ring settings | −0.02 | −2.23 | −2.17 |
+| clean drum loop, worst band | −0.02 | −0.08 | −0.03 |
+| weak resonance masked by a loud band | −0.31 | 0.00 | 0.00 |
+| the same weak resonance on its own | −1.36 | −3.68 | −4.02 |
 
-- A resonance moving from 2 to 4 kHz in 4 s is reduced by 0.63 dB on average with the default
-  Selectivity and Character Preservation (50 %): moving peaks are treated as character by design.
-  With both at 0 the reduction follows it at 3.90 dB (static case: 4.21 dB).
-- A **wide** resonance (Q3, about 2.5 ERB) is not detected: it raises the neighbouring peaks it is
-  compared with. See [Known limitations](#known-limitations).
+### Real voices (Vocal Integrity, default)
 
-### Character preservation (no added resonance, default settings)
+44 recordings of 20 people, half of whom were never used to tune the detector. *Untouched*: worst ERB band of the
+original recording, 150 Hz–16 kHz. *Vowels*: the same, 200 Hz–3 kHz only. *Net cut*: change at an added +10 dB Q12
+resonance (mean of five frequencies) minus the change of the original in the same band. *v0.1 at the same cost*: its net
+cut with Depth set so that it changes the untouched recordings as much as v0.2 does. v0.1 → **v0.2**, dB.
 
-| Material | Mode | Median ERB band change | Worst band | Crest factor in → out |
-|---|---|---|---|---|
-| synthetic voice, vowels | Vocal Integrity | −0.02 dB | −0.57 dB | 18.1 → 18.2 dB |
-| synthetic voice, vowels | Hybrid Intelligence | −0.02 dB | −0.63 dB | 18.1 → 18.2 dB |
-| synthetic drum loop | Instrument | 0.00 dB | −0.12 dB | 21.8 → 21.8 dB |
-| harmonic tone with vibrato | Instrument | 0.00 dB | −0.13 dB | 7.1 → 7.2 dB |
-| 6 spoken excerpts, VocalSet (3 female, 3 male) | Vocal Integrity | −0.06 … −0.15 dB | −0.44 … −1.38 dB | within 0.2 dB |
+| Material | Files | Untouched | Vowels | Net cut | v0.1 at the same cost |
+|---|---|---|---|---|---|
+| speech (VocalSet) | 12 | −0.86 → **−0.69** | −0.44 → **−0.35** | −0.59 → **−0.72** | −0.47 |
+| reading (PTDB-TUG) | 8 | −0.40 → **−0.30** | −0.18 → **−0.19** | −0.43 → **−0.56** | −0.31 |
+| singing, straight tones (VocalSet) | 12 | −1.92 → **−2.05** | −1.49 → **−1.38** | −0.53 → **−0.56** | −0.56 |
+| singing, vibrato (VocalSet) | 12 | −1.32 → **−1.20** | −0.99 → **−0.66** | −0.48 → **−0.44** | −0.43 |
 
-VocalSet: Wilkins, Seetharaman, Wahl, Pardo, *VocalSet: A Singing Voice Dataset*, ISMIR 2018
-(Zenodo 1442513), CC BY 4.0. Used from a local copy for measurement only; not distributed.
+**Speech** improves on both sides: more of the resonance goes, less of the voice. On **singing** the two versions are
+on a par, with less change where the vowels live: the upper formants of a singer stay in place and are as narrow as a
+resonance, and no rule tried here tells them apart. Resonances below 700 Hz are caught only partly, because the first
+formants live there. The people never used for tuning give the same picture, except on straight tones, where v0.2 is
+slightly worse than v0.1 (untouched −2.12 → **−2.32**, net cut −0.48 → **−0.42** dB).
 
-### Enhancement
+*In Hybrid and on instruments the same settings cut about twice as much as in v0.1: lower Depth to get the old amount
+in old sessions. In Vocal Integrity the amount is about the same.*
 
-Harmonic generator alone (Spectral Enhance, Harmonic Density 100 %, Excitation 70 %, air off, sine
-at amplitude 0.3):
+VocalSet: Wilkins, Seetharaman, Wahl, Pardo, ISMIR 2018 (Zenodo 1442513), CC BY 4.0. PTDB-TUG: Pirker,
+Wohlmayr, Petrik, Pernkopf, Interspeech 2011, ODbL 1.0. Local copies, for measurement only; not
+distributed.
 
-| Sine | Generated harmonics | Non-harmonic, 20 Hz–20 kHz | Non-harmonic, 20–24 kHz | Change at the fundamental |
-|---|---|---|---|---|
-| 1 kHz | −47.6 dB | −104.5 dB | −148.2 dB | 0.00 dB |
-| 3.5 kHz | −21.2 dB | −110.6 dB | −66.8 dB | 0.00 dB |
-| 6 kHz | −21.1 dB | −140.4 dB | −146.9 dB | 0.00 dB |
-| 12 kHz | −39.1 dB | −142.0 dB | −150.2 dB | −0.01 dB |
+### Harmonics, restoration, artefacts
 
-- SMPTE IMD (60 Hz + 7 kHz): 0.0209 %. Twin tone 7 + 8 kHz: difference tone at 1 kHz 55.4 dB below
-  the tones.
-- The 20–24 kHz components come from the transition band of the halfband decimator and stay above
-  the audible band.
-- Air and sibilants (synthetic voice, Mid Air 60 %, High Air 60 %, Density 30 %): vowels +1.66 to
-  +1.68 dB at 6–12 kHz; fricatives at 4–11 kHz +1.17 dB with Sibilance Protection 0 %, +0.87 dB at
-  60 %, +0.72 dB at 100 %.
-- A pink-noise floor at −70 dBFS with both air controls at maximum rises by only 0.38 dB at
-  4–16 kHz: steady hiss is treated as floor and not lifted.
-
-### Coordination (A/B/C/D)
-
-Synthetic voice with a resonance in the air region (+10 dB Q8 at 6 kHz). Common settings: Depth
-80 %, Sensitivity 60 %, Mid Air 50 %, High Air 60 %, Harmonic Density 50 %.
-
-| Configuration | Vowels at the 6 kHz resonance | Vowels, air 9–14 kHz | Fricatives 4–11 kHz | Overall level |
-|---|---|---|---|---|
-| A — suppression only | −0.76 dB | −0.04 dB | −0.46 dB | −0.39 dB |
-| B — enhancement only | +1.14 dB | +1.68 dB | +0.87 dB | +0.05 dB |
-| C — both, **uncoordinated** (ZSCI and budget off) | +0.48 dB | +1.65 dB | +0.44 dB | −0.36 dB |
-| D — **Z-SPECTRA** | +0.03 dB | +1.57 dB | +0.16 dB | −0.35 dB |
-
-Uncoordinated, the air gives back most of what the suppression removes at the resonance and lifts
-the fricatives; coordinated, the resonance stays where the suppression put it relative to the lift
-around it (+0.03 dB, against +1.14 dB with enhancement alone) while the air band keeps its lift.
-Where the engine cuts more than 1 dB, the lift left on those bins is 0.05 dB (1.32 dB uncoordinated).
-
-### Factory presets
-
-Every factory preset was rendered on synthetic material of its family **with a resonance typical of
-that family** (voice + 3.5 kHz; drums + a 900 Hz ring and 4.5 kHz harshness; bass + a 220 Hz boom;
-a mix + 2.5 kHz; a harmonic tone + 2.8 kHz for instruments and sound design). All 255 produce finite
-output with overall level changes between −0.6 and +0.2 dB (no flags).
-
-- Presets aimed at their family's resonance cut it: Vocal – De-Essing Support 7 of 7, Vocal –
-  Broadcast 6 of 7, Vocal – Harshness Control 5 of 7, Extreme Spectral 6 of 7 (deepest −5.2 dB).
-- Air presets lift: Vocal – Air & Presence 6 of 7, Vocal – Bright Pop 7 of 7, Creative Air 7 of 7
-  (up to +8 dB in Extreme Spectral).
-- Three families do little on this material: **bass** presets in Balanced quality (a 23 Hz
-  resolution cannot separate the harmonics of a 55 Hz bass: the same preset cuts the boom by 0.05 dB
-  in Balanced and 1.0 dB in Ultra, and the bass presets' notes say so); **drum** presets on a ring
-  that follows each hit (about −0.1 dB); the deliberately gentle **bus and mastering** presets on a
-  dense mix.
-
-Per-preset numbers are in Appendix A of the validation report. The presets have not been
-auditioned by listeners yet.
+- **Aliasing** (sine at amplitude 0.5, Density and Excitation 100 %, 20 Hz–20 kHz): −78 to −88 dB from
+  3.5 to 15 kHz. **Correction:** the v0.1 page gave less than −104 dB at 1, 3.5, 6 and 12 kHz. At 1, 6 and
+  12 kHz the aliases fall exactly on harmonics and do not show: at 12.007 kHz v0.1 measures −67 dB with the
+  same settings, and −50 to −61 dB from 7 to 15 kHz at full drive. The A-weighted noise-to-mask ratio of v0.2 stays below −10 dB, the published
+  limit of audibility, except at 14 kHz with maximum Excitation at 44.1 kHz (−3 dB).
+- **Timbre**: even against odd harmonics from only odd (0 %) through −8 dB (25 %, the v0.1 sound) to
+  +7 dB (100 %).
+- **Restore**: bands cut at 9, 12 and 15 kHz are rebuilt within 3 dB of the original level; a naturally
+  dark recording is not touched.
+- **Musical noise** (Uemura's kurtosis ratio, noise through the gains the programme asks for; 0.45 is one point on that
+  paper's 0–4 scale): at most +0.07 with default settings in any quality mode. With Depth 100 % and Sensitivity 80 % on
+  singing it reaches +0.42 in Balanced and +0.81 in Ultra: cuts that follow the notes. A screening value, not
+  validated on resonance suppressors.
+- **Loudness** within 0.03 LU of the EBU Tech 3341 signals; the true-peak limiter holds a −1 dBTP
+  ceiling within 0.1 dB.
+- **Coordination**: a voice with a resonance at 6 kHz, resonance control and air together. As two processors in
+  series the air gives back 1.4 of the 2.0 dB taken from the resonance; coordinated it gives back 0.0, and the
+  air around it is the same (+1.7 against +1.8 dB at 9–14 kHz).
 
 ### Latency and CPU
 
-Latency is exact and reported to the host (verified by the tests for every mode at 44.1, 48 and
-96 kHz). CPU: one core of the development machine, stereo, 512-sample blocks, 48 kHz
-([PERF_v0.1.md](Research/Reports/PERF_v0.1.md)):
+Exact and reported to the host (tested in every mode at 44.1, 48 and 96 kHz). One core of the
+development machine (AMD Zen 2), stereo, 48 kHz, best of three passes
+([PERF_v0.2.md](Research/Reports/PERF_v0.2.md)); v0.1 in brackets.
 
-| Quality | Latency at 48 kHz | Typical load (linked, control + air + harmonics) | Worst case (50 % link, unmask sidechain, every module) |
+| Quality | Latency at 48 kHz | Typical load | Worst case, every module |
 |---|---|---|---|
-| Eco | 1054 samples (22 ms) | 5.3 % | 7.6 % |
-| Low Latency | 286 samples (6 ms) | 6.0 % | 9.1 % |
-| Balanced | 2078 samples (43 ms) | 7.9 % | 13.1 % |
-| High Quality | 2078 samples (43 ms) | 11.1 % | 20.5 % |
-| Ultra | 4126 samples (86 ms) | 13.6 % | 32.7 % |
+| Eco | 1060 samples (22 ms) | 2.1 % (5.3) | 4.6 % (7.6) |
+| Low Latency | 292 samples (6 ms) | 4.5 % (6.0) | 8.5 % (9.1) |
+| Balanced | 2116 samples (44 ms) | 3.9 % (7.9) | 8.7 % (13.1) |
+| High Quality | 2116 samples (44 ms) | 5.4 % (11.1) | 13.6 % (20.5) |
+| Ultra | 4164 samples (87 ms) | 5.8 % (13.6) | 14.9 % (32.7) |
+| Zero Latency | 0 samples (0 ms) | 3.6 % | 10.4 % |
 
-At 88.2/96 kHz the FFT doubles (same milliseconds), at 176.4/192 kHz it quadruples. None of the modes
-is called "zero latency": all of them buffer.
+At 88.2/96 kHz the FFT doubles (same milliseconds), at 176.4/192 kHz it quadruples. The true-peak limiter
+adds 1.8 ms. *Zero Latency* buffers nothing: its cuts arrive about 50 ms after a resonance starts (20 ms
+in Balanced), and there is no lookahead on transients.
 
 ## Installation (Windows)
 
-1. Download `ZYGOTE-SPECTRAIR-v0.1.0-windows-x64-VST3.zip` from the
+1. Download `ZYGOTE-SPECTRAIR-v0.2.0-windows-x64-VST3.zip` from the
    [Releases](https://github.com/ZygoteCode/ZYGOTE-SPECTRAIR/releases) page and check it against
    `SHA256SUMS.txt`.
 2. Copy the whole **`ZYGOTE SPECTRAIR.vst3`** folder to `C:\Program Files\Common Files\VST3\`
@@ -203,17 +197,20 @@ is called "zero latency": all of them buffer.
 3. Rescan plug-ins in your host. The plug-in appears as **ZYGOTE SPECTRAIR** by **ZygoteCode**, category
    Fx | EQ. An optional stereo sidechain input is available.
 
-A standalone application is in `ZYGOTE-SPECTRAIR-v0.1.0-windows-x64-Standalone.zip`. The binaries are
+A standalone application is in `ZYGOTE-SPECTRAIR-v0.2.0-windows-x64-Standalone.zip`. The binaries are
 not code-signed.
 
 ## Quick start
 
-1. Pick a preset for your source (for example *Clear Lead Vocal* in Vocal – Natural Clarity, or
-   *Mix Bus Transparent* in Mix Bus).
-2. Turn on **Gain Match** (OUTPUT & MONITOR page) so that comparisons are not biased by loudness, and
-   set **Depth** by ear.
-3. Listen to **Delta** or **Reduction Only** to hear exactly what is removed.
-4. Add **Mid Air** / **High Air** or **Harmonic Density** if the source needs it. If it gets too bright,
+1. Click the preset name, type what you are working on ("vocal harsh", "snare ring"), and walk through
+   the results with the arrow keys. **COMPARE AS B** puts a preset next to what you had.
+2. Or press **LEARN** (INTELLIGENCE page) during a loud part, then **APPLY**.
+3. Turn on **Gain Match** (OUTPUT & MONITOR page) so that comparisons are not biased by loudness, and set
+   **Depth** by ear.
+4. Listen to **Delta** or **Reduction Only** to hear exactly what is removed.
+5. The display marks the resonances being cut with frequency and note. Double-click on a problem
+   frequency to add a band there.
+6. Add **Mid Air** / **High Air** or **Harmonic Density** if the source needs it. If it gets too bright,
    lower the **Spectral Budget**.
 
 ## Operating modes
@@ -221,9 +218,9 @@ not code-signed.
 | Mode | Behaviour |
 |---|---|
 | Spectral Control | resonance control only |
-| Spectral Enhance | air and harmonics only |
-| Hybrid Intelligence | both, coordinated (default) |
-| Vocal Integrity | for voice: character protection kept at 60 % or more |
+| Spectral Enhance | air, harmonics and restoration only |
+| Hybrid Intelligence | everything, coordinated (default); the more it recognises a voice, the more it works like Vocal Integrity |
+| Vocal Integrity | for voice: tracked formants, character protection at 60 % or more, a higher threshold with a steeper cut |
 | Instrument | for instruments |
 | Mix Bus | limited moves (Max Cut ≤ 6 dB, Ceiling ≤ 3 dB, half the budget) |
 | Creative Spectral | extreme settings allowed, budget ignored: not transparent by design |
@@ -232,40 +229,55 @@ Clicking a mode also loads its recommended settings; Ctrl+click changes only the
 
 ## Controls
 
-**Main row:** Depth, Sensitivity, Detail (width of the correction around each resonance), Selectivity
-(persistent resonances only ↔ short peaks too), Mid Air, High Air, Harmonic Density, Spectral Budget,
-Mix, Output.
+**Main row:** Depth, Sensitivity, Detail (narrow ↔ broad corrections; below 50 % wide resonances too),
+Selectivity (persistent resonances only ↔ short peaks too), Mid Air, High Air, Harmonic Density,
+Spectral Budget, Mix, Output.
 
-**RESONANCE:** Attack and Release (at 1 kHz; faster above, slower below), Max Cut (never exceeded),
-Tilt (sensitivity tilted around 1 kHz), Low / High Limit, De-Ess, Detection Soft / Hard.
+**RESONANCE:** Attack and Release (at 1 kHz; faster above, slower below), Max Cut (never exceeded) and
+Max Cut Tilt, Tilt (sensitivity tilted around 1 kHz), Low / High Limit, De-Ess, Detection Soft / Hard.
 
-**AIR:** Excitation (drive of the harmonic generator), Ceiling (maximum lift), Dynamic (how much the
-lift favours weak detail over strong peaks).
+**BANDS:** six bands with Frequency, Sensitivity, Depth, Focus (width), Attack, Release and LISTEN (only what
+that band removes).
 
-**INTELLIGENCE:** Character Preservation, Transient Protection, Sibilance Protection, Processing
-Amount.
+**AIR & RESTORE:** Excitation, Timbre (odd ↔ even harmonics), Ceiling, Dynamic, Restore, Restore From /
+Auto.
 
-**SIDECHAIN & STEREO:** Sidechain Off / Key / Unmask, SC Amount, SC High-Pass / Low-Pass, Stereo Mode
-L/R or M/S, Stereo Link.
+**INTELLIGENCE:** Character, Transients, Sibilance, Audible Only, Amount, LEARN.
 
-**OUTPUT & MONITOR:** Monitor (Output, Delta, Reduction Only, Enhancement Only), Gain Match, Detector
-Drive, Copy / Paste.
+**SIDECHAIN & STEREO:** Sidechain Off / Key / Unmask with amount and filters, L/R or M/S, Stereo Link,
+Adaptive link, M/S Depth and M/S Air (Mid ↔ Side balance of cuts and air).
 
-**Header:** presets (categories, favourites, save), A/B, Undo / Redo, Quality, Bypass (click-free, keeps
-the latency).
+**OUTPUT & MONITOR:** Listen (Output, Delta, Reduction Only, Enhancement Only), Limiter (Off, Soft Clip, True
+Peak) and ceiling, Gain Match, Detector Drive, A ↔ B morph, Copy / Paste, colour-blind safe palette, reset
+of the integrated loudness.
+
+**Display:** drag band nodes and the limit lines; wheel over a node: focus; double-click: add or switch off
+a band; right-click: menu; Ctrl + wheel: zoom, Shift + wheel: move, double-click on the frequency axis:
+reset; **HISTORY**: reduction and lift of the last eight seconds. Keyboard, with the display focused: 1–6
+choose a band, Space switches it, arrows move it, + and − change its focus, L listens, H shows the history,
+0 resets the zoom.
+
+**Header:** preset browser, favourites, save, A/B, Undo / Redo, Quality, Bypass (click-free, keeps the
+latency).
 
 The user manual is in [docs/USER_MANUAL.md](docs/USER_MANUAL.md) (Italian).
 
 ## Presets
 
-255 factory presets in 36 categories: the 35 categories of the specification (vocal styles from
-Natural Clarity to De-Essing Support, drums, overheads, cymbals, percussion, bass, guitars, piano,
-strings, brass, synth, buses, mastering, sound design, creative air, extreme spectral, sidechain,
-restoration support) plus 10 reference presets. They are generated by
-[Presets/Authoring/factory_presets.py](Presets/Authoring/factory_presets.py) from a category base and
-the changes each preset needs for its goal; the generator checks every value against the parameter
-ranges. Every preset carries a description, intended source, objective, mode, intensity, limitations
-and notes, shown in the preset browser. User presets are saved to `Documents\ZYGOTE SPECTRAIR`.
+![Preset browser](docs/images/spectrair_browser_v0.2.png)
+
+271 factory presets in 36 categories: vocal styles from Natural Clarity to De-Essing Support, drums,
+overheads, cymbals, percussion, bass, guitars, piano, strings, brass, synth, buses, mastering, sound
+design, creative air, extreme spectral, sidechain, restoration support, and 10 reference presets. They
+are generated by [Presets/Authoring/factory_presets.py](Presets/Authoring/factory_presets.py) from a
+category base and the changes each preset needs for its goal.
+
+Each one was rendered on material of its family (voices spoken and sung), clean and with a +10 dB resonance in its
+working range, and 113 of them were corrected to the target of their intensity ([per-preset
+numbers](Research/Reports/PRESETS_v0.2.md)). Median cut of the resonance against the worst band of clean
+material: Gentle 0.7 / 0.2 dB, Moderate 1.9 / 0.5, Strong 3.3 / 1.3, Extreme 5.1 / 2.4. Presets for
+resonances below 350 Hz of a single line or voice do little on this material. **Nobody has listened to
+them yet.** User presets are saved to `Documents\ZYGOTE SPECTRAIR`.
 
 ## Technical specifications
 
@@ -274,9 +286,9 @@ and notes, shown in the preset browser. User presets are saved to `Documents\ZYG
 | Formats | VST3, standalone (Windows x64) |
 | Channels | mono or stereo in/out (same count), optional stereo sidechain |
 | Sample rates | 44.1–192 kHz (FFT size scales with the rate) |
-| Latency | 286 to 4126 samples at 48 kHz depending on quality; reported to the host |
-| Parameters | 37, automatable; session state with defaults for parameters missing from older sessions |
-| DSP | own real FFT, STFT with weighted overlap-add, 2× oversampled ADAA harmonic generator |
+| Latency | 0 to 4164 samples at 48 kHz depending on quality, + 88 with the true-peak limiter; reported to the host |
+| Parameters | 91, automatable; session state with defaults for parameters missing from older sessions |
+| DSP | own real FFT (radix-4, AVX2 + FMA when the CPU has them, portable otherwise), STFT with weighted overlap-add, 4× oversampled ADAA harmonic generator, state-variable filter bank |
 | Real-time safety | no allocation, lock or I/O on the audio thread; denormals flushed |
 
 ## Building from source
@@ -298,28 +310,32 @@ and `...\Standalone\ZYGOTE SPECTRAIR.exe`.
 
 ## Testing and measurement
 
-- `.\scripts\build.ps1` runs all 31 test cases (`ctest`): FFT against a direct DFT, STFT
-  reconstruction and latency, fast-math accuracy, exact latency per mode and sample rate, resonance
-  selectivity, level independence, Max Cut, block-size invariance and zero allocations, harmonic
-  generator (aliasing and orthogonality to its input), budget, M/S mono compatibility, keyed
-  sidechain, delta monitoring, plug-in parameters, state, bypass, bus layouts, all factory presets,
-  and loading the built VST3 through JUCE's VST3 host code.
+- `.\scripts\build.ps1` runs all 71 test cases (`ctest`): FFT against a double-precision reference on
+  both instruction sets, every vectorised kernel against its portable version, STFT reconstruction, exact
+  latency per mode and sample rate, resonance selectivity, level independence, Max Cut, low band, wide
+  resonances, note profile, masking, formant tracking, restoration, block-size invariance and zero
+  allocations, harmonic generator (aliasing, timbre, orthogonality to its input), budget, bands, loudness
+  and limiter, monitor modes that add up to the output, filter-bank fit and sidebands, A/B and morphing,
+  preset browser, Learn, plug-in state, bypass, bus layouts, all factory presets, and loading the built
+  VST3 through JUCE's VST3 host code.
 - Offline renderer `build\release\Tools\spectrair_render.exe` (`--in`, `--out`, `--sc`,
   `--set key=value`, `--telemetry`, `--curves`) and the Python harness in `Research/Python`
   (signals, metrics, ERB-band evaluation) reproduce every number in the reports:
-  `Research/Experiments/v01_validation.py` writes the validation report,
-  `build\release\Tools\spectrair_perf.exe` the CPU report.
-- To include the VocalSet measurements, set `SPECTRAIR_VOCALSET` to a local copy of the dataset.
+  `Research/Experiments/v02_validation.py` writes the validation, preset and CPU reports,
+  `v02_regression.py` compares two versions of the engine in ten seconds, `v02_voices.py` measures harm and
+  catch on real speech and singing (tuning and held-out people apart), `v02_presets.py --tune` tunes
+  the presets, `spectrair_perf --profile` times the parts of the engine.
+- Datasets are optional local copies: `SPECTRAIR_VOCALSET`, `SPECTRAIR_PTDB`.
 
 ## Project structure
 
 ```
-Source/DSP/          FFT, STFT, windows, smoothing, filters, scales, fast math
+Source/DSP/          FFT, STFT, SIMD kernels, filters, metering, limiter, scales, fast math
 Source/Engine/       Z-SPECTRA: ZAPE, ZRCS, ZTCE, ZHRE, ZSB and the engine
 Source/Parameters/   parameter layout and conversion to engine settings
 Source/Plugin/       JUCE processor and editor
 Source/UI/           look and feel, controls, spectral display, preset bar
-Source/Presets/      preset manager
+Source/Presets/      preset manager, A/B slots and morphing
 Presets/             factory presets (JSON) and their generator
 Tools/               offline renderer, UI snapshot, performance tool
 Tests/               unit and integration tests (Catch2)
@@ -333,6 +349,7 @@ The engineering documentation is in Italian:
 
 - research: [competitive analysis](docs/research/competitive_analysis.md),
   [scientific literature](docs/research/scientific_literature.md),
+  [techniques for v0.2](<docs/research/reports/Tecniche DSP per SPECTRAIR seconda versione.md>),
   [user pain points](docs/research/user_pain_points.md);
 - [architecture](docs/architecture/z_spectra_architecture.md),
   [technical roadmap](docs/architecture/technical_roadmap.md),
@@ -343,20 +360,21 @@ The engineering documentation is in Italian:
 
 ## Known limitations
 
-- Tuned and validated on synthetic material and a few real spoken excerpts; **no listening tests yet**,
-  no competitor benchmarks, presets designed and checked objectively but not auditioned.
-- **Wide resonances** (wider than about 1.5 ERB, e.g. Q 3 at 2 kHz) are not detected; use an EQ or Tilt.
-  A multi-scale detector is on the roadmap.
-- Stable formants look like resonances: Character Preservation and Selectivity protect them, a high
-  Depth reduces them (worst ERB band −1.4 dB on one of the spoken excerpts with default settings).
-- Moving resonances are protected as character with the default settings (see above).
-- Low Latency mode has a frequency resolution of about 187 Hz at 48 kHz and works mainly above 1 kHz.
-  Balanced and High Quality (23 Hz) cannot separate the harmonics of low bass notes: use **Ultra** for
-  bass and low-mid resonances.
-- Short rings that follow each drum hit are reduced only lightly (the detector favours sustained
-  resonances); lowering Selectivity helps a little.
-- With a loud, pure tone in the high band (for example −10 dBFS at 4 kHz) and Harmonic Density at
-  100 %, weak components next to it can still lose about 0.2 dB (cross-compression of the shaper).
+- Tuned and validated by measurement only: **no listening tests**, no competitor benchmarks, presets not
+  auditioned.
+- A stable natural peak looks like a resonance. The upper formants of a singer are the hardest case: on held notes
+  the worst band of an untouched recording moves by about 2 dB with default settings, as in v0.1. Character, the
+  limits and the bands are there to exclude such a region.
+- Resonances of voices below 700 Hz are caught only partly (the first formants are protected).
+- Selectivity above 50 % looks for rings and compares the notes of a melody. There it can take the tone of a snare
+  for a ring (use Low Limit, as the ring presets do) and a note that a tune keeps coming back to for a resonance
+  (−1.97 dB in the worst of 30 clean lines at Depth 60 %).
+- Zero Latency has no lookahead: the cuts follow the signal, and transients pass untouched. Low Latency
+  has a frequency resolution of about 187 Hz above 2.5 kHz.
+- Restore invents plausible content from the octave below the cutoff (from 4 kHz upwards); it cannot
+  bring back what was lost.
+- The thresholds of the perceptual indicators come from noise reduction, loudspeaker and codec research.
+- Without AVX2 the engine needs about 1.5 to 2.5 times the CPU.
 - Windows x64 only; VST3 and standalone; binaries not signed. Not yet checked with pluginval.
 
 ## Independence and patents

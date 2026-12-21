@@ -20,7 +20,7 @@
   "parameters": {
     "mode": "Vocal Integrity",
     "depth": 0.9,
-    "sensitivity": 0.57,
+    "sensitivity": 0.64,
     "detail": 0.55,
     "selectivity": 0.5,
     "attack": 6,

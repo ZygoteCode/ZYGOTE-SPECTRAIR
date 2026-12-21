@@ -19,8 +19,8 @@
   "version": "1.1.0",
   "parameters": {
     "mode": "Instrument",
-    "depth": 0.47,
-    "sensitivity": 0.4,
+    "depth": 0.46,
+    "sensitivity": 0.45,
     "detail": 0.45,
     "selectivity": 0.7,
     "attack": 12,

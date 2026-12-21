@@ -115,3 +115,100 @@ La prima esecuzione della suite di validazione ha trovato due errori, uno nel mo
     vicini. Correzione: soglie 0,2–1,5 dB, regola applicata anche ai guadagni smussati. Risultato: lift dove si taglia
     più di 1 dB 0,05 dB; banda della risonanza +0,03 dB (C: +0,48); aria 9–14 kHz +1,57 dB (C: +1,65); fricative
     +0,16 dB (C: +0,44).
+
+## 2026-12-21 · v0.2 · Ricerca
+Sette filoni in parallelo sulle tecniche della seconda versione: analisi multirisoluzione e FFT, seguire le formanti, modelli di
+mascheramento, misure del rumore musicale, estensione di banda, distorsione percepita, EQ a latenza zero e loudness. Sintesi con 99 fonti in
+`docs/research/reports/Tecniche DSP per SPECTRAIR seconda versione.md`. Decisioni che ne sono uscite: una sola via di sintesi e una seconda
+analisi più lunga; un solo generatore nel tempo con la quantità decisa dall'utente (brevetti: `docs/decisions/patents.md`); campane a
+variabili di stato con guadagni interpolati campione per campione; indicatori oggettivi prima di toccare le costanti di tempo.
+
+## 2026-12-21 · v0.2 · Rilevazione: basso, larghe, squilli, voce, udibilità
+Numerazione degli errori continua da quella della v0.1.
+
+14. *Fondamentale del basso +9 dB.* La retta dei vicini estrapolata da un solo lato passava per i parziali più alti, uno dei quali
+    alzato dalla risonanza. Ora si interpola soltanto (vicini su entrambi i lati). Era così anche nella v0.1.
+15. *Gobbe larghe che tagliavano le formanti* (−2,8 dB): la parte positiva presa a ogni frame non si annulla quando la formante si
+    muove. Ora la media è delle deviazioni con segno.
+16. *Il ginocchio prima di un'attenuazione letto come gobba di 4,9 dB* (13,2 kHz, voce sintetica): regola di simmetria, la gobba deve
+    superare la tendenza di entrambi i lati.
+17. *Test dello squillo non valido*: un filtro risonante su un colpo non è uno squillo; ora una sinusoide smorzata.
+18. *"Peggiore banda −1,4 dB" della v0.1*: era un picco stabile a 7,9 kHz della voce sintetica, non una formante.
+19. *Maschera che dimezzava un rimbombo udibile*: fra due parziali del basso c'è una banda vuota e il peso era interpolato; ora il massimo
+    delle due bande attorno al bin.
+20. *Raffiche di rumore sotto una voce → tagli falsi alla fondamentale* fino a 2 dB (voci vere −1,4 dB a 216–266 Hz): l'inviluppo era mediato
+    prima e confrontato dopo, quindi mescolava istanti diversi. Ora i confronti sono frame per frame, solo quando centro e lati sono presenti
+    insieme. Provata e scartata una penalità sulla dispersione (media − κσ): perdeva più risonanza di quanta voce proteggesse.
+21. *Evidenza persa al bin del picco* (**anche nella v0.1**): quando il picco interpolato stava appena sopra il suo bin la gaussiana tabulata
+    veniva letta con indice negativo e valeva zero. Trovato riscrivendo il ciclo in AVX2: i due percorsi non davano lo stesso risultato. Con la
+    correzione la voce di prova passa da −1,33 a −1,48 dB.
+22. *Risonanze del corpo invisibili sulle melodie* (0,0 dB): dentro un frame una fondamentale non ha vicini sotto di sé. Aggiunto il profilo delle
+    note; la prima versione mediava i dB lungo il decadimento e di +10 dB ne vedeva 4 → media in potenza. Entra solo sopra Selectivity 50 %
+    e mai sulle voci, perché una nota ricorrente gli somiglia.
+
+## 2026-12-21 · v0.2 · Enhancement
+23. *La mia misura dell'aliasing della v0.1 era lusinghiera.* Tre delle quattro frequenze di prova (1, 6 e 12 kHz, sottomultipli di 48) hanno
+    alias che cadono esattamente sulle armoniche e non si vedono: a 12 kHz −142 dB, a 12,007 kHz −67 con le stesse impostazioni. Con toni
+    forti e spinta massima la v0.1 a 2× sta fra −50 e −61 dB da 7 a 15 kHz. Generatore portato a 4×: −78…−88 dB. L'affermazione è corretta nel README e nel changelog.
+24. *Restauro 11 dB sotto il previsto*: la seconda armonica cresce con il quadrato dell'ingresso; ora la sorgente è normalizzata dal suo
+    inviluppo e il livello segue la pendenza della registrazione (entro −2,6 dB).
+25. *Metriche percettive*: l'ANMR andava calibrato contro la curva pubblicata (rapporto per banda, non fra le somme); il gammatone di scipy è
+    instabile a 50 Hz → quattro poli complessi in cascata.
+
+## 2026-12-21 · v0.2 · Prestazioni
+Kernel AVX2 + FMA con versione portabile di riferimento, FFT di Stockham in base 4, generatore a blocchi con i due canali affiancati, Eco che
+analizza un frame sì e uno no più gli attacchi, silenzio e generatore a riposo, canali collegati smussati una volta sola. CPU in Balanced da 7,9 a
+circa 3,8 % di un core.
+26. *Scritture con maschera AVX2 molto lente su AMD* se usate a ogni giro: ora solo per i resti.
+27. *Decisioni di riposo prese per blocco* avrebbero reso il risultato dipendente dall'host: si decidono al frame (test bit a bit).
+28. *Misure di CPU sporcate da altri programmi*: il migliore di più passate.
+
+## 2026-12-21 · v0.2 · Zero Latency, ascolto, uscita
+29. *Ascoltare cambiava l'elaborazione* (**anche nella v0.1**): in Reduction Only ed Enhancement Only il generatore e il budget reagivano al
+    segnale ascoltato. Ora il percorso principale è sempre quello elaborato e l'ascolto è una seconda versione; test: ingresso − tolto +
+    aggiunto = uscita.
+30. *Campane troppo larghe*: le gonne di una campana cadono più piano di quelle di un picco gaussiano; larghezza per 0,8, errore da 0,37 a
+    0,26 dB RMS con otto picchi.
+31. *Limitatore oltre il soffitto di 0,14 dB*: il rivelatore a 4 fasi e 12 prese dell'esempio BS.1770 legge meno del vero sui segnali ricchi in
+    alto. Ora 8 fasi e 32 prese: al più 0,08 dB su nove segnali a 44,1, 48 e 96 kHz (latenza da 78 a 88 campioni).
+
+## 2026-12-21 · v0.2 · Rumore musicale: taratura con esito negativo
+Con l'indicatore di Uemura le impostazioni di default stanno già molto sotto il limite (≤ 0,04 contro 0,2). Un attack più lento dove l'evidenza è
+debole (30, 60, 90 ms) riduce l'indicatore del 9 % e il taglio del 14 %: a parità di taglio non migliora, quindi non è stato adottato.
+
+## 2026-12-21 · v0.2 · Interfaccia e preset
+32. *Ricerca nel browser asincrona* e *annulla di Learn registrato solo dal timer di JUCE*: resi sincroni; altrimenti la prima freccia dopo aver
+    scritto agiva sull'elenco vecchio.
+33. *Prove dei preset non rilevabili*: una nota tenuta non ha energia fra i parziali e un filtro Q 10 non è uno squillo. Ora melodie e uno squillo
+    smorzato.
+34. *Taratura automatica che andava agli estremi* sui preset il cui caso il motore non può rilevare: conservano i valori di progetto.
+
+Aggiunti 16 preset (271 in tutto); dopo la correzione del rilevatore sul canto, ritarati tutti su voci parlate e cantate: 113 hanno cambiato Depth o
+Sensitivity, 6 conservano i valori di progetto. **Nessuno li ha ancora ascoltati.**
+
+## 2026-12-21 · v0.2 · Il canto che non era canto
+35. **Errore di misura**: i sei file VocalSet usati dalla suite erano gli estratti *parlati* (il primo in ordine alfabetico), chiamati "canto" nel
+    rapporto. L'ha scoperto il confronto con il README della v0.1, che li diceva "spoken". Sul canto vero la v0.2 era **peggiore della v0.1**:
+    note tese, banda più toccata −2,00 → −2,51 dB e presa di una risonanza −0,86 → −0,69.
+36. *Cause*, separate una per una con interruttori temporanei: vicini richiesti su entrambi i lati (sopra la formante del cantante non c'è nulla di
+    confrontabile; voci acute con parziali a 3–5 ERB senza vicini); analisi lunga che sostituiva quella principale sotto 500–900 Hz; formanti
+    cercate fino a 3,2 kHz, che proteggevano una risonanza a 3 kHz; conferma che abbassava la soglia anche dove sta ferma una formante.
+37. *Secondo errore di misura, trovato provando le correzioni*: con file di 10 s una memoria più lunga sembrava più delicata solo perché l'evidenza
+    arrivava a metà file. Ora i file sono ripetuti fino a 16 s e misurati dai 6 s; la presa è netta (meno ciò che si taglia alla voce intatta).
+38. *A regime anche la batteria pulita perdeva 1,8 dB* al tono del rullante (190 Hz) con le impostazioni di default: confronto fra simili anche
+    nell'evidenza di lungo periodo; ora 0,1 dB, e gli squilli restano presi con Selectivity oltre il 50 %.
+39. *Provati e scartati*: soglia della conferma relativa alle gobbe tipiche della voce; regola dei 12–24 dB spostata o tolta; più peso all'evidenza
+    lunga sulle voci; memoria di 25 s. Nessuno migliora la presa a parità di danno.
+
+Regola nuova del banco di prova: due gruppi di persone disgiunti, uno per tarare e uno mai usato, sempre parlato **e** canto
+(`Research/Experiments/v02_voices.py`). Esito: parlato meglio della v0.1, canto alla pari con meno variazioni nella zona delle vocali.
+
+## 2026-12-21 · v0.2 · Validazione (`Research/Reports/VALIDATION_v0.2.md`)
+Ogni confronto con la v0.1 è misurato oggi, sugli stessi segnali, con il renderer costruito dal suo tag, anche a parità di danno.
+40. *Costo del profilo delle note sottostimato*: su poche linee sembrava al più −1,6 dB; misurato da solo, acceso contro spento, su 30 linee
+    pulite è −0,4 dB di mediana e quasi −2 dB nel caso peggiore. Il rapporto ora contiene questa misura.
+41. *L'aria riempiva la risonanza mentre il taglio riposava*: le regole ZSCI bloccavano il lift solo dove si tagliava in quel momento. Ora il lift
+    non tocca una risonanza confermata. L'ha mostrato il test A/B/C/D rifatto dopo le correzioni (D da −0,83 a −0,17 dB alla risonanza).
+42. *Quel test mescolava centro e fianchi* della risonanza in una banda ERB da 670 Hz e confrontava modi diversi. Rifatto: tutto in Hybrid, centro e lati
+    separati, per frame (concatenare i segmenti aggiungeva clic più forti dell'aria di una vocale). In serie l'aria restituisce 1,4 dei 2,0 dB
+    tolti; coordinata 0,0, con la stessa aria attorno.

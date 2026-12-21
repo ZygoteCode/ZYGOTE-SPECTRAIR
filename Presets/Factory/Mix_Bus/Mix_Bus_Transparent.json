@@ -12,16 +12,14 @@
   "tags": [
     "bus",
     "mix",
-    "resonance",
-    "steady",
     "gentle"
   ],
   "author": "ZygoteCode",
   "version": "1.1.0",
   "parameters": {
     "mode": "Mix Bus",
-    "depth": 0.2,
-    "sensitivity": 0.35,
+    "depth": 0.18,
+    "sensitivity": 0.3,
     "detail": 0.4,
     "selectivity": 0.85,
     "attack": 15,

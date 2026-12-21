@@ -1,7 +1,7 @@
 {
  "Aggressive Presence": {
-  "depth": 0.88,
-  "sensitivity": 0.5
+  "depth": 0.9,
+  "sensitivity": 0.57
  },
  "Amp Sim Smoother": {
   "depth": 0.9,
@@ -12,12 +12,12 @@
   "sensitivity": 0.5
  },
  "Backing Vocal Bus": {
-  "depth": 0.37,
-  "sensitivity": 0.4
+  "depth": 0.34,
+  "sensitivity": 0.35
  },
  "Baritone Definition": {
-  "depth": 0.89,
-  "sensitivity": 0.5
+  "depth": 0.9,
+  "sensitivity": 0.64
  },
  "Bass Definition": {
   "depth": 0.56,
@@ -28,31 +28,31 @@
   "sensitivity": 0.78
  },
  "Belting Edge Control": {
-  "depth": 0.87,
-  "sensitivity": 0.5
+  "depth": 0.9,
+  "sensitivity": 0.57
  },
  "Boomy Acoustic Fix": {
   "depth": 0.9,
   "sensitivity": 0.85
  },
  "Breath and Detail": {
-  "depth": 0.46,
+  "depth": 0.48,
   "sensitivity": 0.5
- },
- "Bright Mic Taming": {
-  "depth": 0.55,
-  "sensitivity": 0.55
  },
  "Bright Overheads Tame": {
   "depth": 0.9,
   "sensitivity": 0.57
+ },
+ "Broadcast Live": {
+  "depth": 0.7,
+  "sensitivity": 0.5
  },
  "Broadcast Voice": {
   "depth": 0.84,
   "sensitivity": 0.55
  },
  "Bus Air": {
-  "depth": 0.35,
+  "depth": 0.3,
   "sensitivity": 0.45
  },
  "Cabinet Resonance Control": {
@@ -64,20 +64,24 @@
   "sensitivity": 0.71
  },
  "Centre Control": {
-  "depth": 0.4,
+  "depth": 0.37,
   "sensitivity": 0.4
  },
  "Clap Smooth": {
-  "depth": 0.7,
+  "depth": 0.9,
+  "sensitivity": 0.57
+ },
+ "Clarity Without Thinning": {
+  "depth": 0.63,
   "sensitivity": 0.5
  },
  "Clarity for Dense Mixes": {
-  "depth": 0.8,
-  "sensitivity": 0.6
+  "depth": 0.9,
+  "sensitivity": 0.67
  },
- "Codec Artefact Softener": {
-  "depth": 0.46,
-  "sensitivity": 0.45
+ "Clear Lead Vocal": {
+  "depth": 0.61,
+  "sensitivity": 0.5
  },
  "Crash Harshness": {
   "depth": 0.9,
@@ -85,7 +89,7 @@
  },
  "Crystal Vocal": {
   "depth": 0.9,
-  "sensitivity": 0.64
+  "sensitivity": 0.71
  },
  "Cymbal Wash Control": {
   "depth": 0.9,
@@ -96,16 +100,12 @@
   "sensitivity": 0.57
  },
  "Detail Vocal": {
-  "depth": 0.6,
+  "depth": 0.63,
   "sensitivity": 0.5
  },
  "Drum Bus Glue": {
   "depth": 0.16,
   "sensitivity": 0.3
- },
- "Drum Bus Low-Mid": {
-  "depth": 0.37,
-  "sensitivity": 0.45
  },
  "Drum Bus Polish": {
   "depth": 0.25,
@@ -120,20 +120,20 @@
   "sensitivity": 0.3
  },
  "Electronic Drums Polish": {
-  "depth": 0.67,
+  "depth": 0.7,
   "sensitivity": 0.5
  },
  "Esses and Harshness": {
-  "depth": 0.84,
-  "sensitivity": 0.5
- },
- "Field Recording Ring": {
-  "depth": 0.45,
-  "sensitivity": 0.5
+  "depth": 0.9,
+  "sensitivity": 0.64
  },
  "Fingerpicked Detail": {
-  "depth": 0.48,
+  "depth": 0.49,
   "sensitivity": 0.5
+ },
+ "Focused 3 kHz Control": {
+  "depth": 0.32,
+  "sensitivity": 0.4
  },
  "Glossy Pop Vocal": {
   "depth": 0.9,
@@ -145,42 +145,54 @@
  },
  "Gritty but Smooth": {
   "depth": 0.9,
-  "sensitivity": 0.57
+  "sensitivity": 0.64
  },
  "Guitar Bus": {
-  "depth": 0.38,
-  "sensitivity": 0.35
+  "depth": 0.31,
+  "sensitivity": 0.3
  },
  "Harshness Clamp": {
   "depth": 0.9,
-  "sensitivity": 0.9
+  "sensitivity": 0.82
  },
  "Hi-Fi Vocal": {
   "depth": 0.49,
   "sensitivity": 0.5
  },
  "Hi-Hat Smoother": {
-  "depth": 0.68,
+  "depth": 0.69,
   "sensitivity": 0.5
  },
  "High-Gain Smoother": {
   "depth": 0.77,
   "sensitivity": 0.5
  },
+ "Instrument Bus Smooth": {
+  "depth": 0.32,
+  "sensitivity": 0.4
+ },
+ "Intimate Close Vocal": {
+  "depth": 0.56,
+  "sensitivity": 0.5
+ },
  "Intimate Sheen": {
   "depth": 0.42,
   "sensitivity": 0.5
  },
- "Kick Boxiness": {
-  "depth": 0.47,
+ "Keep the Body": {
+  "depth": 0.61,
+  "sensitivity": 0.5
+ },
+ "Keys Bus": {
+  "depth": 0.32,
   "sensitivity": 0.4
  },
- "Late Night Vocal": {
-  "depth": 0.32,
-  "sensitivity": 0.35
+ "Kick Boxiness": {
+  "depth": 0.46,
+  "sensitivity": 0.45
  },
  "Lisp-Safe Sibilance": {
-  "depth": 0.39,
+  "depth": 0.55,
   "sensitivity": 0.5
  },
  "Mallet Percussion Smooth": {
@@ -196,11 +208,11 @@
   "sensitivity": 0.45
  },
  "Mastering Loud Master": {
-  "depth": 0.37,
+  "depth": 0.36,
   "sensitivity": 0.5
  },
  "Mastering Mid/Side": {
-  "depth": 0.35,
+  "depth": 0.39,
   "sensitivity": 0.45
  },
  "Metal Guitar Precision": {
@@ -209,14 +221,14 @@
  },
  "Metal Scream Tamer": {
   "depth": 0.9,
-  "sensitivity": 0.9
+  "sensitivity": 0.89
  },
  "Mic Placement Fixer": {
   "depth": 0.82,
   "sensitivity": 0.5
  },
  "Mix Bus Clarity Plus": {
-  "depth": 0.35,
+  "depth": 0.34,
   "sensitivity": 0.45
  },
  "Mix Bus Mid/Side": {
@@ -224,16 +236,20 @@
   "sensitivity": 0.59
  },
  "Mix Bus Polish": {
-  "depth": 0.35,
+  "depth": 0.34,
   "sensitivity": 0.45
  },
- "Nasal Honk Control": {
-  "depth": 0.9,
-  "sensitivity": 0.57
+ "Mix Bus Transparent": {
+  "depth": 0.18,
+  "sensitivity": 0.3
+ },
+ "News Read": {
+  "depth": 0.61,
+  "sensitivity": 0.5
  },
  "Overhead Balance": {
-  "depth": 0.88,
-  "sensitivity": 0.5
+  "depth": 0.9,
+  "sensitivity": 0.57
  },
  "Overhead Harshness": {
   "depth": 0.9,
@@ -255,48 +271,56 @@
   "depth": 0.29,
   "sensitivity": 0.3
  },
- "Phone Audio Smoother": {
-  "depth": 0.55,
-  "sensitivity": 0.45
- },
  "Phone-In Guest Helper": {
-  "depth": 0.81,
-  "sensitivity": 0.5
+  "depth": 0.9,
+  "sensitivity": 0.57
  },
  "Pluck Clarity": {
   "depth": 0.37,
   "sensitivity": 0.5
+ },
+ "Podcast Guest Match": {
+  "depth": 0.9,
+  "sensitivity": 0.57
  },
  "Pop Air Max": {
   "depth": 0.9,
   "sensitivity": 0.71
  },
  "Pop Presence": {
-  "depth": 0.54,
+  "depth": 0.55,
   "sensitivity": 0.5
  },
  "Precision Clean": {
   "depth": 0.9,
-  "sensitivity": 0.71
+  "sensitivity": 0.78
  },
  "Proximity Smoother": {
   "depth": 0.9,
   "sensitivity": 0.78
  },
+ "Punk Vocal": {
+  "depth": 0.56,
+  "sensitivity": 0.5
+ },
  "Radio Presenter": {
-  "depth": 0.85,
+  "depth": 0.81,
   "sensitivity": 0.5
  },
  "Radio Ready Vocal": {
-  "depth": 0.85,
+  "depth": 0.82,
   "sensitivity": 0.6
+ },
+ "Reference - Aggressive Spectral Control": {
+  "depth": 0.9,
+  "sensitivity": 0.82
  },
  "Reference - High-End Polish": {
   "depth": 0.69,
   "sensitivity": 0.5
  },
  "Reference - Mix Bus Clarity": {
-  "depth": 0.35,
+  "depth": 0.34,
   "sensitivity": 0.45
  },
  "Reference - Natural Presence": {
@@ -308,8 +332,16 @@
   "sensitivity": 0.85
  },
  "Rock Vocal Edge Control": {
-  "depth": 0.82,
-  "sensitivity": 0.5
+  "depth": 0.9,
+  "sensitivity": 0.57
+ },
+ "Room Mic Resonance": {
+  "depth": 0.9,
+  "sensitivity": 0.78
+ },
+ "Room Resonance Control": {
+  "depth": 0.9,
+  "sensitivity": 0.78
  },
  "Shaker Smooth": {
   "depth": 0.63,
@@ -319,25 +351,57 @@
   "depth": 0.9,
   "sensitivity": 0.57
  },
+ "Sibilance Support": {
+  "depth": 0.49,
+  "sensitivity": 0.5
+ },
  "Single-Coil Ice Pick": {
   "depth": 0.8,
+  "sensitivity": 0.5
+ },
+ "Smooth Ballad": {
+  "depth": 0.63,
   "sensitivity": 0.5
  },
  "Snare Ring Tamer": {
   "depth": 0.9,
   "sensitivity": 0.64
  },
- "Sports Commentary": {
-  "depth": 0.84,
+ "Soft Resonance Blanket": {
+  "depth": 0.79,
+  "sensitivity": 0.55
+ },
+ "Solo String Detail": {
+  "depth": 0.55,
   "sensitivity": 0.5
  },
+ "Speech Intelligibility": {
+  "depth": 0.54,
+  "sensitivity": 0.5
+ },
+ "Spoken Word Clarity": {
+  "depth": 0.61,
+  "sensitivity": 0.5
+ },
+ "Sports Commentary": {
+  "depth": 0.9,
+  "sensitivity": 0.57
+ },
+ "Stage Vocal": {
+  "depth": 0.9,
+  "sensitivity": 0.57
+ },
+ "Steady Mic Resonance": {
+  "depth": 0.9,
+  "sensitivity": 0.57
+ },
  "Steady Tonal Noise Helper": {
-  "depth": 0.32,
-  "sensitivity": 0.55
+  "depth": 0.3,
+  "sensitivity": 0.7
  },
  "Strong Sibilance Control": {
   "depth": 0.9,
-  "sensitivity": 0.57
+  "sensitivity": 0.64
  },
  "Studio Detail": {
   "depth": 0.56,
@@ -349,15 +413,15 @@
  },
  "Surgical Vocal Peaks": {
   "depth": 0.9,
-  "sensitivity": 0.78
+  "sensitivity": 0.85
  },
  "Synth Bass Smooth": {
   "depth": 0.69,
   "sensitivity": 0.5
  },
  "Synth Bus": {
-  "depth": 0.37,
-  "sensitivity": 0.4
+  "depth": 0.34,
+  "sensitivity": 0.35
  },
  "Synth Lead Smooth": {
   "depth": 0.39,
@@ -368,20 +432,16 @@
   "sensitivity": 0.64
  },
  "Untreated Room Help": {
-  "depth": 0.88,
-  "sensitivity": 0.5
- },
- "Upright Bass Body": {
-  "depth": 0.7,
-  "sensitivity": 0.5
+  "depth": 0.9,
+  "sensitivity": 0.57
  },
  "Velvet Top": {
-  "depth": 0.41,
+  "depth": 0.34,
   "sensitivity": 0.45
  },
  "Voice-Over Polish": {
-  "depth": 0.8,
-  "sensitivity": 0.6
+  "depth": 0.9,
+  "sensitivity": 0.67
  },
  "Warm but Clear": {
   "depth": 0.49,

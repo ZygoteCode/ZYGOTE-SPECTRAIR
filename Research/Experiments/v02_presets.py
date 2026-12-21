@@ -109,7 +109,7 @@ def materials(seconds: float = 9.0):
     m = min(map(len, (voice, guitar, drums)))
     mix = 0.5 * voice[:m] + 0.4 * drums[:m] + 0.5 * guitar[:m] + 0.05 * S.pink_noise(seconds, FS, seed=9)[:m]
     ringing, dry = drum_ring(seconds)
-    real = [x for name, x in load_voices(seconds) if name in ("female1", "male2")]
+    real = [x for name, x in load_voices(seconds) if name in ("spoken male2", "sung female4", "sung male5")]
     return {"Vocal": ([voice, *real], 3300.0), "Guitar": ([guitar], 2800.0), "Keys": ([guitar], 2800.0), "Orchestral": ([bowed], 2800.0),
             "Synth": ([synth], 2800.0), "Bass": ([bass], 220.0), "Drums": ([dry], 900.0), "Bus": ([mix], 2800.0), "Design": ([synth], 2800.0),
             "Repair": ([voice], 2200.0), "ring": ringing,

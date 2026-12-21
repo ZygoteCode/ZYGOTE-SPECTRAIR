@@ -1,7 +1,7 @@
 # Z-SPECTRA — architettura
 
 **ZYGOTE Spectral Perception, Evaluation, Control & Transformation Architecture.** Documento di architettura di
-ZYGOTE SPECTRAIR, versione 0.1. Le formule sono in [`docs/mathematics/dsp_formulation.md`](../mathematics/dsp_formulation.md),
+ZYGOTE SPECTRAIR, versione 0.2. Le formule sono in [`docs/mathematics/dsp_formulation.md`](../mathematics/dsp_formulation.md),
 le misure in [`docs/validation/benchmark_strategy.md`](../validation/benchmark_strategy.md) e nei report di
 `Research/Reports/`, le ragioni delle scelte nelle note di ricerca (`docs/research/`) e nelle decisioni
 (`docs/decisions/`).
@@ -9,124 +9,136 @@ le misure in [`docs/validation/benchmark_strategy.md`](../validation/benchmark_s
 ## 1. Principi
 
 1. **Non ogni picco è un problema, non ogni alta frequenza è un'opportunità.** Il motore stima che cosa è un
-   picco (armonica che sta sull'inviluppo, picco che lo supera, rumore, formante che si muove, transitorio) e
-   interviene solo sull'eccesso, con limiti espliciti.
-2. **Relativo, non assoluto.** La rilevazione "soft" misura differenze di livello fra picchi vicini: è
-   indipendente dal livello d'ingresso (lamentela ricorrente sulla modalità "hard" dei concorrenti).
-3. **Coordinamento misurabile.** Soppressione ed enhancement non sono due processori in serie: le regole ZSCI e
-   il budget ZSB sono codice verificato dai test e confrontato con la versione non coordinata (test 11.5).
-4. **Sapere quando non intervenire.** Rumore di fondo, rumore senza struttura tonale, regioni fuori dal range,
+   picco (armonica che sta sull'inviluppo, picco che lo supera, rumore, formante, transitorio) e interviene solo
+   sull'eccesso udibile, con limiti espliciti.
+2. **Relativo, non assoluto.** La rilevazione "soft" misura differenze di livello fra picchi: è indipendente dal
+   livello d'ingresso.
+3. **Il tempo decide.** Una risonanza sta ferma, una formante o una nota no: la persistenza e i confronti di lungo
+   periodo separano le due cose dove un singolo frame non può.
+4. **Coordinamento misurabile.** Soppressione ed enhancement non sono due processori in serie: le regole ZSCI e
+   il budget ZSB sono codice verificato dai test e confrontato con la versione non coordinata.
+5. **Sapere quando non intervenire.** Rumore di fondo, risonanze coperte dal resto del suono, regioni fuori dal range,
    onset protetti e un budget di trasformazione limitano l'azione.
-5. **Determinismo e tempo reale.** Nessuna rete neurale, nessuna allocazione, lock o I/O nel thread audio;
+6. **Determinismo e tempo reale.** Nessuna rete neurale, nessuna allocazione, lock o I/O nel thread audio;
    risultati identici a ogni dimensione di blocco (test bit a bit).
-6. **Distinto dai brevetti noti.** Maschere reali a fase zero nel dominio STFT, modello a picchi discreti con
-   confronto "leave-one-out", nessun filtro a fase minima ricavato con Hilbert da un profilo, nessuna
-   convoluzione con risposte ricavate dall'analisi ([`docs/decisions/patents.md`](../decisions/patents.md)).
+7. **Distinto dai brevetti noti** ([`docs/decisions/patents.md`](../decisions/patents.md)).
 
 ## 2. Flusso del segnale
 
 ```
                     ┌──────────────────────────── percorso dry (ritardo = latenza) ───────────────────────────┐
 ingresso ─ codifica │                                                                                          │
-  L/R o M/S ────────┼─► STFT (N, H, sqrt-Hann) ─► X_c(m,k) ─┬─► ZAPE analisi (linkata, per canale, sidechain) │
-                    │                                       │      │                                           │
- sidechain ─ HP/LP ─┼─► (canale di sola analisi, stesso clock) ─────┤                                           │
+  L/R o M/S ────────┼─► STFT (N, H, sqrt-Hann) ─► X_c(m,k) ─┬─► ZAPE (linkata, per canale, sidechain)          │
+                    │      │                                │      ▲  ▲  ▲                                     │
+                    │      ├─► analisi lunga 8192 (basso) ──┼──────┘  │  │                                     │
+                    │      ├─► frame da 43 ms: formanti ────┼─────────┘  │                                     │
+                    │      └─► gobbe e note di lungo periodo┼────────────┘                                     │
+ sidechain ─ HP/LP ─┼─► (sola analisi, stesso clock) ───────┤      ▼                                           │
+                    │                                       │   evidenza ─► udibilità (mascheramento)          │
                     │                                       │      ▼                                           │
-                    │                                       │   ZRCE/ZRCS  riduzione R_c(k)   ZHRE/ZAPEI  lift E(k)
-                    │                                       │      │              ZSCI regole        │          │
-                    │                                       │      └──────► ZSB budget (λ_r, λ_e) ◄──┘          │
-                    │                                       │                     │                             │
-                    │                                       │                ZTCE smoothing                     │
-                    │                                       ▼                     ▼                             │
-                    │                          Y_c = X_c · 10^((E−R)/20)   (o monitor: solo ridotto / solo aggiunto)
-                    │                                       │                                                   │
-                    │                                 ISTFT (WOLA)                                              │
-                    │                                       │                                                   │
-                    │        ZHRE generatore armonico (HP 3 kHz, ADAA, 2×, decorrelato) ─► + (solo armoniche, ritardo compensato)
-                    │                                       │                                                   │
-                    │                                 decodifica M/S                                            │
-                    └───────────────────────────────────────┴─► mix dry/wet · gain match · output · delta ◄────┘
+                    │                                       │   ZRCE/ZRCS riduzione R_c(k)     ZHRE/ZAPEI lift E(k)
+                    │                                       │      └────► ZSCI regole ─► ZSB budget ◄──┘       │
+                    │                                       │                     │                            │
+                    │                                       │                ZTCE smoothing                    │
+                    │                                       ▼                     ▼                            │
+                    │      modi STFT:     Y_c = X_c · 10^((E−R)/20) ─► ISTFT (WOLA)                            │
+                    │      Zero Latency:  12 campane + 2 filtri d'aria a variabili di stato seguono R ed E     │
+                    │                                       │                                                  │
+                    │   generatore armonico (4×, ADAA, decorrelato) + Restore ─► +  (ritardo compensato)       │
+                    │                                       │                                                  │
+                    │                                 decodifica M/S                                           │
+                    └───────────────────────────────────────┴─► mix · gain match (LUFS) · output · limitatore ◄┘
 ```
 
-Latenza totale = `N − 1` (STFT) `+ 31` (coppia di filtri halfband del generatore armonico, sempre compensata
-anche quando il generatore è spento, così la latenza non cambia con i parametri).
+Latenza = `N − 1` (STFT) + 69 campioni del generatore (37 in Eco e Low Latency), compensati anche quando è spento, così la
+latenza non cambia con i parametri. Zero Latency: 0. Il limitatore true-peak, quando è scelto, ne aggiunge 88 a 48 kHz.
 
 ## 3. Sottosistemi
 
 | Modulo | Responsabilità | Codice |
 |---|---|---|
-| **ZAPE** — Adaptive Perceptual Engine | spettro mediato nel tempo; modello a picchi; eccesso "leave-one-out" pesato; tonalità ERB; presenza (programma contro fondo); persistenza; onset; sibilanza; livello HF e riferimento lento; brillantezza | `Source/Engine/ZAPE/SpectralAnalyzer.*` |
-| **ZRCE** — Resonance Character Engine | carattere del picco: armonica sull'inviluppo (eccesso ≈ 0), picco persistente (risonanza), picco mobile (formante), rumore (peso tonale ≈ 0), onset | nello stesso analizzatore e in `ResonanceControl` (fattori *moving*, *identity*, presenza, onset) |
-| **ZRCS** — Resonance Control System | soglia soft/hard sull'eccesso, ginocchio, Depth, Detail, Selectivity, Tilt, range, Max Cut, protezioni, De-Ess | `Source/Engine/ZRCS/ResonanceControl.h` |
-| **ZHRE** — Harmonic Reconstruction Engine | lift spettrale dinamico (Mid Air, High Air) e generatore armonico a banda limitata (solo armoniche) | `Source/Engine/ZHRE/SpectralAir.h`, `HarmonicExciter.*` |
-| **ZAPEI** — Adaptive Perceptual Enhancement Intelligence | legge di livello (dettaglio debole sì, picchi forti meno), protezione rumore, brillantezza già presente, sibilanti | `SpectralAir::adaptiveScale` e guardie del generatore |
-| **ZTCE** — Temporal Coherence Engine | smussatura in frequenza (0,25 ERB), attack/release dipendenti dalla frequenza, limite di velocità | `Source/Engine/ZTCE/*` |
-| **ZSCI** — Spectral Coordination Intelligence | niente lift dove si riduce; niente armoniche sopra regioni HF soppresse; strategie dei modi | `SpectrairEngine::processFrame` |
-| **ZSB** — Spectral Budget | vettore di trasformazione, costo quadratico, scala prima l'enhancement poi la riduzione | `Source/Engine/ZSB/SpectralBudget.h`, `SpectrairEngine::computeBudget` |
+| **ZAPE** — Adaptive Perceptual Engine | spettro mediato; picchi; eccesso "leave-one-out"; persistenza legata agli eventi; tonalità; presenza; onset; sibilanza; brillantezza | `Source/Engine/ZAPE/SpectralAnalyzer.*` |
+| — banda bassa | FFT da 8192 punti sui campioni passati; sotto 500–2500 Hz vale il maggiore fra i suoi tagli e quelli principali | stesso analizzatore, `SpectrairEngine::runLowBandAnalysis` |
+| — lungo periodo | gobbe a 1–3 e 2–6 ERB (parziali con parziali, rumore con rumore), profilo delle note | `SpectralAnalyzer::updateBumps`, `updateNotes`, `noteBumps` |
+| — formanti | LPC di ordine 12, F1–F3, maschera, confidenza di voce | `Source/Engine/ZAPE/FormantTracker.*` |
+| — udibilità | modello di mascheramento su 0,5 Bark | `Source/Engine/ZAPE/MaskingModel.*` |
+| **ZRCE** — Resonance Character Engine | carattere del picco: armonica, risonanza, picco mobile, formante, rumore; conferma delle risonanze ferme, diversa sulle voci | fattori in `ResonanceControl` |
+| **ZRCS** — Resonance Control System | soglia, ginocchio, Depth, Detail, Selectivity, Tilt, range, Max Cut con pendenza, bande, protezioni, De-Ess | `Source/Engine/ZRCS/ResonanceControl.h`, `BandCurves.h` |
+| — banco a latenza zero | campane e shelf che seguono la curva | `Source/Engine/ZRCS/DynamicBank.*` |
+| **ZHRE** — Harmonic Reconstruction Engine | lift dinamico, generatore armonico con Timbre, restauro della banda | `Source/Engine/ZHRE/SpectralAir.h`, `HarmonicExciter.*`, `BandRestorer.*` |
+| **ZAPEI** — Adaptive Perceptual Enhancement Intelligence | dettaglio debole sì, picchi forti meno; protezione di rumore, sibilanti, sorgenti brillanti | `SpectralAir::adaptiveScale` e guardie del generatore |
+| **ZTCE** — Temporal Coherence Engine | smussatura in frequenza (0,25 ERB), attack/release per frequenza e per banda, limite di velocità | `Source/Engine/ZTCE/*` |
+| **ZSCI** — Spectral Coordination Intelligence | niente lift dove si riduce né sulle risonanze confermate; niente armoniche sopra regioni soppresse; strategie dei modi | `SpectrairEngine` |
+| **ZSB** — Spectral Budget | vettore di trasformazione, costo quadratico, scala prima l'enhancement poi la riduzione | `Source/Engine/ZSB/SpectralBudget.h`, `computeBudget` |
+| **Learn** | proposte da regole fisse su 8 s di programma | `Source/Engine/LearnCollector.h` |
 
-Interfacce: tutto il DSP è nella libreria `spectrair_dsp` (C++20, nessuna dipendenza da JUCE). Il plug-in
-(`Source/Plugin`) traduce i parametri in `EngineSettings`, chiama `SpectrairEngine::process` e pubblica meter e
-curve per la GUI con buffer lock-free (triple buffer). Il renderer offline (`Tools/RenderTool`) usa lo stesso
-motore con le stesse impostazioni per nome, più la telemetria per frame.
+Interfacce: tutto il DSP è nella libreria `spectrair_dsp` (C++20, nessuna dipendenza da JUCE). Il plug-in (`Source/Plugin`)
+traduce i parametri in `EngineSettings`, chiama `SpectrairEngine::process` e pubblica meter e curve per la GUI con buffer
+lock-free. Il renderer offline (`Tools/RenderTool`) usa lo stesso motore, più la telemetria per frame.
 
 ## 4. Modi di qualità (latenza e costo)
 
 | Modo | N (48 kHz) | Overlap | Latenza (campioni @ 48 kHz) | Uso |
 |---|---|---|---|---|
-| ECO | 1024 | 2 | 1054 (21,9 ms) | CPU minima, risoluzione 47 Hz |
-| LOW LATENCY | 256 | 4 | 286 (6,0 ms) | tracking/live, risoluzione 187 Hz: solo medio-alte |
-| BALANCED | 2048 | 4 | 2078 (43,3 ms) | default |
-| HIGH QUALITY | 2048 | 8 | 2078 (43,3 ms) | evoluzione temporale più fine |
-| ULTRA | 4096 | 8 | 4126 (86,0 ms) | massima risoluzione in frequenza (11,7 Hz) |
+| ECO | 1024 | 2 | 1060 (22,1 ms) | CPU minima: un'analisi ogni due frame, più gli attacchi |
+| LOW LATENCY | 256 | 4 | 292 (6,1 ms) | tracking; risoluzione 187 Hz sopra 2,5 kHz, il basso dall'analisi lunga |
+| BALANCED | 2048 | 4 | 2116 (44,1 ms) | default |
+| HIGH QUALITY | 2048 | 8 | 2116 (44,1 ms) | evoluzione temporale più fine |
+| ULTRA | 4096 | 8 | 4164 (86,8 ms) | massima risoluzione in frequenza (11,7 Hz) |
+| ZERO LATENCY | 2048 (solo analisi) | 4 | **0** | dal vivo: filtri IIR guidati dall'analisi |
 
-A 88,2/96 kHz N raddoppia, a 176,4/192 kHz quadruplica (latenza costante in millisecondi). Nessun modo è
-"zero latency": il nome LOW LATENCY dichiara 6 ms. Le latenze sono esatte e verificate da test (impulso e null
-in ogni modo a 44,1/48/96 kHz). Il cambio di modo ricostruisce il motore sul thread dei messaggi con
-l'elaborazione sospesa e aggiorna la latenza riportata all'host (un breve silenzio è atteso).
+A 88,2/96 kHz N raddoppia, a 176,4/192 kHz quadruplica (latenza costante in millisecondi). *Zero Latency* si chiama così perché non
+trattiene nessun campione (verificato: ogni campione d'uscita contiene quello d'ingresso dello stesso istante); ciò che arriva
+tardi è il guadagno. Le latenze sono esatte e verificate dai test in ogni modo a 44,1/48/96 kHz. Il cambio di modo ricostruisce il
+motore sul thread dei messaggi con l'elaborazione sospesa e aggiorna la latenza riportata all'host (breve silenzio).
 
 ## 5. Modi di elaborazione (strategie)
 
 | Modo | Strategia nel motore | Impostazioni consigliate dalla GUI |
 |---|---|---|
-| Spectral Control | solo riduzione: lift e armoniche a zero | Depth 55 % |
+| Spectral Control | solo riduzione: lift, armoniche e restauro a zero | Depth 55 % |
 | Spectral Enhance | solo enhancement: Depth a zero | Mid/High Air 35 %, Density 20 % |
-| Hybrid Intelligence | entrambi, coordinati da ZSCI e ZSB | Depth 50 %, Air 25–30 %, Density 15 % |
-| Vocal Integrity | Character Preservation ≥ 0,6 imposto | Character 80 %, Sibilance 80 %, De-Ess 20 % |
+| Hybrid Intelligence | entrambi, coordinati; quanto più riconosce una voce, tanto più lavora come Vocal Integrity | Depth 50 %, Air 25–30 %, Density 15 % |
+| Vocal Integrity | formanti seguite, Character ≥ 0,6, soglia 1,1 dB più alta e taglio più ripido sulle risonanze confermate, memoria di 10 s, niente profilo delle note | Character 80 %, Sibilance 80 %, De-Ess 20 % |
 | Instrument | nessun vincolo aggiuntivo | Character 40 %, Selectivity 60 % |
-| Mix Bus | Max Cut ≤ 6 dB, Ceiling ≤ 3 dB, budget dimezzato | Depth 30 %, Max Cut 4 dB, Budget 35 % |
-| Creative Spectral | budget ignorato (interventi estremi consentiti, non trasparenti per definizione) | Depth 90 %, Density 60 %, Air 60 % |
+| Mix Bus | Max Cut ≤ 6 dB senza pendenza positiva, Ceiling ≤ 3 dB, budget dimezzato | Depth 30 %, Max Cut 4 dB, Budget 35 % |
+| Creative Spectral | budget ignorato (non trasparente per definizione) | Depth 90 %, Density 60 %, Air 60 % |
 
 ## 6. Stereo e sidechain
 
-- **L/R o M/S**: codifica M = (L+R)/2, S = (L−R)/2 prima della STFT, decodifica dopo; con M/S un segnale mono resta
-  mono (test).
-- **Link**: analisi condivisa sul massimo di potenza fra i canali; con link < 100 % ogni canale ha anche la
-  propria analisi e la riduzione è la media pesata (dB) delle due.
-- **Sidechain esterna** (bus stereo opzionale): somma mono filtrata HP/LP, trasformata sullo stesso clock dei
-  frame come canale di sola analisi.
-  - *Key*: la rilevazione usa lo spettro della sidechain e la riduzione si applica al segnale principale.
-  - *Unmask*: riduzione aggiuntiva (fino a 9 dB × Amount) dove la sidechain è presente e il segnale principale le
-    fa concorrenza (per esempio voce che chiede spazio a una base).
+- **L/R o M/S**: codifica M = (L+R)/2, S = (L−R)/2 prima dell'elaborazione, decodifica dopo; un segnale mono resta mono (test).
+  In M/S i tagli e l'aria si possono spostare verso il centro o i lati, separatamente.
+- **Link**: analisi condivisa sul massimo di potenza fra i canali; con link < 100 % ogni canale ha anche la propria analisi e la
+  riduzione è la media pesata (dB) delle due. **Link adattivo**: dove i canali sono coerenti il link sale verso 1.
+- **Sidechain esterna** (bus stereo opzionale): somma mono filtrata HP/LP, trasformata sullo stesso clock dei frame.
+  *Key*: la rilevazione usa la sidechain e la riduzione si applica al segnale principale. *Unmask*: riduzione aggiuntiva (fino a
+  9 dB × Amount) dove la sidechain è presente e il segnale principale le fa concorrenza.
 
 ## 7. Monitoraggio
 
-Output, **Delta** (uscita meno dry allineato: verificato esatto), **Reduction Only** (ciò che la soppressione toglie),
-**Enhancement Only** (lift più armoniche), **Gain Match** (livello d'uscita allineato a quello d'ingresso su 1,5 s,
-per confronti A/B onesti). In GUI: spettri d'ingresso e d'uscita, curve di riduzione e lift, range di lavoro,
-attività di ogni modulo, uso del budget e scale λ, onset e sibilanti, picchi.
+Output, **Delta** (uscita meno dry allineato: verificato esatto), **Reduction Only**, **Enhancement Only**, ascolto di una banda: una
+seconda versione sintetizzata accanto a quella principale, che resta sempre il segnale elaborato, così ascoltare non cambia
+l'elaborazione (ingresso − tolto + aggiunto = uscita, test). **Gain Match** a loudness uguale. In GUI: spettri, curve, risonanze con
+nota, cronologia di 8 s, attività dei moduli, budget, LUFS M/S/I.
 
-## 8. Tempo reale
+## 8. Tempo reale e CPU
 
-`prepare()` alloca tutto; `process()` non alloca (test con contatore di allocazioni anche con sidechain, link
-parziale, gain match), non usa lock, file o rete. Denormali azzerati (FTZ/DAZ). Le decisioni prese a ogni frame
-valgono dal campione esatto del frame, indipendentemente dalla dimensione del blocco dell'host (test bit a bit
-con blocchi da 1, 77 e 512 campioni).
+`prepare()` alloca tutto; `process()` non alloca (test con contatore di allocazioni), non usa lock, file o rete. Denormali azzerati.
+Le decisioni prese a ogni frame valgono dal campione esatto del frame, qualunque sia il blocco dell'host (test bit a bit con blocchi
+da 1, 77 e 512 campioni). I cicli interni stanno in una tabella di kernel (AVX2 + FMA o portabile, scelta all'avvio); generatore,
+silenzio, canali collegati ed Eco evitano il lavoro inutile (§10 della formulazione). CPU misurata in
+`Research/Reports/PERF_v0.2.md`: Balanced circa 4 % di un core a 48 kHz nel caso tipico, 9 % nel peggiore.
 
-## 9. Stato della versione 0.1 rispetto alla specifica
+## 9. Plug-in e interfaccia
 
-Implementato e misurato: tutti i sottosistemi sopra, 5 modi di qualità, 7 modi, L/R–M/S, link, sidechain Key e
-Unmask, monitor, gain match, GUI, preset.
-**Non ancora implementato** (dichiarato, nessun controllo decorativo): Presence/Brilliance come controlli separati
-(coperti da Mid/High Air), Spectral Contrast, Adaptive Link per frequenza, analisi multirisoluzione con finestre
-diverse nello stesso modo (oggi una risoluzione per modo), modo a latenza quasi zero con banco IIR, LUFS,
-multicanale oltre lo stereo, macOS. Vedi [`technical_roadmap.md`](technical_roadmap.md).
+- 91 parametri (i 37 della v0.1 con gli stessi identificatori e ordine, 12 nuovi, 6 bande × 7). Ascolto, bypass, qualità, gain match e
+  limitatore non fanno parte di preset e A/B.
+- `Source/Presets`: gestore dei preset con ricerca e tag, slot A/B con morphing (`SettingsSlots`) che vivono nel processore e
+  sopravvivono alla chiusura della finestra.
+- `Source/UI`: display modificabile (`SpectrumDisplay`), browser (`PresetBrowser`), preferenze d'interfaccia comuni a tutte le sessioni.
+
+## 10. Stato rispetto alla specifica
+
+Implementato e misurato: tutti i sottosistemi sopra. **Non ancora implementato** (dichiarato, nessun controllo decorativo): Presence e
+Brilliance come controlli separati (coperti da Mid/High Air), Spectral Contrast, multicanale oltre lo stereo, macOS. Vedi
+[`technical_roadmap.md`](technical_roadmap.md).

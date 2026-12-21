@@ -72,10 +72,11 @@ public:
 
     /** audible: 0..1 weight per bin from the masking model (nullptr: everything counts as audible).
         frame: the analyser whose frame descriptors (onset, sibilance, HF level) apply - the main analyser
-        when a is the long low-band analyser, whose own descriptors cover only the low band. */
+        when a is the long low-band analyser, whose own descriptors cover only the low band.
+        confirmed (may be nullptr) receives 0..1 per bin: a resonance that has stayed in place for seconds. */
     static void computeTargets (const SpectralAnalyzer& a, const EngineSettings& s, const BandCurves& curves, float* reductionDb,
                                 const SpectralAnalyzer* frame = nullptr, FormantProtection formants = {},
-                                const float* audible = nullptr) noexcept
+                                const float* audible = nullptr, float* confirmed = nullptr) noexcept
     {
         const SpectralAnalyzer& fa = frame != nullptr ? *frame : a;
         const int n = a.numBins();
@@ -110,6 +111,8 @@ public:
             if (range <= 0.0 || depth <= 0.0)
             {
                 reductionDb[k] = 0.0f;
+                if (confirmed != nullptr)
+                    confirmed[k] = 0.0f;
                 continue;
             }
             const Evidence e = evidenceAt (a, weights, k);
@@ -123,6 +126,8 @@ public:
             // steeper cut costs them less for the same effect (measured on 24 sung and 10 spoken recordings).
             // Either scale may confirm; the narrow evidence still has to pass the threshold.
             const double fixedPeak = s.fixedConfirmation ? smoothstep (std::max (xs[k], xw[k]), 3.0, 7.0) : 0.0;
+            if (confirmed != nullptr)
+                confirmed[k] = (float) fixedPeak;
             const double th = std::max (0.5, (th0 + 1.1 * voice - s.tiltDbPerOct * lf[k]) * (1.0 - 0.5 * (1.0 - voice) * fixedPeak) - bandOffset[k]);
             const double over = evidence - th;
             double r;

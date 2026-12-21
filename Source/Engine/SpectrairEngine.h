@@ -138,7 +138,7 @@ private:
     std::array<double, 4> onsetBands {};
     std::array<int, 5> onsetEdges {};
     std::array<std::vector<float>, kMaxChannels> targetReduction, targetEnhance, appliedReduction, appliedEnhance, powerOwn;
-    std::vector<float> powerLinked, powerSidechain, scratch, linkedReduction;
+    std::vector<float> powerLinked, powerSidechain, scratch, linkedReduction, confirmedFixed;
     FormantTracker formants;                         // character preservation in Vocal Integrity / Hybrid
     RealFft formantFft;
     std::vector<float> formantWindow, formantPower;
