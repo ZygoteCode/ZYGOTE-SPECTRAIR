@@ -8,7 +8,8 @@ namespace spectrair
 /** The audio path of the Zero Latency mode. The reduction curve that the analysis computes from past samples is
     followed by twelve bells in series, the spectral air by one bell and one high shelf. Nothing is buffered: every
     output sample contains the input sample of the same moment (minimum phase). What this costs is time: a change in
-    the signal reaches the gains half an analysis window plus up to one hop later (about 20 to 30 ms).
+    the signal reaches the gains half an analysis window plus up to one hop later (about 20 to 30 ms; the engine bridges
+    that time where it can, SpectrairEngine.h).
 
     Filters: state-variable, trapezoidal integration (Zavalishin 2012; Simper 2013), which stay stable while their
     coefficients move (Wishnick, DAFx-14). Bell of gain A^2 = 10^(G/20), g = tan(pi f / fs):
@@ -31,9 +32,9 @@ public:
     void prepare (int numBins, double sampleRate, double binHz, int hop);
     void reset() noexcept;
 
-    /** New curves of one channel, dB >= 0 per bin. The gains arrive there after `hop` more samples. realisedCut
-        receives what the bells do at the bins. */
-    void update (int channel, const float* cutDb, const float* liftDb, float* realisedCutDb) noexcept;
+    /** New curves of one channel, dB >= 0 per bin. The gains arrive there after `hop` more samples (at once with
+        jump, for a start: no signal has passed yet). realisedCut receives what the bells do at the bins. */
+    void update (int channel, const float* cutDb, const float* liftDb, float* realisedCutDb, bool jump = false) noexcept;
     /** Channel 1 gets what channel 0 has (linked channels). */
     void copyUpdate() noexcept;
 

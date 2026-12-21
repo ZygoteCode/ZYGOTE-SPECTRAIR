@@ -1,5 +1,6 @@
 // The song profile: long-term evidence learned over a whole song and known from the first note on.
 #include "DSP/Core/MathUtils.h"
+#include "DSP/Filtering/Biquad.h"
 #include "Engine/SpectrairEngine.h"
 #include "Support/AllocationCounter.h"
 #include "Support/TestSignals.h"
@@ -124,6 +125,36 @@ TEST_CASE ("A known song is cut from the first note on", "[song]")
     CHECK (settled > 2.0);
     CHECK (mean (adaptive.cut, 0.0, 0.4) < 0.2 * settled);
     CHECK (mean (known.cut, 0.0, 0.4) > 0.7 * settled);
+}
+
+TEST_CASE ("Zero Latency with a known song: the filters are in place before the first sample", "[song][zero]")
+{
+    // Without the song, the first notes of Zero Latency pass uncut for the first 30 ms or so, and longer while the
+    // evidence builds up. With it, the filters already hold the cut that the song needs when playback starts.
+    const auto x = withResonance (gliding (8.0), 3200.0, 12.0, 12.0, kFs);
+    auto s = control();
+    s.quality = QualityMode::ZeroLatency;
+    const auto profile = learn (x, s);
+    const auto adaptive = run (x, s, nullptr, 3200.0, kFs, 256), known = run (x, s, &profile, 3200.0, kFs, 256);
+    auto level = [&] (const std::vector<float>& v, int from, int to) { // energy around 3.2 kHz
+        Biquad f;
+        f.design (Biquad::Type::BandPass, 3200.0, 8.0, 0.0, kFs);
+        double e = 0.0;
+        for (int i = 0; i < to; ++i)
+        {
+            const double u = f.process (v[(std::size_t) i]);
+            if (i >= from)
+                e += u * u;
+        }
+        return 10.0 * std::log10 (e);
+    };
+    const int ms10 = (int) (0.01 * kFs);
+    const double first = level (known.out, 0, ms10) - level (x, 0, ms10), before = level (adaptive.out, 0, ms10) - level (x, 0, ms10);
+    const double settled = level (known.out, 5 * (int) kFs, 7 * (int) kFs) - level (x, 5 * (int) kFs, 7 * (int) kFs);
+    INFO ("change around the resonance in the first 10 ms: on the fly " << before << " dB, known song " << first << " dB; settled " << settled << " dB");
+    CHECK (settled < -2.0);
+    CHECK (before > 0.1 * settled);
+    CHECK (first < 0.6 * settled);
 }
 
 TEST_CASE ("With a known song the place where playback starts hardly matters", "[song]")

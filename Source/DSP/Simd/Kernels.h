@@ -42,8 +42,9 @@ struct Kernels
     /** One-pole smoothing with separate attack and release and a slew limit: state follows target. */
     void (*follow) (const float* target, float* state, const float* attack, const float* release, float maxStep, int n) noexcept;
 
-    /** power[k] <- p + a (power[k] - p) with p = max(in[k], 1e-20); level[k] = 10 log10(power[k]). */
-    void (*level) (const float* in, float* power, float* level, float a, int n) noexcept;
+    /** power[k] <- p + a (power[k] - p) with p = max(in[k], 1e-20), a = rise where p is above power[k] and fall
+        elsewhere; level[k] = 10 log10(power[k]). */
+    void (*level) (const float* in, float* power, float* level, float rise, float fall, int n) noexcept;
 
     /** x[2k], x[2k+1] *= 10^((lift[k] - cut[k]) / 20): interleaved complex bins. */
     void (*applyGain) (float* x, const float* lift, const float* cut, int n) noexcept;

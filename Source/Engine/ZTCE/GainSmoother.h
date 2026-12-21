@@ -75,6 +75,13 @@ public:
         return state.data();
     }
 
+    /** Starts at rawDb (frequency-smoothed) at once, as if it had been asked for all along. */
+    void prime (const float* rawDb) noexcept
+    {
+        kernel.apply (rawDb, state.data());
+        idle = simd::kernels().highest (state.data(), n) < 1.0e-5f;
+    }
+
     /** Takes over the state of a smoother that has seen the same targets (linked channels). */
     void copyState (const GainSmoother& other) noexcept
     {

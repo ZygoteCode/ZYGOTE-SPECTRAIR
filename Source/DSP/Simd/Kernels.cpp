@@ -121,12 +121,12 @@ void follow (const float* target, float* state, const float* attack, const float
     }
 }
 
-void levels (const float* in, float* power, float* level, float a, int n) noexcept
+void levels (const float* in, float* power, float* level, float rise, float fall, int n) noexcept
 {
     for (int k = 0; k < n; ++k)
     {
         const float p = std::max (in[k], 1.0e-20f);
-        power[k] = p + a * (power[k] - p);
+        power[k] = p + (p > power[k] ? rise : fall) * (power[k] - p);
         level[k] = fastPowerToDb (power[k]);
     }
 }

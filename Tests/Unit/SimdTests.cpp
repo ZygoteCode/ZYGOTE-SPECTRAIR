@@ -145,8 +145,8 @@ TEST_CASE ("AVX2 kernels agree with the portable ones", "[simd]")
             in[0] = 0.0f;
             auto pa = uniform (n, 0.0f, 1.0f, 13), pb = pa;
             std::vector<float> la (size), lb (size);
-            a.level (in.data(), pa.data(), la.data(), 0.7f, n);
-            b.level (in.data(), pb.data(), lb.data(), 0.7f, n);
+            a.level (in.data(), pa.data(), la.data(), 0.3f, 0.7f, n);
+            b.level (in.data(), pb.data(), lb.data(), 0.3f, 0.7f, n);
             CHECK (worst (pa, pb) < 1.0e-6);
             CHECK (worst (la, lb) < 3.0e-5);
         }

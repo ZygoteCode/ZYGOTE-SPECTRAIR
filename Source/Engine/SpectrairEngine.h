@@ -134,6 +134,13 @@ private:
     void mainPath (float* const* piece, int numChannels, int run, const float* sidechain) noexcept;
     void runLowBandAnalysis (int numChannels, bool keyed, double drive, double detail, double persistTau, double melodic) noexcept;
     void applySong (bool use) noexcept;
+    /** Zero Latency: the short analysis of this very frame, and what it adds to the targets of the long one. */
+    void analyseMoment (int numChannels) noexcept;
+    void bridge() noexcept;
+    void rememberAudibility (const SpectralAnalyzer& a, const float* weight, std::vector<float>& memory) const noexcept;
+    /** Zero Latency with a known song: the filters start where the first note needs them. */
+    void primeKnown (int numChannels) noexcept;
+    void mapLowKnown() noexcept;
     void blendLowBand (float* reduction) const noexcept;
 
     double fs = 48000.0;
@@ -173,6 +180,19 @@ private:
     // Zero Latency: the bells follow the curves; the STFT only analyses.
     bool zeroLatency = false;
     DynamicBank bank;
+    // Its analysis is half a window (21 ms) behind the sound. Two things make up for that whenever a sound begins:
+    // what is known about a place stays in the filter between two notes (`known`), and a second, short analysis
+    // reports new resonances until the long one has caught up (`bridge`). While a sound goes on, neither does anything.
+    SpectralAnalyzer analyzerFast;
+    RealFft fastFft;
+    std::vector<float> fastWindow, fastPower, fastReduction, fastMask, fastBlend, bridgeWeight;
+    std::vector<int> fastToMain, mainToFast;              // nearest main bin of each short one; short bin below each main one
+    std::vector<float> mainToFastFraction, mainBlend;     // position between it and the next one; fastBlend on the main bins
+    std::vector<float> knownReduction, lowKnown, lowKnownMapped, audibleMemory, audibleMemoryLow;
+    std::vector<float> overlay;                      // the larger of the two, on the main bins
+    std::array<float, kMaxChannels> overlayShare { 1.0f, 1.0f };
+    bool primePending = false;
+    BandCurves curvesFast;
     std::array<Biquad, kMaxChannels> listenFilter;
     double listenHz = 0.0, listenOct = 0.0;
     // Monitoring (Reduction Only, Enhancement Only, band listen) needs a second version of the signal.

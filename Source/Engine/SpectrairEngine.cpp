@@ -2,6 +2,7 @@
 #include "DSP/Core/Profile.h"
 #include "DSP/Core/Denormals.h"
 #include "DSP/Core/MathUtils.h"
+#include "DSP/Core/Windows.h"
 #include "Engine/ZHRE/SpectralAir.h"
 #include "Engine/ZRCS/ResonanceControl.h"
 #include "Engine/ZSB/SpectralBudget.h"
@@ -30,7 +31,7 @@ void SpectrairEngine::qualityGeometry (QualityMode q, double sampleRate, int& ff
         case QualityMode::Balanced:    fftOrder = 11; overlap = 4; break;
         case QualityMode::HighQuality: fftOrder = 11; overlap = 8; break;
         case QualityMode::Ultra:       fftOrder = 12; overlap = 8; break;
-        case QualityMode::ZeroLatency: fftOrder = 11; overlap = 4; break; // the analysis; the audio is not buffered
+        case QualityMode::ZeroLatency: fftOrder = 11; overlap = 8; break; // the analysis; the audio is not buffered
     }
     fftOrder += rateSteps;
 }
@@ -57,7 +58,7 @@ void SpectrairEngine::prepare (double sampleRate, int maxBlockSize, int numChann
     // Zero Latency: nothing is synthesised, the channels are analysis inputs next to the sidechain.
     stft.prepare (zeroLatency ? 1 : 2 * maxChannels, order, overlap, zeroLatency ? maxChannels + 1 : 1);
     const int n = stft.numBins();
-    analysisStride = (q == QualityMode::Eco) ? 2 : 1;
+    analysisStride = (q == QualityMode::Eco || zeroLatency) ? 2 : 1; // Zero Latency: the short analysis runs in between
     analysisRate = fs / (stft.hopSize() * analysisStride);
     const int analysisHop = stft.hopSize() * analysisStride;
     SpectralAnalyzer::Config ac { fs, stft.fftSize(), analysisHop };
@@ -99,6 +100,48 @@ void SpectrairEngine::prepare (double sampleRate, int maxBlockSize, int numChann
         const double edges[] = { 40.0, 300.0, 2000.0, 7000.0, 18000.0 };
         for (std::size_t i = 0; i < onsetEdges.size(); ++i)
             onsetEdges[i] = std::clamp ((int) std::lround (edges[i] / dfMain), 1, n - 1);
+        if (zeroLatency)
+        {
+            fastFft.prepare (10 + rateSteps);
+            const int nf2 = fastFft.size();
+            makeAsymmetricHann (fastWindow, nf2, nf2 / 8);
+            // 1024 samples at 44.1/48 kHz, rising over 7/8 and falling over the newest 1/8: its centre of gravity is
+            // 6 ms in the past instead of 21 ms. Rising levels smoothed over 5 ms. Its own judgement of what is noise
+            // is weak (one frame of noise looks as tonal as a voice in 1024 points: tonality 0.44), so an excess counts
+            // where the neighbourhood is clearly tonal (0.45-0.65) or where it stands out by 5 to 8 dB.
+            SpectralAnalyzer::Config fc { fs, nf2, stft.hopSize(), 0.0, 0.5, 0.375 };
+            fc.riseTauS = 0.005;
+            fc.momentary = true;
+            fc.clearDb = 8.0;
+            fc.tonalLow = 0.45;
+            fc.tonalHigh = 0.65;
+            analyzerFast.prepare (fc);
+            curvesFast.prepare (analyzerFast.numBins(), analyzerFast.binHz());
+            for (auto* v : { &fastPower, &fastReduction, &fastMask, &fastBlend, &bridgeWeight })
+                v->assign ((std::size_t) analyzerFast.numBins(), 0.0f);
+            const int nFast = analyzerFast.numBins();
+            const double ratio = analyzerFast.binHz() / (fs / stft.fftSize());
+            fastToMain.assign ((std::size_t) nFast, 0);
+            for (int k = 0; k < nFast; ++k)
+            {
+                fastBlend[(std::size_t) k] = (float) smoothstep (k * analyzerFast.binHz(), 350.0, 700.0); // lower, partials blur
+                fastToMain[(std::size_t) k] = std::min (n - 1, (int) std::lround (k * ratio));
+            }
+            mainToFast.assign ((std::size_t) n, 0);
+            mainToFastFraction.assign ((std::size_t) n, 0.0f);
+            mainBlend.assign ((std::size_t) n, 0.0f);
+            for (int k = 0; k < n; ++k)
+            {
+                const double pos = std::min (k / ratio, nFast - 1.0);
+                mainToFast[(std::size_t) k] = std::min (nFast - 2, (int) pos);
+                mainToFastFraction[(std::size_t) k] = (float) (pos - mainToFast[(std::size_t) k]);
+                mainBlend[(std::size_t) k] = (float) smoothstep (k * fs / stft.fftSize(), 350.0, 700.0);
+            }
+        }
+        for (auto* v : { &knownReduction, &lowKnownMapped, &audibleMemory, &overlay })
+            v->assign ((std::size_t) n, 0.0f);
+        for (auto* v : { &lowKnown, &audibleMemoryLow })
+            v->assign ((std::size_t) analyzerLow.numBins(), 0.0f);
         const double fullScale = 0.5 * stft.fftSize() * 2.0 / kPi; // |X| of a full-scale sine, sqrt-Hann
         silencePower = fullScale * fullScale * dbToPower (-120.0);
         maskingEvery = std::max (1, (int) (analysisRate / 200.0));
@@ -168,6 +211,14 @@ void SpectrairEngine::reset() noexcept
     analyzerLinked.reset();
     analyzerSidechain.reset();
     analyzerLow.reset();
+    if (zeroLatency)
+        analyzerFast.reset();
+    for (auto* v : { &knownReduction, &lowKnown, &lowKnownMapped, &overlay })
+        std::fill (v->begin(), v->end(), 0.0f);
+    for (auto* v : { &audibleMemory, &audibleMemoryLow }) // audible until heard otherwise
+        std::fill (v->begin(), v->end(), 1.0f);
+    overlayShare = { 1.0f, 1.0f };
+    primePending = true;
     formants.reset();
     for (auto& r : lowRing)
         std::fill (r.begin(), r.end(), 0.0f);
@@ -296,9 +347,13 @@ void SpectrairEngine::setSettings (const EngineSettings& s) noexcept
         applySong (true); // the channels' own profiles belong to one stereo mode
     const bool curvesChanged = curves.update (settings);
     curvesLow.update (settings);
+    if (zeroLatency)
+        curvesFast.update (settings);
+    // In Zero Latency the filters need one hop to arrive at a new gain: half of it counts as attack.
+    const double attack = zeroLatency ? std::max (0.5, settings.attackMs - 500.0 * stft.hopSize() / fs) : settings.attackMs;
     for (int c = 0; c < kMaxChannels; ++c)
     {
-        smoothReduction[(std::size_t) c].setTimes (settings.attackMs, settings.releaseMs, curves.attackScale(), curves.releaseScale(), curvesChanged);
+        smoothReduction[(std::size_t) c].setTimes (attack, settings.releaseMs, curves.attackScale(), curves.releaseScale(), curvesChanged);
         smoothEnhance[(std::size_t) c].setTimes (40.0, 250.0);
     }
     exciter.setParameters (settings.excitation, 3000.0, settings.timbre);
@@ -340,25 +395,34 @@ void SpectrairEngine::processFrame (std::complex<float>* const* synthesis, int n
         for (int k = 0; k < numBins; ++k)
             powerSidechain[(std::size_t) k] = (float) (std::norm (side[k]) * drive);
 
-    // Silence for a second, and every gain back at 0 dB: nothing to analyse and nothing to apply.
+    // Silence for a second, and every gain back at 0 dB: nothing to analyse and nothing to apply. In Zero Latency the
+    // filters may hold the cuts that wait for the next note: they stay as they are, and the analysis rests all the same.
     double total = 0.0;
     for (int k = 1; k < numBins; ++k)
         total += powerLinked[(std::size_t) k];
     silentFor = total < silencePower ? silentFor + stft.hopSize() / fs : 0.0;
-    if (silentFor > 1.0 && smoothReduction[0].isIdle() && smoothReduction[1].isIdle() && smoothEnhance[0].isIdle() && smoothEnhance[1].isIdle())
+    const bool idle = smoothReduction[0].isIdle() && smoothReduction[1].isIdle() && smoothEnhance[0].isIdle() && smoothEnhance[1].isIdle();
+    if (silentFor > 1.0 && (idle || zeroLatency))
     {
         exciterGainTarget = 0.0;
         exciterRunning = exciterGain > 1.0e-6;
-        for (int c = 0; c < numChannels; ++c)
-            for (auto* v : { &targetReduction, &targetEnhance, &appliedReduction, &appliedEnhance })
-                std::fill ((*v)[(std::size_t) c].begin(), (*v)[(std::size_t) c].end(), 0.0f);
-        tel = {};
+        if (idle)
+        {
+            for (int c = 0; c < numChannels; ++c)
+                for (auto* v : { &targetReduction, &targetEnhance, &appliedReduction, &appliedEnhance })
+                    std::fill ((*v)[(std::size_t) c].begin(), (*v)[(std::size_t) c].end(), 0.0f);
+            tel = {};
+        }
         sinceAnalysis = analysisStride; // the first frame with sound is analysed
         return;
     }
 
+    if (zeroLatency)
+        analyseMoment (numChannels);
     if (analysisDue (numBins))
         analyseFrame (spectra, numChannels, numBins, haveSidechain);
+    if (zeroLatency)
+        bridge();
 
     // The generator rests while nothing of it would be heard. Decided here, at the frame, so that the result does
     // not depend on the host's block size.
@@ -445,11 +509,14 @@ bool SpectrairEngine::smoothTargets (int numChannels, int numBins) noexcept
         // The targets stay as they are: a frame without an analysis uses them again.
         const float* tr = targetReduction[(std::size_t) c].data();
         const float* te = targetEnhance[(std::size_t) c].data();
+        if (zeroLatency)
+            for (int k = 0; k < numBins; ++k)
+                r[k] = std::max (tr[k], overlayShare[(std::size_t) c] * overlay[(std::size_t) k]) * (float) lambdaR;
+        else
+            for (int k = 0; k < numBins; ++k)
+                r[k] = tr[k] * (float) lambdaR;
         for (int k = 0; k < numBins; ++k)
-        {
-            r[k] = tr[k] * (float) lambdaR;
             e[k] = te[k] * (float) lambdaE;
-        }
         const float* rSmooth = smoothReduction[(std::size_t) c].process (r, 400.0);
         const float* eSmooth = smoothEnhance[(std::size_t) c].process (e, 200.0);
         std::copy (rSmooth, rSmooth + numBins, r);
@@ -551,11 +618,20 @@ void SpectrairEngine::analyseFrame (const std::complex<float>* const* spectra, i
             masking.analyse (analyzerLinked, evidence.data());
         }
         audible = masking.weight();
+        if (zeroLatency)
+            rememberAudibility (analyzerLinked, audible, audibleMemory);
     }
+    const FrameState now = FrameState::of (zeroLatency ? analyzerFast : analyzerLinked);
     {
         SPECTRAIR_SCOPE ("targets");
-        ResonanceControl::computeTargets (analyzerLinked, s, curves, linkedReduction.data(), nullptr, protection, audible, confirmedFixed.data());
+        ResonanceControl::Known known;
+        if (zeroLatency)
+            known = { knownReduction.data(), audibleMemory.data() };
+        ResonanceControl::computeTargets (analyzerLinked, s, curves, linkedReduction.data(), now, protection, audible, confirmedFixed.data(), known);
         blendLowBand (linkedReduction.data());
+        if (zeroLatency)
+            for (int k = 0; k <= lowEndBin; ++k)
+                knownReduction[(std::size_t) k] = std::max (knownReduction[(std::size_t) k], lowBlend[(std::size_t) k] * lowKnownMapped[(std::size_t) k]);
     }
     // Adaptive link (L/R): where the two channels carry the same signal (coherence near 1) independent
     // cuts would move the stereo image, so the link rises towards 1 there; where they differ, the user's
@@ -584,7 +660,7 @@ void SpectrairEngine::analyseFrame (const std::complex<float>* const* spectra, i
         if (perChannel)
         {
             SPECTRAIR_SCOPE ("targets (own)");
-            ResonanceControl::computeTargets (analyzerOwn[(std::size_t) c], s, curves, scratch.data(), nullptr, protection, audible);
+            ResonanceControl::computeTargets (analyzerOwn[(std::size_t) c], s, curves, scratch.data(), now, protection, audible);
             blendLowBand (scratch.data());
             for (int k = 0; k < numBins; ++k)
             {
@@ -636,9 +712,11 @@ void SpectrairEngine::analyseFrame (const std::complex<float>* const* spectra, i
 
     // Mid/Side balance: -1 works on the Mid only, +1 on the Side only.
     airChannel = { 1.0, 1.0 };
+    overlayShare = { 1.0f, 1.0f };
     if (s.stereo == StereoMode::MidSide && numChannels == 2)
     {
         const double depthShare[2] = { std::min (1.0, 1.0 - s.msDepth), std::min (1.0, 1.0 + s.msDepth) };
+        overlayShare = { (float) depthShare[0], (float) depthShare[1] };
         airChannel = { std::min (1.0, 1.0 - s.msAir), std::min (1.0, 1.0 + s.msAir) };
         for (int c = 0; c < 2; ++c)
             for (int k = 0; k < numBins; ++k)
@@ -734,8 +812,14 @@ void SpectrairEngine::runLowBandAnalysis (int numChannels, bool keyed, double dr
         ResonanceControl::computeEvidence (analyzerLow, settings, evidenceLow.data());
         maskingLow.analyse (analyzerLow, evidenceLow.data());
         audible = maskingLow.weight();
+        if (zeroLatency)
+            rememberAudibility (analyzerLow, audible, audibleMemoryLow);
     }
-    ResonanceControl::computeTargets (analyzerLow, settings, curvesLow, lowReduction.data(), &analyzerLinked, protection, audible);
+    ResonanceControl::Known known;
+    if (zeroLatency)
+        known = { lowKnown.data(), audibleMemoryLow.data() };
+    ResonanceControl::computeTargets (analyzerLow, settings, curvesLow, lowReduction.data(), FrameState::of (zeroLatency ? analyzerFast : analyzerLinked),
+                                      protection, audible, nullptr, known);
 
     // Project onto the main bins: the cut of the long bins each main bin covers, weighted by their power,
     // so that the main bin gets the cut of the partial that carries its energy (the main synthesis cannot
@@ -754,6 +838,136 @@ void SpectrairEngine::runLowBandAnalysis (int numChannels, bool keyed, double dr
             swr += w * lowReduction[(std::size_t) j];
         }
         lowMapped[(std::size_t) k] = (float) (sw > 1.0e-30 ? swr / sw : 0.0);
+    }
+    if (zeroLatency)
+        mapLowKnown();
+}
+
+void SpectrairEngine::mapLowKnown() noexcept
+{
+    const double dfMain = fs / stft.fftSize(), dfLow = analyzerLow.binHz();
+    const int nLow = analyzerLow.numBins();
+    for (int k = 0; k <= lowEndBin; ++k)
+    {
+        const double f = k * dfMain;
+        const int j0 = std::clamp ((int) std::floor ((f - 0.5 * dfMain) / dfLow), 0, nLow - 1);
+        const int j1 = std::clamp ((int) std::ceil ((f + 0.5 * dfMain) / dfLow), 0, nLow - 1);
+        double sum = 0.0; // no power to weight with in a pause
+        for (int j = j0; j <= j1; ++j)
+            sum += lowKnown[(std::size_t) j];
+        lowKnownMapped[(std::size_t) k] = (float) (sum / (j1 - j0 + 1));
+    }
+}
+
+void SpectrairEngine::rememberAudibility (const SpectralAnalyzer& a, const float* weight, std::vector<float>& memory) const noexcept
+{
+    // Average over about a second of programme. The current value says nothing about the next note: in a pause nothing
+    // is audible.
+    const float step = (float) (1.0 - onePoleCoefficient (1.0, analysisRate / (&a == &analyzerLow ? lowEvery : 1)));
+    const float* presence = a.presence();
+    for (int k = 0; k < a.numBins(); ++k)
+        memory[(std::size_t) k] += step * presence[k] * (weight[k] - memory[(std::size_t) k]);
+}
+
+void SpectrairEngine::primeKnown (int numChannels) noexcept
+{
+    // What the song knows, with nothing heard yet: the cuts that wait in the pauses (bridge()), set at once.
+    const EngineSettings& s = settings;
+    const FormantProtection protection { nullptr, 0.0, voiceShare };
+    ResonanceControl::computeTargets (analyzerLinked, s, curves, linkedReduction.data(), FrameState {}, protection, nullptr, nullptr,
+                                      { knownReduction.data(), audibleMemory.data() });
+    ResonanceControl::computeTargets (analyzerLow, s, curvesLow, lowReduction.data(), FrameState {}, protection, nullptr, nullptr,
+                                      { lowKnown.data(), audibleMemoryLow.data() });
+    mapLowKnown();
+    const float ready = (float) (1.0 - clamp01 (s.transientProtection) * clamp01 (s.transientProtection));
+    for (int k = 0; k < stft.numBins(); ++k)
+    {
+        if (k <= lowEndBin)
+            knownReduction[(std::size_t) k] = std::max (knownReduction[(std::size_t) k], lowBlend[(std::size_t) k] * lowKnownMapped[(std::size_t) k]);
+        overlay[(std::size_t) k] = ready * knownReduction[(std::size_t) k];
+    }
+    for (int c = 0; c < numChannels; ++c)
+    {
+        auto& r = appliedReduction[(std::size_t) c];
+        smoothReduction[(std::size_t) c].prime (overlay.data());
+        std::copy_n (smoothReduction[(std::size_t) c].current(), r.size(), r.begin());
+        bank.update (c, r.data(), appliedEnhance[(std::size_t) c].data(), r.data(), true);
+    }
+    smoothersEqual = true;
+}
+
+void SpectrairEngine::analyseMoment (int numChannels) noexcept
+{
+    SPECTRAIR_SCOPE ("short analysis");
+    const int n = fastFft.size(), size = (int) lowRing[0].size(), bins = analyzerFast.numBins();
+    const bool keyed = sidechainActive && settings.sidechain == SidechainMode::Key;
+    const double drive = dbToPower (settings.inputDriveDb);
+    std::fill (fastPower.begin(), fastPower.end(), 0.0f);
+    for (int c = 0; c < (keyed ? 1 : numChannels); ++c)
+    {
+        const auto& ring = lowRing[keyed ? (std::size_t) kMaxChannels : (std::size_t) c];
+        int at = lowRingPos - n;
+        if (at < 0) at += size;
+        for (int i = 0; i < n; ++i)
+        {
+            lowFrame[(std::size_t) i] = ring[(std::size_t) at] * fastWindow[(std::size_t) i];
+            if (++at == size) at = 0;
+        }
+        fastFft.forward (lowFrame.data(), lowSpectrum.data());
+        for (int k = 0; k < bins; ++k)
+            fastPower[(std::size_t) k] = std::max (fastPower[(std::size_t) k], (float) (std::norm (lowSpectrum[(std::size_t) k]) * drive));
+    }
+    analyzerFast.analyse (fastPower.data(), clamp01 (settings.detail), 1.0);
+}
+
+void SpectrairEngine::bridge() noexcept
+{
+    SPECTRAIR_SCOPE ("bridge");
+    const EngineSettings& s = settings;
+    const int bins = analyzerFast.numBins(), numBins = stft.numBins();
+    // How far the long analysis is behind: how much higher the short one finds the level of a region, or of a partial,
+    // than the long one still reports (1 dB: not at all, 4 dB: entirely). A partial is compared with the largest of the
+    // three nearest long bins; noise reads about 2 dB higher in the wider short bins, which is taken off.
+    const float* slowPresence = analyzerLinked.presence();
+    const float* slowLevel = analyzerLinked.levelDb();
+    float any = 0.0f;
+    for (int k = 0; k < bins; ++k)
+    {
+        const int j = fastToMain[(std::size_t) k];
+        double rise = analyzerFast.regionDbFs (k) - analyzerLinked.regionDbFs (j);
+        if (j > 0 && j < numBins - 1)
+        {
+            const double slow = std::max ({ slowLevel[j - 1], slowLevel[j], slowLevel[j + 1] }) - analyzerLinked.fullScaleDb();
+            rise = std::max (rise, analyzerFast.levelDb()[k] - analyzerFast.fullScaleDb() - slow - 2.0);
+        }
+        const float w = (float) smoothstep (rise, 1.0, 4.0);
+        bridgeWeight[(std::size_t) k] = w * analyzerFast.presence()[k];
+        // The short analysis' own cuts are needed only where it sees a peak of its own (rarely in noise).
+        if (analyzerFast.instantExcessDb()[k] > 0.5f)
+            any = std::max (any, bridgeWeight[(std::size_t) k] * fastBlend[(std::size_t) k]);
+    }
+    if (any > 0.01f && s.depth > 0.0) // fastReduction keeps its last values otherwise, unused
+    {
+        analyzerFast.borrowMemory (analyzerLinked);
+        FormantProtection protection { nullptr, 0.0, voiceShare };
+        if (formantMode)
+        {
+            for (int k = 0; k < bins; ++k)
+                fastMask[(std::size_t) k] = formantMask[(std::size_t) fastToMain[(std::size_t) k]];
+            protection = { fastMask.data(), formants.confidence(), voiceShare };
+        }
+        ResonanceControl::computeTargets (analyzerFast, s, curvesFast, fastReduction.data(), FrameState::of (analyzerFast), protection);
+    }
+    // Protected attacks: at 100 % nothing waits for them in the filter.
+    const float ready = (float) (1.0 - clamp01 (s.transientProtection) * clamp01 (s.transientProtection));
+    const bool fast = any > 0.01f;
+    for (int k = 0; k < numBins; ++k)
+    {
+        const std::size_t i = (std::size_t) mainToFast[(std::size_t) k];
+        const float t = mainToFastFraction[(std::size_t) k];
+        const float behind = bridgeWeight[i] + t * (bridgeWeight[i + 1] - bridgeWeight[i]);
+        const float own = fast ? mainBlend[(std::size_t) k] * (fastReduction[i] + t * (fastReduction[i + 1] - fastReduction[i])) : 0.0f;
+        overlay[(std::size_t) k] = std::max (behind * own, std::max (behind, 1.0f - slowPresence[k]) * ready * knownReduction[(std::size_t) k]);
     }
 }
 
@@ -904,6 +1118,12 @@ void SpectrairEngine::process (float* const* io, int numChannels, int numSamples
     ScopedFlushDenormals noDenormals;
     numChannels = std::clamp (numChannels, 1, maxChannels);
     const EngineSettings& s = settings;
+    if (primePending) // here rather than in reset(): the settings of this block are the ones that count
+    {
+        primePending = false;
+        if (zeroLatency && songApplied && s.depth > 0.0 && s.amount > 0.0)
+            primeKnown (numChannels);
+    }
     const bool ms = s.stereo == StereoMode::MidSide && numChannels == 2;
 
     int offset = 0;

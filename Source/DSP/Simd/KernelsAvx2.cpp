@@ -324,12 +324,13 @@ float highest (const float* x, int n) noexcept
     return _mm_cvtss_f32 (r);
 }
 
-void levels (const float* in, float* power, float* level, float a, int n) noexcept
+void levels (const float* in, float* power, float* level, float rise, float fall, int n) noexcept
 {
-    const F floorP = _mm256_set1_ps (1.0e-20f), av = _mm256_set1_ps (a), scale = _mm256_set1_ps (3.0102999566f);
+    const F floorP = _mm256_set1_ps (1.0e-20f), up = _mm256_set1_ps (rise), down = _mm256_set1_ps (fall), scale = _mm256_set1_ps (3.0102999566f);
     auto step = [&]<bool whole> (int k, __m256i m) noexcept {
-        const F p = _mm256_max_ps (load<whole> (in + k, m), floorP);
-        const F s = _mm256_fmadd_ps (av, _mm256_sub_ps (load<whole> (power + k, m), p), p);
+        const F p = _mm256_max_ps (load<whole> (in + k, m), floorP), before = load<whole> (power + k, m);
+        const F a = _mm256_blendv_ps (down, up, _mm256_cmp_ps (p, before, _CMP_GT_OQ));
+        const F s = _mm256_fmadd_ps (a, _mm256_sub_ps (before, p), p);
         store<whole> (power + k, m, s);
         store<whole> (level + k, m, _mm256_mul_ps (scale, log2F (_mm256_max_ps (s, floorP))));
     };

@@ -1,6 +1,7 @@
 // The Zero Latency mode: filters that follow the analysis (DynamicBank), and the monitor modes on both paths.
 #include "DSP/Core/MathUtils.h"
 #include "Engine/SpectrairEngine.h"
+#include "DSP/Filtering/Biquad.h"
 #include "Engine/ZRCS/DynamicBank.h"
 #include "Support/TestSignals.h"
 
@@ -8,6 +9,7 @@
 #include <catch2/generators/catch_generators.hpp>
 
 #include <cmath>
+#include <complex>
 #include <random>
 #include <vector>
 
@@ -30,6 +32,72 @@ std::vector<float> run (const std::vector<float>& x, const EngineSettings& s, in
         e.process (io, 1, std::min (block, (int) y.size() - i));
     }
     return y;
+}
+
+/** Plucked harmonic notes of 0.35 s at different pitches, 1.2 s apart, a fixed +12 dB resonance at hz on all of them;
+    in the pauses hiss at -75 dBFS or digital silence. */
+std::vector<float> notesWithPauses (double hz, bool hiss, std::vector<int>& onsets)
+{
+    const int length = (int) (0.35 * kFs), step = (int) (1.55 * kFs), count = 10;
+    std::vector<float> x ((std::size_t) (count * step + (int) (0.2 * kFs)), 0.0f);
+    for (int i = 0; i < count; ++i)
+    {
+        const int at = (int) (0.1 * kFs) + i * step;
+        onsets.push_back (at);
+        const double f0 = 110.0 * std::pow (2.0, (i * 5 % 13) / 12.0);
+        for (int j = 0; j < length; ++j)
+        {
+            const double t = j / kFs, envelope = std::min (1.0, t / 0.003) * std::exp (-t / 0.5) * std::min (1.0, (0.35 - t) / 0.02);
+            double v = 0.0;
+            for (int h = 1; h * f0 < 16000.0; ++h)
+                v += std::sin (kTwoPi * h * f0 * t + 1.7 * h) / h;
+            x[(std::size_t) (at + j)] = (float) (0.08 * envelope * v);
+        }
+    }
+    auto y = withResonance (x, hz, 12.0, 12.0, kFs);
+    if (hiss)
+    {
+        const auto n = noise ((int) y.size(), 11, 1.8e-4);
+        for (std::size_t i = 0; i < y.size(); ++i)
+            y[i] += n[i];
+    }
+    return y;
+}
+
+/** Change of the energy around hz (dB) from `from` to `to` seconds after the onsets of the second half of the notes. */
+double changeAfterOnsets (const std::vector<float>& x, const std::vector<float>& y, double hz, const std::vector<int>& onsets, double from, double to)
+{
+    Biquad a, b;
+    a.design (Biquad::Type::BandPass, hz, 8.0, 0.0, kFs);
+    b.design (Biquad::Type::BandPass, hz, 8.0, 0.0, kFs);
+    std::vector<double> ex (x.size()), ey (y.size());
+    for (std::size_t i = 0; i < x.size(); ++i)
+    {
+        const double u = a.process (x[i]), v = b.process (y[i]);
+        ex[i] = u * u;
+        ey[i] = v * v;
+    }
+    double sx = 0.0, sy = 0.0;
+    for (std::size_t o = onsets.size() / 2; o < onsets.size(); ++o)
+        for (int i = onsets[o] + (int) (from * kFs); i < onsets[o] + (int) (to * kFs); ++i)
+        {
+            sx += ex[(std::size_t) i];
+            sy += ey[(std::size_t) i];
+        }
+    return 10.0 * std::log10 (sy / sx);
+}
+
+/** Level of one partial over 8 ms around a sample (Hann window), dB. */
+double partialDb (const std::vector<float>& x, int centre, double hz)
+{
+    const int half = (int) (0.004 * kFs);
+    std::complex<double> sum;
+    for (int i = -half; i < half; ++i)
+    {
+        const double w = 0.5 + 0.5 * std::cos (kPi * i / half);
+        sum += w * (double) x[(std::size_t) (centre + i)] * std::polar (1.0, -kTwoPi * hz * (centre + i) / kFs);
+    }
+    return 20.0 * std::log10 (std::abs (sum) + 1.0e-12);
 }
 } // namespace
 
@@ -186,4 +254,61 @@ TEST_CASE ("The monitor modes add up to the output, harmonics included", "[monit
     INFO ("quality " << (int) s.quality << ": input - removed + added differs from the output by " << worst << ", added peak " << peak);
     CHECK (peak > 1.0e-3);
     CHECK (worst < 2.0e-5);
+}
+
+TEST_CASE ("Zero Latency: a known resonance waits in the filter for the next note", "[zero][engine]")
+{
+    // The analysis is half a window behind the sound: without help, a note after a pause would be cut only from about
+    // 30 ms on. What the past notes have shown stays in the filters, in hiss as in digital silence.
+    const bool hiss = GENERATE (true, false);
+    std::vector<int> onsets;
+    const auto x = notesWithPauses (3000.0, hiss, onsets);
+    EngineSettings s;
+    s.quality = QualityMode::ZeroLatency;
+    s.depth = 0.8;
+    const auto y = run (x, s);
+    const double first = changeAfterOnsets (x, y, 3000.0, onsets, 0.0, 0.01), soon = changeAfterOnsets (x, y, 3000.0, onsets, 0.01, 0.03),
+                 settled = changeAfterOnsets (x, y, 3000.0, onsets, 0.2, 0.33);
+    INFO ((hiss ? "hiss" : "digital silence") << " in the pauses: change in the first 10 ms " << first << " dB, 10-30 ms " << soon << " dB, settled " << settled << " dB");
+    CHECK (settled < -2.0);
+    CHECK (first < 0.4 * settled);
+    CHECK (soon < 0.55 * settled);
+}
+
+TEST_CASE ("Zero Latency: a strong new resonance is cut within about 20 ms", "[zero][engine]")
+{
+    // The 15th partial of a steady 200 Hz tone rises by 20 dB at once. A short second analysis reports it until the
+    // long one has caught up.
+    const int n = (int) (3.0 * kFs), t0 = (int) (2.0 * kFs);
+    auto x = harmonicTone (200.0, n, kFs, -6.0, 0.3);
+    std::complex<double> partial;
+    for (int i = 0; i < t0; ++i)
+        partial += (double) x[(std::size_t) i] * std::polar (1.0, -kTwoPi * 3000.0 * i / kFs);
+    partial *= 2.0 / t0;
+    for (int i = t0; i < n; ++i)
+        x[(std::size_t) i] += (float) (9.0 * std::real (partial * std::polar (1.0, kTwoPi * 3000.0 * i / kFs)));
+    EngineSettings s;
+    s.mode = ProcessingMode::SpectralControl;
+    s.depth = 1.0; s.sensitivity = 0.6; s.selectivity = 0.3; s.quality = QualityMode::ZeroLatency;
+    const auto y = run (x, s, 256);
+    auto change = [&] (double ms) { const int at = t0 + (int) (ms * 1.0e-3 * kFs); return partialDb (y, at, 3000.0) - partialDb (x, at, 3000.0); };
+    INFO ("cut 20 ms after the rise " << change (20.0) << " dB, 150 ms after it " << change (150.0) << " dB");
+    CHECK (change (150.0) < -3.0);
+    CHECK (change (20.0) < 0.4 * change (150.0));
+}
+
+TEST_CASE ("Zero Latency: the short analysis leaves noise alone", "[zero][engine]")
+{
+    // One frame of noise in 1024 points looks as tonal as a voice: only clear peaks may count there.
+    const int n = (int) (5.0 * kFs), start = (int) (1.0 * kFs);
+    const auto x = noise (n, 5, 0.1);
+    EngineSettings s;
+    s.quality = QualityMode::ZeroLatency;
+    s.depth = 1.0;
+    const auto y = run (x, s);
+    double worst = 0.0;
+    for (double hz = 400.0; hz < 16000.0; hz *= 1.1)
+        worst = std::max (worst, std::abs (levelAt (y, start, hz, kFs, 0.05 * hz) - levelAt (x, start, hz, kFs, 0.05 * hz)));
+    INFO ("largest change of white noise in 10 % bands: " << worst << " dB");
+    CHECK (worst < 0.3);
 }

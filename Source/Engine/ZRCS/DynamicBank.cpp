@@ -97,7 +97,7 @@ void DynamicBank::aim (Section& s, int c, double hz, double q, double gainDb) no
     s.da[c] = (s.aTo[c] - s.a[c]) / hop;
 }
 
-void DynamicBank::update (int c, const float* cutDb, const float* liftDb, float* realised) noexcept
+void DynamicBank::update (int c, const float* cutDb, const float* liftDb, float* realised, bool jump) noexcept
 {
     auto& mine = slots[(std::size_t) c];
     std::copy (cutDb, cutDb + bins, residual.begin());
@@ -237,6 +237,13 @@ void DynamicBank::update (int c, const float* cutDb, const float* liftDb, float*
     aim (midAir, c, kMidAirHz, kMidAirQ, mid < 0.01 ? 0.0 : mid);
     aim (highAir, c, kHighAirHz, kHighAirQ, high < 0.01 ? 0.0 : high);
     left = hop;
+    if (jump)
+    {
+        for (auto& b : bells) settle (b);
+        settle (midAir);
+        settle (highAir);
+        left = 0;
+    }
 }
 
 void DynamicBank::copyUpdate() noexcept

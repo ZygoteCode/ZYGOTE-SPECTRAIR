@@ -57,6 +57,10 @@ public:
         double maxHz = 0.0;                          // analyse bins up to this frequency only (0: full band)
         double windowMean = 0.63661977236758134;     // mean of the analysis window (sqrt-Hann 2/pi, Hann 0.5)
         double windowPower = 0.5;                    // mean of its square (sqrt-Hann 0.5, Hann 0.375)
+        double riseTauS = 0.040;                     // smoothing of rising levels (falling ones: 40 ms)
+        bool momentary = false;                      // no memory of its own: see borrowMemory()
+        double tonalLow = 0.16, tonalHigh = 0.30;    // tonality from which a momentary excess counts, and counts in full
+        double clearDb = 0.0;                        // > 0: so does an excess from 5/8 of this many dB, and in full from there
     };
 
     void prepare (const Config& c);
@@ -68,6 +72,10 @@ public:
         lengthens the memory of the long-term averages. */
     void analyse (const float* power, double detail, double persistenceTauS, bool eventGated = true, double melodic = 1.0,
                   double voice = 0.0) noexcept;
+
+    /** For a momentary analyser, after analyse(): takes the persistent and the long-term evidence from an analyser with
+        a longer view. */
+    void borrowMemory (const SpectralAnalyzer& from) noexcept;
 
     /** Learning a song: from startSong() on, a second set of long-term averages without forgetting is kept next to the
         one that follows the programme. songEvidence() writes what it has found so far. */
@@ -95,6 +103,8 @@ public:
     [[nodiscard]] const float* floorDb() const noexcept { return floor.data(); }
     /** 0..1 per bin: how clearly the bin carries programme rather than background (see analyse()). */
     [[nodiscard]] const float* presence() const noexcept { return presenceValue.data(); }
+    /** Mean level of the 1-ERB neighbourhood of a bin, dBFS per Hz: comparable between analysers of any size. */
+    [[nodiscard]] double regionDbFs (int k) const noexcept { return regionDb[(std::size_t) k] + densityDb; }
     /** Offset that converts levelDb() to dBFS of an equivalent full-scale sine (dB). */
     [[nodiscard]] double fullScaleDb() const noexcept { return fullScale; }
     [[nodiscard]] double transient() const noexcept { return transientValue; }
@@ -116,13 +126,14 @@ private:
     void findPeaks() noexcept;
     void computeExcess (double detail) noexcept;
     void updateLongTerm() noexcept;
+    void updateMemory (double persistenceTauS, bool eventGated) noexcept;
     void applySong() noexcept;
     /** Grid values (from gridZ0 on, 0.25 ERB apart) to the bins; 0 beyond the grid. */
     void toBins (const std::vector<float>& grid, std::vector<float>& out) const noexcept;
 
     Config cfg;
     int bins = 0, numPeaks = 0;
-    double df = 0.0, frameRate = 0.0, aLevel = 0.0, aFloorRise = 0.0;
+    double df = 0.0, frameRate = 0.0, aLevelRise = 0.0, aLevelFall = 0.0, aFloorRise = 0.0;
     std::vector<float> erbNum, power, level, excessInst, excessPers, tonal, floor, scratch, prevBandDb, bandDb, presenceValue;
     double fullScale = 0.0;
     std::vector<float> log2Freq, regionDb;

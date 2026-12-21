@@ -35,9 +35,23 @@ struct FormantProtection
     double confidence = 0.0, voice = 0.0;
 };
 
+/** What concerns the whole frame rather than one bin: onset strength, sibilance, HF level above its average (dB). */
+struct FrameState
+{
+    double transient = 0.0, sibilance = 0.0, hfExcess = 0.0;
+    static FrameState of (const SpectralAnalyzer& a) noexcept
+    {
+        return { a.transient(), a.sibilance(), std::clamp (a.hfLevelDb() - a.hfReferenceDb() - 2.0, 0.0, 12.0) };
+    }
+};
+
 class ResonanceControl
 {
 public:
+    /** The cut that the evidence of the past alone justifies, as if programme were playing: what the next note will
+        meet here. audible: the usual audibility of each bin (0..1), as the current one says nothing in a pause. */
+    struct Known { float* reductionDb = nullptr; const float* audible = nullptr; };
+
     static double threshold0 (double sensitivity) noexcept { return 9.0 - 7.5 * clamp01 (sensitivity); }
 
     /** Resonance evidence of one bin, dB: narrow (instantaneous / persistent by Selectivity) and long-term. */
@@ -71,14 +85,12 @@ public:
     }
 
     /** audible: 0..1 weight per bin from the masking model (nullptr: everything counts as audible).
-        frame: the analyser whose frame descriptors (onset, sibilance, HF level) apply - the main analyser
-        when a is the long low-band analyser, whose own descriptors cover only the low band.
+        frame: onset, sibilance and HF level of the whole signal (the long low-band analyser sees only the low band).
         confirmed (may be nullptr) receives 0..1 per bin: a resonance that has stayed in place for seconds. */
     static void computeTargets (const SpectralAnalyzer& a, const EngineSettings& s, const BandCurves& curves, float* reductionDb,
-                                const SpectralAnalyzer* frame = nullptr, FormantProtection formants = {},
-                                const float* audible = nullptr, float* confirmed = nullptr) noexcept
+                                const FrameState& frame, FormantProtection formants = {},
+                                const float* audible = nullptr, float* confirmed = nullptr, Known known = {}) noexcept
     {
-        const SpectralAnalyzer& fa = frame != nullptr ? *frame : a;
         const int n = a.numBins();
         const double df = a.binHz();
         const double th0 = threshold0 (s.sensitivity);
@@ -86,10 +98,9 @@ public:
         // Depth 0..1 removes 0..1.5 times the excess above threshold (capped by Max Cut): the measured
         // excess of a resonance underestimates its true lift because its skirt also lifts the neighbours.
         const double depth = 1.5 * clamp01 (s.depth) * clamp01 (s.amount);
-        const double tp = clamp01 (s.transientProtection) * fa.transient();
+        const double tp = clamp01 (s.transientProtection) * frame.transient;
         const double cp = clamp01 (s.characterPreservation);
-        const double sp = clamp01 (s.deEss) * fa.sibilance();
-        const double hfExcess = std::clamp (fa.hfLevelDb() - fa.hfReferenceDb() - 2.0, 0.0, 12.0);
+        const double sp = clamp01 (s.deEss) * frame.sibilance;
         const EvidenceWeights weights (s);
         const double masked = audible != nullptr ? clamp01 (s.audibleOnly) : 0.0;
         const double voice = clamp01 (formants.voice);
@@ -115,6 +126,8 @@ public:
                 reductionDb[k] = 0.0f;
                 if (confirmed != nullptr)
                     confirmed[k] = 0.0f;
+                if (known.reductionDb != nullptr)
+                    known.reductionDb[k] = 0.0f;
                 continue;
             }
             const Evidence e = evidenceAt (a, weights, k);
@@ -138,12 +151,14 @@ public:
             if (confirmed != nullptr)
                 confirmed[k] = (float) (fixedPeak + voice * (stays - fixedPeak));
             const double th = std::max (0.5, (th0 + 1.1 * voice - s.tiltDbPerOct * lf[k]) * (1.0 - 0.5 * (1.0 - voice) * fixedPeak) - bandOffset[k]);
-            const double over = evidence - th;
-            double r;
-            if (over <= -0.5 * knee) r = 0.0;
-            else if (over >= 0.5 * knee) r = over;
-            else r = (over + 0.5 * knee) * (over + 0.5 * knee) / (2.0 * knee);
-            r *= depth * bandDepth[k] * (1.0 + voice * (strength - 1.0));
+            auto above = [knee, th] (double e) {
+                const double over = e - th;
+                if (over <= -0.5 * knee) return 0.0;
+                if (over >= 0.5 * knee) return over;
+                return (over + 0.5 * knee) * (over + 0.5 * knee) / (2.0 * knee);
+            };
+            const double scale = depth * bandDepth[k] * (1.0 + voice * (strength - 1.0));
+            double r = scale * above (evidence);
             if (s.detection == DetectionMode::Hard)
                 r *= smoothstep (L[k] - fsDb, -48.0, -36.0); // fixed absolute threshold, like a dynamic EQ
             // Never process background: presence combines an absolute gate and, for noise-like bins,
@@ -157,13 +172,22 @@ public:
             const double moving = (narrow >= wide) ? clamp01 (1.0 - xp[k] / std::max (0.5f, xi[k])) : 0.0;
             const double formant = formants.mask != nullptr ? formants.mask[k] : 0.0;
             const double fixedShare = formants.mask != nullptr ? 1.0 - clamp01 (formants.confidence) : 1.0;
-            const double protect = 1.0 - (1.0 - cp * moving) * (1.0 - cp * formant - 0.5 * cp * identity * fixedShare);
+            const double vowel = 1.0 - cp * formant - 0.5 * cp * identity * fixedShare;
+            const double protect = 1.0 - (1.0 - cp * moving) * vowel;
             r *= (1.0 - tp) * (1.0 - protect * (1.0 - (1.0 - voice) * fixedPeak));
             if (masked > 0.0)
                 r *= 1.0 - masked * (1.0 - audible[k]); // leave resonances that the rest of the signal masks
+            if (known.reductionDb != nullptr)
+            {
+                // The next note is expected to exceed its neighbours here by what the last ones did on average.
+                double before = scale * above (std::max ((double) xp[k], wide)) * range * (1.0 - (1.0 - vowel) * (1.0 - (1.0 - voice) * fixedPeak));
+                if (known.audible != nullptr)
+                    before *= 1.0 - masked * (1.0 - known.audible[k]);
+                known.reductionDb[k] = (float) std::min (before, (double) maxCut[k]);
+            }
             // Sibilance-sensitive attenuation: broadband 4-11 kHz reduction on loud sibilant frames.
             const double sibBand = smoothstep (f, 3200.0, 4500.0) * (1.0 - smoothstep (f, 11000.0, 14000.0));
-            r += 0.75 * sp * hfExcess * sibBand * range * clamp01 (s.amount);
+            r += 0.75 * sp * frame.hfExcess * sibBand * range * clamp01 (s.amount);
             reductionDb[k] = (float) std::min (r, (double) maxCut[k]);
         }
     }

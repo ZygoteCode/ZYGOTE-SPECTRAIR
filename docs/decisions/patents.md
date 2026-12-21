@@ -92,6 +92,30 @@ Costanti prese dalla letteratura e da implementazioni aperte (Johnston, PEAQ, mo
 guadagni che rendono l'audio udibile sopra il rumore ambientale a partire dalle soglie di mascheramento dei due segnali: qui non c'è
 rumore ambientale e il modello serve solo a **non** tagliare ciò che il segnale stesso copre.
 
+## Aggiunte della v0.3 (21/12/2026)
+Ricerche: `docs/research/research_notes/Riferimento e rilevazione rapida terza versione/` (stati e scadenze **presunti** da
+Google Patents; nessuna lettura dei registri nazionali). Nessun parere legale.
+
+### Profilo del brano
+Medie di lungo periodo dello stesso tipo della v0.2 (gobbe su una griglia ERB contro una retta locale, centro escluso), tenute
+senza oblio per tutta la canzone e riusate dalla prima nota. Non si inverte né si sottrae uno spettro lisciato, non si
+convolve nulla, il livello non entra come risposta. Il giudizio sulle voci (altezza dei picchi medi delle parziali sopra la retta
+dei vicini a 0,75–1,5 ERB) decide **quanto** tagliare ciò che passa la soglia, non è una curva da applicare. Arte nota utile:
+US6341166B1 (LSI Logic, 1997, scaduto) e US5245665A (Sabine, scaduto) tengono in memoria le impostazioni trovate per un brano o
+una sessione.
+
+### Zero Latency più rapido
+| Brevetto (presunto attivo) | Che cosa rivendica, in breve | Soluzione della v0.3 |
+|---|---|---|
+| oeksound US10587238B2 (2037), FI131506B1 / EP4513895A2 / US20260057866A1 | profilo per passa-alto lungo la frequenza o curva adattata e invertita; risposta di forma combinata con una di livello; filtro a fase minima per Hilbert o cepstro; convoluzione | le campane IIR restano impostate dai picchi della curva (come in v0.2); nessuna trasformata di Hilbert né cepstro, nessuna convoluzione. I due percorsi (analisi lunga e analisi corta) danno **due tagli dello stesso tipo** e vale il maggiore: non è una risposta di forma moltiplicata per una di livello |
+| Cirrus US7774396B2 (2029) | guadagni per sottobanda da un'analisi laterale, filtro a fase minima per cepstro causale, aggiornato in linea | i guadagni diventano parametri di campane (frequenza, Q, profondità), nessun cepstro |
+| GN US8019105B2 (2029) | apparecchio acustico; tempo di attacco o rilascio che segue la differenza fra livello e livello medio o di picco | nessun apparecchio acustico; l'attacco non dipende dal livello: un secondo percorso parallelo decide **quando** si è indietro (livello della finestra corta sopra quello della lunga), con i suoi tagli |
+| Psyx US9691408B2 (2035) | riduzione per banda per un tempo fisso su un transiente, con clipper e tabella | assente |
+
+Ciò che resta nel filtro fra due note (il taglio che l'evidenza persistente giustifica) ha come arte nota US5245665A (Sabine,
+scaduto 2010: notch dedicati tenuti per tutta la sessione) e US5717772A (Motorola, scaduto 2015). Nessun brevetto trovato
+rivendica di pre-applicare una risonanza ricordata; la ricerca non è esaustiva.
+
 ## Da fare prima di una distribuzione commerciale
 - Leggere i testi completi delle rivendicazioni (US10587238B2, US20260057866A1 nella forma concessa, EP4513895).
 - Leggere i testi completi dei brevetti sul restauro della banda elencati sopra (qui solo le rivendicazioni indipendenti, in forma

@@ -35,7 +35,8 @@ void SpectralAnalyzer::prepare (const Config& c)
         bins = std::min (bins, (int) std::ceil (c.maxHz / df) + 2);
     frameRate = c.sampleRate / c.hop;
     simdKernels = &simd::kernels();
-    aLevel = onePoleCoefficient (kLevelTauS, frameRate);
+    aLevelRise = onePoleCoefficient (c.riseTauS, frameRate);
+    aLevelFall = onePoleCoefficient (kLevelTauS, frameRate);
     aFloorRise = kFloorRiseDbPerS / frameRate;
     erbNum.resize ((std::size_t) bins);
     log2Freq.resize ((std::size_t) bins);
@@ -127,6 +128,9 @@ void SpectralAnalyzer::reset() noexcept
     {
         // The first note meets what the song knows: a fixed resonance has persisted already, background is known.
         toBins (knownNarrow, excessPers);
+        applySong();
+        excessStaticPers = excessStatic;
+        excessWidePers = excessWide;
         for (int k = 0; k < bins; ++k)
             if (knownFloor[(std::size_t) k] > kUnknown)
                 floor[(std::size_t) k] = knownFloor[(std::size_t) k];
@@ -299,6 +303,28 @@ void SpectralAnalyzer::updateLongTerm() noexcept
     toBins (gridWide, excessWide);
 }
 
+void SpectralAnalyzer::updateMemory (double persistenceTauS, bool eventGated) noexcept
+{
+    updateLongTerm();
+    // Persistence: one-pole average of the raw excess. A resonance in noise keeps its excess at the
+    // same frequency; the random peaks of noise move from frame to frame and average out. The average
+    // advances in proportion to presence and holds while the bin carries no programme: a ring excited by
+    // every drum hit accumulates evidence across hits instead of decaying in the gaps between them.
+    const float aP = (float) onePoleCoefficient (std::max (0.02, persistenceTauS), frameRate);
+    const float aW = songKnown ? 0.0f : (float) onePoleCoefficient (0.2, frameRate);
+    for (int k = 0; k < bins; ++k)
+    {
+        const float act = eventGated ? presenceValue[(std::size_t) k] : 1.0f;
+        const float x = excessInst[(std::size_t) k];
+        const float a = 1.0f - (1.0f - aP) * act;
+        excessPers[(std::size_t) k] = x + a * (excessPers[(std::size_t) k] - x);
+        const float w = excessWide[(std::size_t) k]; // already long-term measures: light smoothing only
+        excessWidePers[(std::size_t) k] = w + aW * (excessWidePers[(std::size_t) k] - w);
+        const float st = excessStatic[(std::size_t) k];
+        excessStaticPers[(std::size_t) k] = st + aW * (excessStaticPers[(std::size_t) k] - st);
+    }
+}
+
 void SpectralAnalyzer::applySong() noexcept
 {
     // Rings (tones among noise) and the note profile count as far as they are asked for, as in the evidence that
@@ -394,6 +420,20 @@ void SpectralAnalyzer::useSong (const SongProfile::Evidence* e, const SongProfil
     knownHfLevel = hfLevelDb > -199.0 ? hfLevelDb + totalScale : -200.0;
 }
 
+void SpectralAnalyzer::borrowMemory (const SpectralAnalyzer& from) noexcept
+{
+    const double ratio = df / from.df;
+    songKnown = from.songKnown;
+    for (int k = 0; k < bins; ++k)
+    {
+        const std::size_t j = (std::size_t) std::min (from.bins - 1, (int) std::lround (k * ratio)), i = (std::size_t) k;
+        excessPers[i] = from.excessPers[j];
+        excessStaticPers[i] = from.excessStaticPers[j];
+        excessWidePers[i] = from.excessWidePers[j];
+        voicePeaks[i] = from.voicePeaks[j];
+    }
+}
+
 void SpectralAnalyzer::analyse (const float* framePower, double detail, double persistenceTauS, bool eventGated, double melodic, double voice) noexcept
 {
     melodicWeight = (float) clamp01 (melodic);
@@ -404,7 +444,7 @@ void SpectralAnalyzer::analyse (const float* framePower, double detail, double p
     std::fill (bandDb.begin(), bandDb.end(), 0.0f);
     for (int k = 0; k < bins; ++k)
         bandDb[(std::size_t) bandOf[(std::size_t) k]] += std::max (framePower[k], 1.0e-20f);
-    simdKernels->level (framePower, power.data(), level.data(), (float) aLevel, bins);
+    simdKernels->level (framePower, power.data(), level.data(), (float) aLevelRise, (float) aLevelFall, bins);
 
     // Onset strength: positive flux of ERB-band levels, relative to its running mean.
     double flux = 0.0;
@@ -468,32 +508,21 @@ void SpectralAnalyzer::analyse (const float* framePower, double detail, double p
 
     findPeaks();
     computeExcess (detail);
-    updateLongTerm();
-
-    // Persistence: one-pole average of the raw excess. A resonance in noise keeps its excess at the
-    // same frequency; the random peaks of noise move from frame to frame and average out. The average
-    // advances in proportion to presence and holds while the bin carries no programme: a ring excited by
-    // every drum hit accumulates evidence across hits instead of decaying in the gaps between them.
-    const float aP = (float) onePoleCoefficient (std::max (0.02, persistenceTauS), frameRate);
-    const float aW = songKnown ? 0.0f : (float) onePoleCoefficient (0.2, frameRate);
-    for (int k = 0; k < bins; ++k)
-    {
-        const float act = eventGated ? presenceValue[(std::size_t) k] : 1.0f;
-        const float x = excessInst[(std::size_t) k];
-        const float a = 1.0f - (1.0f - aP) * act;
-        excessPers[(std::size_t) k] = x + a * (excessPers[(std::size_t) k] - x);
-        const float w = excessWide[(std::size_t) k]; // already long-term measures: light smoothing only
-        excessWidePers[(std::size_t) k] = w + aW * (excessWidePers[(std::size_t) k] - w);
-        const float st = excessStatic[(std::size_t) k];
-        excessStaticPers[(std::size_t) k] = st + aW * (excessStaticPers[(std::size_t) k] - st);
-    }
+    if (! cfg.momentary)
+        updateMemory (persistenceTauS, eventGated);
     // The instantaneous evidence is trusted only where the neighbourhood is tonal: the random peaks of
     // noise (fricatives, cymbals, hiss) are not resonances (found with the UI test signal: sibilant
     // bursts produced up to 8 dB of reduction at random high frequencies). Measured (N = 2048, 48 kHz,
     // +-0.5 ERB box): white and pink noise mean 0.10, 95th percentile 0.13-0.19; a +12 dB Q15
     // resonance in pink noise 0.27; a harmonic tone 0.97-0.99 -> weight S(tonal; 0.16, 0.30).
     for (int k = 0; k < bins; ++k)
-        excessInst[(std::size_t) k] *= (float) smoothstep (tonal[(std::size_t) k], 0.16, 0.30);
+    {
+        const float x = excessInst[(std::size_t) k];
+        double trust = smoothstep (tonal[(std::size_t) k], cfg.tonalLow, cfg.tonalHigh);
+        if (cfg.clearDb > 0.0)
+            trust = std::max (trust, smoothstep (x, 0.625 * cfg.clearDb, cfg.clearDb));
+        excessInst[(std::size_t) k] = (float) (x * trust);
+    }
 
     // Frame descriptors: HF band level and reference, brightness (HF vs body), sibilance.
     double pHf = 0, pSib = 0, pRef = 0, logSib = 0;

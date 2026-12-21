@@ -23,4 +23,15 @@ inline void makeSqrtHann (std::vector<float>& w, int n)
     for (auto& v : w)
         v = std::sqrt (std::max (v, 0.0f));
 }
+
+/** A long Hann rise and a short Hann fall towards the newest sample (`fall` samples): the resolution of a long
+    window with the reaction time of a shorter one. Its mean is 0.5, the mean of its square 0.375, as for Hann. */
+inline void makeAsymmetricHann (std::vector<float>& w, int n, int fall)
+{
+    w.resize ((std::size_t) n);
+    const int rise = n - fall;
+    for (int i = 0; i < n; ++i)
+        w[(std::size_t) i] = (float) (i < rise ? 0.5 - 0.5 * std::cos (kPi * (i + 0.5) / rise)
+                                               : 0.5 + 0.5 * std::cos (kPi * (i - rise + 0.5) / fall));
+}
 } // namespace spectrair
