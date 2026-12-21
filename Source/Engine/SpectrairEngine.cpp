@@ -1,4 +1,5 @@
 #include "Engine/SpectrairEngine.h"
+#include "DSP/Core/Profile.h"
 #include "DSP/Core/Denormals.h"
 #include "DSP/Core/MathUtils.h"
 #include "Engine/ZHRE/SpectralAir.h"
@@ -50,17 +51,20 @@ void SpectrairEngine::prepare (double sampleRate, int maxBlockSize, int numChann
     qualityGeometry (q, fs, order, overlap);
     stft.prepare (maxChannels, order, overlap, 1);
     const int n = stft.numBins();
-    SpectralAnalyzer::Config ac { fs, stft.fftSize(), stft.hopSize() };
+    analysisStride = (q == QualityMode::Eco) ? 2 : 1;
+    analysisRate = fs / (stft.hopSize() * analysisStride);
+    const int analysisHop = stft.hopSize() * analysisStride;
+    SpectralAnalyzer::Config ac { fs, stft.fftSize(), analysisHop };
     {
         // Long low-band analysis: 8192 at 44.1/48 kHz (scaled with the rate), one frame per ~512 samples.
         const int rateSteps = std::clamp ((int) std::lround (std::log2 (std::max (fs, 8000.0) / 48000.0)), 0, 2);
         lowFft.prepare (13 + rateSteps);
         const int nl = lowFft.size();
-        lowEvery = std::max (1, (512 << rateSteps) / stft.hopSize());
+        lowEvery = std::max (1, (512 << rateSteps) / analysisHop);
         const double dfMain = fs / stft.fftSize();
         lowF1 = std::clamp (20.0 * dfMain, 500.0, 2500.0);   // ~20 main bins: below that, low notes blur
         lowF2 = 1.8 * lowF1;
-        SpectralAnalyzer::Config lc { fs, nl, lowEvery * stft.hopSize(), 1.3 * lowF2, 0.5 };
+        SpectralAnalyzer::Config lc { fs, nl, lowEvery * analysisHop, 1.3 * lowF2, 0.5 };
         analyzerLow.prepare (lc);
         lowWindow.resize ((std::size_t) nl);
         for (int i = 0; i < nl; ++i)
@@ -76,6 +80,22 @@ void SpectrairEngine::prepare (double sampleRate, int maxBlockSize, int numChann
         lowEndBin = std::min (n - 1, (int) std::ceil (lowF2 / dfMain));
         for (int k = 0; k <= lowEndBin; ++k)
             lowBlend[(std::size_t) k] = (float) (1.0 - smoothstep (k * dfMain, lowF1, lowF2));
+        // Formant tracker: its own 43 ms frame, taken from the same ring at the same moments.
+        formantFft.prepare (11 + rateSteps);
+        const int nf = formantFft.size();
+        formantWindow.resize ((std::size_t) nf);
+        for (int i = 0; i < nf; ++i)
+            formantWindow[(std::size_t) i] = (float) (0.5 - 0.5 * std::cos (2.0 * kPi * i / nf));
+        formantPower.assign ((std::size_t) nf / 2 + 1, 0.0f);
+        formants.prepare (fs, nf, lowEvery * analysisHop);
+        formantMask.assign ((std::size_t) n, 0.0f);
+        // Onset watch for the frames Eco does not analyse: four broad bands.
+        const double edges[] = { 40.0, 300.0, 2000.0, 7000.0, 18000.0 };
+        for (std::size_t i = 0; i < onsetEdges.size(); ++i)
+            onsetEdges[i] = std::clamp ((int) std::lround (edges[i] / dfMain), 1, n - 1);
+        const double fullScale = 0.5 * stft.fftSize() * 2.0 / kPi; // |X| of a full-scale sine, sqrt-Hann
+        silencePower = fullScale * fullScale * dbToPower (-120.0);
+        maskingEvery = std::max (1, (int) (analysisRate / 200.0));
     }
     analyzerLinked.prepare (ac);
     analyzerSidechain.prepare (ac);
@@ -89,7 +109,6 @@ void SpectrairEngine::prepare (double sampleRate, int maxBlockSize, int numChann
     }
     powerLinked.assign ((std::size_t) n, 0.0f);
     powerSidechain.assign ((std::size_t) n, 0.0f);
-    formants.prepare (fs, stft.fftSize(), stft.hopSize());
     formantMaskLow.assign ((std::size_t) analyzerLow.numBins(), 0.0f);
     masking.prepare (analyzerLinked);
     maskingLow.prepare (analyzerLow);
@@ -97,12 +116,12 @@ void SpectrairEngine::prepare (double sampleRate, int maxBlockSize, int numChann
     evidenceLow.assign ((std::size_t) analyzerLow.numBins(), 0.0f);
     for (auto* v : { &crossRe, &crossIm, &autoA, &autoB, &linkPerBin })
         v->assign ((std::size_t) n, 0.0f);
-    aCoherence = onePoleCoefficient (0.15, fs / stft.hopSize());
+    aCoherence = onePoleCoefficient (0.15, analysisRate);
     scratch.assign ((std::size_t) n, 0.0f);
     linkedReduction.assign ((std::size_t) n, 0.0f);
-    exciter.prepare (fs, maxChannels, longExciterFilters (q));
+    exciter.prepare (fs, longExciterFilters (q));
     exciterDelay = HarmonicExciter::latencySamples (longExciterFilters (q));
-    restorer.prepare (fs, stft.fftSize(), stft.hopSize(), maxChannels, longExciterFilters (q)); // same latency
+    restorer.prepare (fs, stft.fftSize(), analysisHop, maxChannels, longExciterFilters (q)); // same latency
     const int processing = stft.latencySamples() + exciterDelay; // the dry path joins before the limiter
     dryDelay.prepare (maxChannels, processing + 1);
     dryDelay.setDelay (processing);
@@ -110,17 +129,15 @@ void SpectrairEngine::prepare (double sampleRate, int maxBlockSize, int numChann
     latency = processing + (limiterMode == LimiterMode::TruePeak ? limiter.latencySamples() : 0);
     curves.prepare (n, analyzerLinked.binHz());
     curvesLow.prepare (analyzerLow.numBins(), analyzerLow.binHz());
-    for (int c = 0; c < 2; ++c)
-    {
-        kDry[(std::size_t) c].prepare (fs);
-        kWet[(std::size_t) c].prepare (fs);
-    }
+    for (auto& k : kWet)
+        k.prepare (fs);
     meterIn.prepare (fs);
     meterOut.prepare (fs);
     mainDelay.prepare (maxChannels, exciterDelay + 1);
     mainDelay.setDelay (exciterDelay);
     scMono.assign ((std::size_t) std::max (1, maxBlockSize), 0.0f);
-    dryBuffer.assign ((std::size_t) maxChannels, std::vector<float> ((std::size_t) std::max (1, maxBlockSize), 0.0f));
+    for (auto* b : { &dryBuffer, &harmonics, &restored })
+        b->assign ((std::size_t) maxChannels, std::vector<float> ((std::size_t) std::max (1, maxBlockSize), 0.0f));
     aExciterGain = onePoleCoefficient (0.010, fs);
     aGainMatch = onePoleCoefficient (1.5, fs);
     aGainMatchApply = onePoleCoefficient (0.05, fs);
@@ -156,11 +173,20 @@ void SpectrairEngine::reset() noexcept
         std::fill (appliedEnhance[(std::size_t) c].begin(), appliedEnhance[(std::size_t) c].end(), 0.0f);
     }
     limiter.reset();
-    for (int c = 0; c < 2; ++c)
+    for (auto& k : kWet)
+        k.reset();
+    matching = exciterRunning = false;
+    smoothersEqual = targetsEqual = true;
+    sinceAnalysis = maskingCounter = 0;
+    silentFor = 0.0;
+    onsetBands.fill (0.0);
+    for (int c = 0; c < kMaxChannels; ++c)
     {
-        kDry[(std::size_t) c].reset();
-        kWet[(std::size_t) c].reset();
+        std::fill (targetReduction[(std::size_t) c].begin(), targetReduction[(std::size_t) c].end(), 0.0f);
+        std::fill (targetEnhance[(std::size_t) c].begin(), targetEnhance[(std::size_t) c].end(), 0.0f);
     }
+    std::fill (formantMask.begin(), formantMask.end(), 0.0f);
+    std::fill (formantMaskLow.begin(), formantMaskLow.end(), 0.0f);
     meterIn.reset();
     meterOut.reset();
     exciter.reset();
@@ -217,9 +243,6 @@ void SpectrairEngine::processFrame (std::complex<float>* const* spectra, int num
     ++frameCount;
     const EngineSettings& s = settings;
     const double drive = dbToPower (s.inputDriveDb);
-    const double link = clamp01 (s.link);
-    const double detail = clamp01 (s.detail);
-    const double persistTau = 0.15 + 1.05 * clamp01 (s.selectivity);
 
     // --- ZAPE: power spectra (detector drive applies to the analysis only) ---
     std::fill (powerLinked.begin(), powerLinked.end(), 0.0f);
@@ -234,6 +257,130 @@ void SpectrairEngine::processFrame (std::complex<float>* const* spectra, int num
     if (haveSidechain)
         for (int k = 0; k < numBins; ++k)
             powerSidechain[(std::size_t) k] = (float) (std::norm (analysis[0][k]) * drive);
+
+    // Silence for a second, and every gain back at 0 dB: nothing to analyse and nothing to apply.
+    double total = 0.0;
+    for (int k = 1; k < numBins; ++k)
+        total += powerLinked[(std::size_t) k];
+    silentFor = total < silencePower ? silentFor + stft.hopSize() / fs : 0.0;
+    if (silentFor > 1.0 && smoothReduction[0].isIdle() && smoothReduction[1].isIdle() && smoothEnhance[0].isIdle() && smoothEnhance[1].isIdle())
+    {
+        exciterGainTarget = 0.0;
+        exciterRunning = exciterGain > 1.0e-6;
+        for (int c = 0; c < numChannels; ++c)
+            for (auto* v : { &targetReduction, &targetEnhance, &appliedReduction, &appliedEnhance })
+                std::fill ((*v)[(std::size_t) c].begin(), (*v)[(std::size_t) c].end(), 0.0f);
+        tel = {};
+        sinceAnalysis = analysisStride; // the first frame with sound is analysed
+        return;
+    }
+
+    if (analysisDue (numBins))
+        analyseFrame (spectra, numChannels, numBins, haveSidechain);
+
+    // The generator rests while nothing of it would be heard. Decided here, at the frame, so that the result does
+    // not depend on the host's block size.
+    const bool exciterNeeded = exciterGainTarget > 0.0 || exciterGain > 1.0e-6;
+    if (exciterNeeded && ! exciterRunning)
+        exciter.reset(); // its filters still hold audio from before the pause
+    exciterRunning = exciterNeeded;
+
+    // --- ZTCE + application ---
+    SPECTRAIR_SCOPE ("smoothing and application");
+    const bool copySecond = numChannels == 2 && targetsEqual && smoothersEqual;
+    double sumP = 0.0, sumR = 0.0, sumE = 0.0, maxR = 0.0;
+    for (int c = 0; c < numChannels; ++c)
+    {
+        float* r = appliedReduction[(std::size_t) c].data();
+        float* e = appliedEnhance[(std::size_t) c].data();
+        if (c == 1 && copySecond)
+        {
+            smoothReduction[1].copyState (smoothReduction[0]);
+            smoothEnhance[1].copyState (smoothEnhance[0]);
+            std::copy (appliedReduction[0].begin(), appliedReduction[0].end(), r);
+            std::copy (appliedEnhance[0].begin(), appliedEnhance[0].end(), e);
+        }
+        else
+        {
+            // The targets stay as they are: a frame without an analysis uses them again.
+            const float* tr = targetReduction[(std::size_t) c].data();
+            const float* te = targetEnhance[(std::size_t) c].data();
+            for (int k = 0; k < numBins; ++k)
+            {
+                r[k] = tr[k] * (float) lambdaR;
+                e[k] = te[k] * (float) lambdaE;
+            }
+            const float* rSmooth = smoothReduction[(std::size_t) c].process (r, 400.0);
+            const float* eSmooth = smoothEnhance[(std::size_t) c].process (e, 200.0);
+            std::copy (rSmooth, rSmooth + numBins, r);
+            for (int k = 0; k < numBins; ++k) // the smoother keeps its own state
+                e[k] = (s.coordination && eSmooth[k] > 0.0f) ? eSmooth[k] * coordinationFactor (r[k]) : eSmooth[k];
+        }
+        std::complex<float>* X = spectra[c];
+        if (s.listenBand > 0) // hear only what is removed inside the chosen band
+        {
+            const float* listen = curves.listenWeight();
+            for (int k = 0; k < numBins; ++k)
+                X[k] *= listen[k] * (1.0f - fastExp2 (-0.16609640f * r[k]));
+        }
+        else if (s.monitor == MonitorMode::ReductionOnly)
+            for (int k = 0; k < numBins; ++k)
+                X[k] *= (float) (1.0 - dbToGain (-r[k]));
+        else if (s.monitor == MonitorMode::EnhancementOnly)
+            for (int k = 0; k < numBins; ++k)
+                X[k] *= (float) (dbToGain (-r[k]) * (dbToGain (e[k]) - 1.0));
+        else // Output, Delta
+            simd::kernels().applyGain (reinterpret_cast<float*> (X), e, r, numBins);
+        const float* own = powerOwn[(std::size_t) c].data();
+        float highest = 0.0f;
+        for (int k = 0; k < numBins; ++k)
+        {
+            const double p = own[k];
+            sumP += p; sumR += p * r[k]; sumE += p * e[k];
+            highest = std::max (highest, r[k]);
+        }
+        maxR = std::max (maxR, (double) highest);
+    }
+    if (! copySecond)
+        smoothersEqual = numChannels == 2 && targetsEqual && smoothReduction[0].distance (smoothReduction[1]) < 1.0e-4f && smoothEnhance[0].distance (smoothEnhance[1]) < 1.0e-4f;
+    tel.meanReductionDb = (float) (sumR / std::max (sumP, 1.0e-20));
+    tel.meanEnhanceDb = (float) (sumE / std::max (sumP, 1.0e-20));
+    tel.maxReductionDb = (float) maxR;
+    tel.transient = (float) analyzerLinked.transient();
+    tel.sibilance = (float) analyzerLinked.sibilance();
+    tel.brightnessDb = (float) analyzerLinked.brightnessDb();
+    tel.lambdaReduction = (float) lambdaR;
+    tel.lambdaEnhance = (float) lambdaE;
+    tel.exciterLevelDb = (float) (10.0 * std::log10 (std::max (exciterGain * exciterGain * kExciterMakeup * kExciterMakeup * exciterPower, 1.0e-24)
+                                                     / std::max (signalPower, 1.0e-24)));
+}
+
+bool SpectrairEngine::analysisDue (int numBins) noexcept
+{
+    // Band powers of this frame against those of the last analysed one: a rise of 6 dB in any band is an onset.
+    std::array<double, 4> now {};
+    bool onset = false;
+    if (analysisStride > 1)
+        for (std::size_t b = 0; b < now.size(); ++b)
+        {
+            for (int k = onsetEdges[b]; k < std::min (numBins, onsetEdges[b + 1]); ++k)
+                now[b] += powerLinked[(std::size_t) k];
+            onset = onset || (now[b] > 4.0 * onsetBands[b] && now[b] > 100.0 * silencePower);
+        }
+    if (++sinceAnalysis < analysisStride && ! onset)
+        return false;
+    sinceAnalysis = 0;
+    onsetBands = now;
+    return true;
+}
+
+void SpectrairEngine::analyseFrame (const std::complex<float>* const* spectra, int numChannels, int numBins, bool haveSidechain) noexcept
+{
+    const EngineSettings& s = settings;
+    const double drive = dbToPower (s.inputDriveDb);
+    const double link = clamp01 (s.link);
+    const double detail = clamp01 (s.detail);
+    const double persistTau = 0.15 + 1.05 * clamp01 (s.selectivity);
     const bool keyed = s.sidechain == SidechainMode::Key && haveSidechain;
     analyzerLinked.analyse (keyed ? powerSidechain.data() : powerLinked.data(), detail, persistTau, s.eventPersistence);
     const bool perChannel = link < 0.999 && numChannels > 1 && ! keyed;
@@ -243,41 +390,49 @@ void SpectrairEngine::processFrame (std::complex<float>* const* spectra, int num
     const bool unmask = s.sidechain == SidechainMode::Unmask && haveSidechain;
     if (unmask)
         analyzerSidechain.analyse (powerSidechain.data(), detail, persistTau, s.eventPersistence);
-    restorer.analyse (powerLinked.data()); // always: the detected cutoff is shown even when Restore is off
-    // Formant tracking (character preservation) for voices: Vocal Integrity and Hybrid modes.
-    const bool formantMode = s.formantProtection && (s.mode == ProcessingMode::VocalIntegrity || s.mode == ProcessingMode::Hybrid);
-    FormantProtection protection {};
-    if (formantMode)
     {
-        const float* tonal = analyzerLinked.tonality();
-        const float* pres = analyzerLinked.presence();
-        const double dfMain = fs / stft.fftSize();
-        const int v0 = std::max (1, (int) (100.0 / dfMain)), v1 = std::min (numBins - 1, (int) (2000.0 / dfMain));
-        double voiced = 0.0;
-        for (int k = v0; k <= v1; ++k)
-            voiced += (double) tonal[k] * pres[k];
-        formants.analyse (keyed ? powerSidechain.data() : powerLinked.data(), voiced / std::max (1, v1 - v0 + 1));
-        protection = { formants.mask(), formants.confidence() };
+        SPECTRAIR_SCOPE ("restore: detector");
+        restorer.analyse (powerLinked.data()); // always: the detected cutoff is shown even when Restore is off
     }
+    // Formant tracking (character preservation) for voices, Vocal Integrity and Hybrid modes, and the long
+    // analysis of the low band: about every 512 samples.
+    formantMode = s.formantProtection && (s.mode == ProcessingMode::VocalIntegrity || s.mode == ProcessingMode::Hybrid);
     if (++lowCounter >= lowEvery)
     {
         lowCounter = 0;
+        if (formantMode)
+            trackFormants (numChannels, keyed, drive);
+        SPECTRAIR_SCOPE ("low band (all)");
         runLowBandAnalysis (numChannels, keyed, drive, detail, persistTau);
     }
+    FormantProtection protection {};
+    if (formantMode)
+        protection = { formantMask.data(), formants.confidence() };
 
     // --- ZRCE / ZRCS: reduction targets (the low band from the long analysis) ---
     const float* audible = nullptr;
     const bool judge = s.audibleOnly > 0.0 && s.depth > 0.0;
     if (judge || learnCollector.running())
+    {
+        SPECTRAIR_SCOPE ("evidence");
         ResonanceControl::computeEvidence (analyzerLinked, s, evidence.data());
+    }
     learnCollector.collect (analyzerLinked, evidence.data(), s.lowHz, s.highHz);
     if (judge)
     {
-        masking.analyse (analyzerLinked, evidence.data());
+        SPECTRAIR_SCOPE ("masking");
+        if (++maskingCounter >= maskingEvery)
+        {
+            maskingCounter = 0;
+            masking.analyse (analyzerLinked, evidence.data());
+        }
         audible = masking.weight();
     }
-    ResonanceControl::computeTargets (analyzerLinked, s, curves, linkedReduction.data(), nullptr, protection, audible);
-    blendLowBand (linkedReduction.data());
+    {
+        SPECTRAIR_SCOPE ("targets");
+        ResonanceControl::computeTargets (analyzerLinked, s, curves, linkedReduction.data(), nullptr, protection, audible);
+        blendLowBand (linkedReduction.data());
+    }
     // Adaptive link (L/R): where the two channels carry the same signal (coherence near 1) independent
     // cuts would move the stereo image, so the link rises towards 1 there; where they differ, the user's
     // Link applies. link(k) = 1 - (1 - Link) (1 - coherence(k)), coherence from 150 ms smoothed spectra.
@@ -304,6 +459,7 @@ void SpectrairEngine::processFrame (std::complex<float>* const* spectra, int num
         float* r = targetReduction[(std::size_t) c].data();
         if (perChannel)
         {
+            SPECTRAIR_SCOPE ("targets (own)");
             ResonanceControl::computeTargets (analyzerOwn[(std::size_t) c], s, curves, scratch.data(), nullptr, protection, audible);
             blendLowBand (scratch.data());
             for (int k = 0; k < numBins; ++k)
@@ -338,6 +494,8 @@ void SpectrairEngine::processFrame (std::complex<float>* const* spectra, int num
     // to the targets (so that the budget sees what will be applied) and again to the smoothed gains
     // below (so that the frequency and time smoothing of the lift cannot refill a cut).
     airScale = SpectralAir::adaptiveScale (analyzerLinked, s);
+    {
+    SPECTRAIR_SCOPE ("air targets");
     SpectralAir::computeTargets (analyzerLinked, s, airScale, scratch.data());
     for (int c = 0; c < numChannels; ++c)
     {
@@ -345,6 +503,7 @@ void SpectrairEngine::processFrame (std::complex<float>* const* spectra, int num
         const float* r = targetReduction[(std::size_t) c].data();
         for (int k = 0; k < numBins; ++k)
             e[k] = scratch[(std::size_t) k] * (s.coordination ? coordinationFactor (r[k]) : 1.0f);
+    }
     }
 
     // Mid/Side balance: -1 works on the Mid only, +1 on the Side only.
@@ -375,53 +534,41 @@ void SpectrairEngine::processFrame (std::complex<float>* const* spectra, int num
                         * (s.coordination ? (1.0 - smoothstep (suppressedTarget, 0.5, 4.0)) : 1.0);
 
     // --- ZSB: budget (sets lambdaR, lambdaE) ---
-    computeBudget (numChannels, numBins);
-
-    // --- ZTCE + application ---
-    double sumP = 0.0, sumR = 0.0, sumE = 0.0, maxR = 0.0;
-    for (int c = 0; c < numChannels; ++c)
     {
-        float* tr = targetReduction[(std::size_t) c].data();
-        float* te = targetEnhance[(std::size_t) c].data();
-        for (int k = 0; k < numBins; ++k)
-        {
-            tr[k] *= (float) lambdaR;
-            te[k] *= (float) lambdaE;
-        }
-        const float* r = smoothReduction[(std::size_t) c].process (tr, 400.0);
-        const float* eSmooth = smoothEnhance[(std::size_t) c].process (te, 200.0);
-        std::copy (r, r + numBins, appliedReduction[(std::size_t) c].begin());
-        float* e = appliedEnhance[(std::size_t) c].data(); // the smoother keeps its own state
-        for (int k = 0; k < numBins; ++k)
-            e[k] = s.coordination ? eSmooth[k] * coordinationFactor (r[k]) : eSmooth[k];
-        std::complex<float>* X = spectra[c];
-        const float* listen = curves.listenWeight();
-        for (int k = 0; k < numBins; ++k)
-        {
-            if (s.listenBand > 0) // hear only what is removed inside the chosen band
-                X[k] *= listen[k] * (1.0f - fastExp2 (-0.16609640f * r[k]));
-            else switch (s.monitor)
-            {
-                case MonitorMode::ReductionOnly:   X[k] *= (float) (1.0 - dbToGain (-r[k])); break;
-                case MonitorMode::EnhancementOnly: X[k] *= (float) (dbToGain (-r[k]) * (dbToGain (e[k]) - 1.0)); break;
-                case MonitorMode::Output:
-                case MonitorMode::Delta:           X[k] *= fastExp2 (0.16609640f * (e[k] - r[k])); break; // 10^(dB/20)
-            }
-            const double p = powerOwn[(std::size_t) c][(std::size_t) k];
-            sumP += p; sumR += p * r[k]; sumE += p * e[k];
-            maxR = std::max (maxR, (double) r[k]);
-        }
+        SPECTRAIR_SCOPE ("budget");
+        computeBudget (numChannels, numBins);
     }
-    tel.meanReductionDb = (float) (sumR / std::max (sumP, 1.0e-20));
-    tel.meanEnhanceDb = (float) (sumE / std::max (sumP, 1.0e-20));
-    tel.maxReductionDb = (float) maxR;
-    tel.transient = (float) analyzerLinked.transient();
-    tel.sibilance = (float) analyzerLinked.sibilance();
-    tel.brightnessDb = (float) analyzerLinked.brightnessDb();
-    tel.lambdaReduction = (float) lambdaR;
-    tel.lambdaEnhance = (float) lambdaE;
-    tel.exciterLevelDb = (float) (10.0 * std::log10 (std::max (exciterGain * exciterGain * kExciterMakeup * kExciterMakeup * exciterPower, 1.0e-24)
-                                                     / std::max (signalPower, 1.0e-24)));
+
+    // Linked channels have one target: the second smoother then only takes over the state of the first.
+    targetsEqual = numChannels == 2 && ! perChannel && (s.stereo != StereoMode::MidSide || (s.msDepth == 0.0 && s.msAir == 0.0));
+}
+
+void SpectrairEngine::trackFormants (int numChannels, bool keyed, double drive) noexcept
+{
+    SPECTRAIR_SCOPE ("formants");
+    // The newest samples of the ring, i.e. the end of the current main frame.
+    const int nf = formantFft.size(), nl = (int) lowRing[0].size();
+    std::fill (formantPower.begin(), formantPower.end(), 0.0f);
+    for (int c = 0; c < (keyed ? 1 : numChannels); ++c)
+    {
+        const auto& ring = lowRing[keyed ? (std::size_t) kMaxChannels : (std::size_t) c];
+        int at = lowRingPos - nf;
+        if (at < 0) at += nl;
+        for (int i = 0; i < nf; ++i)
+        {
+            lowFrame[(std::size_t) i] = ring[(std::size_t) at] * formantWindow[(std::size_t) i];
+            if (++at == nl) at = 0;
+        }
+        formantFft.forward (lowFrame.data(), lowSpectrum.data());
+        for (int k = 0; k <= nf / 2; ++k)
+            formantPower[(std::size_t) k] = std::max (formantPower[(std::size_t) k], (float) (std::norm (lowSpectrum[(std::size_t) k]) * drive));
+    }
+    formants.analyse (formantPower.data());
+    const double dfMain = fs / stft.fftSize(), dfLow = analyzerLow.binHz();
+    for (int k = 0; k < (int) formantMask.size(); ++k)
+        formantMask[(std::size_t) k] = formants.protectionAt (k * dfMain);
+    for (int k = 0; k < analyzerLow.numBins(); ++k)
+        formantMaskLow[(std::size_t) k] = formants.protectionAt (k * dfLow);
 }
 
 void SpectrairEngine::runLowBandAnalysis (int numChannels, bool keyed, double drive, double detail, double persistTau) noexcept
@@ -437,7 +584,10 @@ void SpectrairEngine::runLowBandAnalysis (int numChannels, bool keyed, double dr
             if (idx >= nl) idx -= nl;
             lowFrame[(std::size_t) i] = ring[(std::size_t) idx] * lowWindow[(std::size_t) i];
         }
-        lowFft.forward (lowFrame.data(), lowSpectrum.data());
+        {
+            SPECTRAIR_SCOPE ("low band: FFT");
+            lowFft.forward (lowFrame.data(), lowSpectrum.data());
+        }
         for (int k = 0; k < nLow; ++k)
             lowPower[(std::size_t) k] = std::max (lowPower[(std::size_t) k], (float) (std::norm (lowSpectrum[(std::size_t) k]) * drive));
     };
@@ -447,14 +597,9 @@ void SpectrairEngine::runLowBandAnalysis (int numChannels, bool keyed, double dr
         for (int c = 0; c < numChannels; ++c)
             accumulate (lowRing[(std::size_t) c]);
     analyzerLow.analyse (lowPower.data(), detail, persistTau, settings.eventPersistence);
-    const bool formantMode = settings.formantProtection && (settings.mode == ProcessingMode::VocalIntegrity || settings.mode == ProcessingMode::Hybrid);
     FormantProtection protection {};
     if (formantMode)
-    {
-        for (int k = 0; k < nLow; ++k)
-            formantMaskLow[(std::size_t) k] = formants.protectionAt (k * analyzerLow.binHz());
         protection = { formantMaskLow.data(), formants.confidence() };
-    }
     const float* audible = nullptr;
     if (settings.audibleOnly > 0.0 && settings.depth > 0.0)
     {
@@ -554,7 +699,7 @@ void SpectrairEngine::computeBudget (int numChannels, int numBins) noexcept
         }
     }
     // Smooth the scales: fast when tightening (about 2 frames), slow when relaxing (about 0.4 s).
-    const double frameRate = fs / stft.hopSize();
+    const double frameRate = analysisRate;
     const double aFast = onePoleCoefficient (2.0 / frameRate, frameRate), aSlow = onePoleCoefficient (0.4, frameRate);
     lambdaE = targetE + ((targetE < lambdaE) ? aFast : aSlow) * (lambdaE - targetE);
     lambdaR = targetR + ((targetR < lambdaR) ? aFast : aSlow) * (lambdaR - targetR);
@@ -631,26 +776,36 @@ void SpectrairEngine::process (float* const* io, int numChannels, int numSamples
             stft.process (sub, numChannels, run, *this, sidechainActive ? scSub : nullptr, sidechainActive ? 1 : 0);
 
             // Harmonic generator on the processed signal (parallel, harmonics only), main path delayed to match.
-            for (int i = done; i < done + run; ++i)
+            SPECTRAIR_SCOPE ("samples: harmonics");
+            const bool restoring = restorer.active() && s.listenBand == 0;
             {
-                exciterGain = exciterGainTarget + aExciterGain * (exciterGain - exciterGainTarget);
-                float restored[kMaxChannels] {};
-                if (restorer.active() && s.listenBand == 0)
-                {
-                    float in[kMaxChannels] {};
-                    for (int c = 0; c < numChannels; ++c)
-                        in[c] = ch[c][i];
-                    restorer.process (in, restored, numChannels);
-                }
+                const float* in[kMaxChannels] {};
+                float* harmonicsOut[kMaxChannels] {};
+                float* restoredOut[kMaxChannels] {};
                 for (int c = 0; c < numChannels; ++c)
                 {
-                    const float x = ch[c][i];
-                    const float h = exciter.process (c, x);
-                    const float dly = mainDelay.process (c, x);
+                    in[c] = ch[c] + done;
+                    harmonicsOut[c] = harmonics[(std::size_t) c].data();
+                    restoredOut[c] = restored[(std::size_t) c].data();
+                }
+                if (exciterRunning)
+                    exciter.process (in, harmonicsOut, numChannels, run);
+                if (restoring)
+                    restorer.process (in, restoredOut, numChannels, run);
+            }
+            const bool generatedHeard = s.monitor != MonitorMode::ReductionOnly && s.listenBand == 0;
+            for (int i = 0; i < run; ++i)
+            {
+                exciterGain = exciterGainTarget + aExciterGain * (exciterGain - exciterGainTarget);
+                const float g = (float) (exciterGain * kExciterMakeup);
+                for (int c = 0; c < numChannels; ++c)
+                {
+                    const float h = exciterRunning ? harmonics[(std::size_t) c][(std::size_t) i] : 0.0f;
+                    const float dly = mainDelay.process (c, ch[c][done + i]);
                     exciterPower = (double) h * h + aPower * (exciterPower - (double) h * h);
                     signalPower = (double) dly * dly + aPower * (signalPower - (double) dly * dly);
-                    const float hScaled = (float) airChannel[(std::size_t) c] * ((float) (exciterGain * kExciterMakeup) * h + restored[c]);
-                    ch[c][i] = (s.monitor == MonitorMode::ReductionOnly || s.listenBand > 0) ? dly : dly + hScaled;
+                    const float generated = (float) airChannel[(std::size_t) c] * (g * h + (restoring ? restored[(std::size_t) c][(std::size_t) i] : 0.0f));
+                    ch[c][done + i] = generatedHeard ? dly + generated : dly;
                 }
                 mainDelay.advance();
             }
@@ -665,32 +820,46 @@ void SpectrairEngine::process (float* const* io, int numChannels, int numSamples
             }
 
         // Dry path (latency compensated), mix, gain match, output, monitoring.
+        SPECTRAIR_SCOPE ("samples: output stage");
         const double outGain = dbToGain (s.outputDb);
         const double mix = clamp01 (s.mix);
         const double ceilingGain = dbToGain (std::min (0.0, s.limiterCeilingDb));
+        const bool output = s.monitor == MonitorMode::Output && s.listenBand == 0;
+        const bool match = s.gainMatch && output;
+        if (match && ! matching)
+        {
+            for (auto& k : kWet)
+                k.reset();
+            gainMatchDry = gainMatchWet = 0.0;
+            matchWarmup = (int) (0.1 * fs); // the weighting filters settle before anything is averaged
+        }
+        matching = match;
         for (int i = 0; i < len; ++i)
         {
-            double eDry = 0.0, eWet = 0.0;
             float dryS[kMaxChannels] {}, frame[kMaxChannels] {};
             for (int c = 0; c < numChannels; ++c)
-            {
                 dryS[c] = dryDelay.process (c, dryBuffer[(std::size_t) c][(std::size_t) i]);
-                const double kd = kDry[(std::size_t) c].process (dryS[c]), kw = kWet[(std::size_t) c].process (ch[c][i]);
-                eDry += kd * kd;
-                eWet += kw * kw;
-            }
             dryDelay.advance();
-            meterIn.process (dryS, numChannels);
-            // Gain match on K-weighted energy (BS.1770), i.e. at equal loudness; held below -70 LUFS.
-            if (eDry > 0.0 || gainMatchDry > 0.0)
-            {
-                gainMatchDry = eDry + aGainMatch * (gainMatchDry - eDry);
-                gainMatchWet = eWet + aGainMatch * (gainMatchWet - eWet);
-            }
-            const bool output = s.monitor == MonitorMode::Output && s.listenBand == 0;
+            const double eDry = meterIn.process (dryS, numChannels); // K-weighted energy of the dry side
             double matchTarget = 1.0;
-            if (s.gainMatch && output)
+            if (match)
+            {
+                // Gain match on K-weighted energy (BS.1770), i.e. at equal loudness; held below -70 LUFS.
+                double eWet = 0.0;
+                for (int c = 0; c < numChannels; ++c)
+                {
+                    const double kw = kWet[(std::size_t) c].process (ch[c][i]);
+                    eWet += kw * kw;
+                }
+                if (matchWarmup > 0)
+                    --matchWarmup;
+                else if (eDry > 0.0 || gainMatchDry > 0.0)
+                {
+                    gainMatchDry = eDry + aGainMatch * (gainMatchDry - eDry);
+                    gainMatchWet = eWet + aGainMatch * (gainMatchWet - eWet);
+                }
                 matchTarget = gainMatchDry > 1.2e-7 ? std::clamp (std::sqrt (gainMatchDry / (gainMatchWet + 1.0e-12)), 0.25, 4.0) : gainMatchState;
+            }
             gainMatchState = matchTarget + aGainMatchApply * (gainMatchState - matchTarget);
             for (int c = 0; c < numChannels; ++c)
             {

@@ -490,14 +490,18 @@ TEST_CASE ("The formant tracker finds the formants of a synthetic vowel", "[engi
     std::vector<std::complex<float>> spec ((std::size_t) N / 2 + 1);
     std::vector<float> power ((std::size_t) N / 2 + 1);
     for (int i = 0; i < N; ++i)
-        frame[(std::size_t) i] = (float) (x[(std::size_t) (n / 2 + i)] * std::sqrt (0.5 - 0.5 * std::cos (2.0 * kPi * i / N)));
+        frame[(std::size_t) i] = (float) (x[(std::size_t) (n / 2 + i)] * (0.5 - 0.5 * std::cos (2.0 * kPi * i / N)));
     fft.forward (frame.data(), spec.data());
+    double mean = 0.0;
     for (std::size_t k = 0; k < power.size(); ++k)
+    {
         power[k] = std::norm (spec[k]);
+        mean += power[k] / (double) power.size();
+    }
     FormantTracker t;
     t.prepare (fs, N, N / 4);
     for (int i = 0; i < 40; ++i)
-        t.analyse (power.data(), 0.9);
+        t.analyse (power.data());
     INFO ("f0 " << f0 << ": " << t.numFormants() << " formants: " << t.formantHz (0) << ", " << t.formantHz (1) << ", " << t.formantHz (2)
           << " Hz, confidence " << t.confidence());
     REQUIRE (t.numFormants() >= 2);
@@ -506,9 +510,15 @@ TEST_CASE ("The formant tracker finds the formants of a synthetic vowel", "[engi
     CHECK (std::abs (t.formantHz (0) - 730.0) < f0 / 4.0 + 60.0);
     CHECK (t.protectionAt (730.0) > 0.7f);
     CHECK (t.protectionAt (5000.0) == 0.0f);
-    // Not a voice: no confidence, no protection.
+    // Noise is not a voice: no confidence, no protection.
+    std::mt19937 rng (3);
+    std::exponential_distribution<double> e (1.0);
     for (int i = 0; i < 200; ++i)
-        t.analyse (power.data(), 0.1);
+    {
+        for (auto& p : power)
+            p = (float) (mean * e (rng));
+        t.analyse (power.data());
+    }
     CHECK (t.confidence() < 0.05);
     CHECK (t.protectionAt (730.0) < 0.05f);
 }
@@ -751,4 +761,81 @@ TEST_CASE ("Delta monitoring outputs exactly the processed minus the delayed dry
     for (int i = lat; i < (int) x.size(); ++i)
         maxErr = std::max (maxErr, (double) std::abs (delta[0][(std::size_t) i] - (out[0][(std::size_t) i] - x[(std::size_t) (i - lat)])));
     REQUIRE (maxErr < 1.0e-6);
+}
+
+TEST_CASE ("Eco analyses every other frame, catches onsets and does not depend on the block size", "[engine][eco]")
+{
+    const double fs = 48000.0;
+    const int n = (int) (4.0 * fs);
+    auto x = withResonance (harmonicTone (200.0, n, fs, -6.0, 0.3), 3000.0, 12.0, 15.0, fs);
+    EngineSettings s;
+    s.mode = ProcessingMode::SpectralControl;
+    s.depth = 1.0; s.sensitivity = 0.6;
+    auto atResonance = [&] (QualityMode q, int block, std::vector<float>* out = nullptr) {
+        s.quality = q;
+        SpectrairEngine e;
+        const auto y = run (x, fs, s, block, 1, nullptr, &e);
+        if (out != nullptr) *out = y[0];
+        std::vector<float> aligned (y[0].begin() + e.latencySamples(), y[0].end()), ref (x.begin(), x.end() - e.latencySamples());
+        return levelAt (aligned, (int) (2.0 * fs), 3000.0, fs) - levelAt (ref, (int) (2.0 * fs), 3000.0, fs);
+    };
+    std::vector<float> a, b;
+    const double eco = atResonance (QualityMode::Eco, 512, &a), balanced = atResonance (QualityMode::Balanced, 512);
+    INFO ("Eco " << eco << " dB, Balanced " << balanced << " dB");
+    CHECK (std::abs (eco - balanced) < 1.5);
+    atResonance (QualityMode::Eco, 37, &b);
+    double d = 0.0;
+    for (std::size_t i = 0; i < a.size(); ++i) d = std::max (d, (double) std::abs (a[i] - b[i]));
+    CHECK (d < 1.0e-6);
+    // A burst that starts anywhere in the two-frame cycle is analysed in the frame that shows it: the display
+    // (and with it the reduction) must follow within one frame whatever the phase.
+    for (int offset : { 0, 256, 512, 768 })
+    {
+        SpectrairEngine e;
+        e.prepare (fs, 256, 1, QualityMode::Eco);
+        s.quality = QualityMode::Eco;
+        e.setSettings (s);
+        std::vector<float> block (256);
+        const int start = 40 * 512 + offset;
+        int seen = -1;
+        for (int at = 0; at < start + 4096 && seen < 0; at += 256)
+        {
+            for (int i = 0; i < 256; ++i)
+                block[(std::size_t) i] = at + i >= start ? 0.3f * (float) std::sin (kTwoPi * 1000.0 * (at + i) / fs) : 0.0f;
+            float* io[1] = { block.data() };
+            e.process (io, 1, 256);
+            if (e.linkedAnalysis().levelDb()[21] - e.linkedAnalysis().fullScaleDb() > -40.0)
+                seen = at + 256 - start;
+        }
+        INFO ("burst offset " << offset << ": analysed " << seen << " samples after its start");
+        CHECK (seen > 0);
+        CHECK (seen <= 1024);
+    }
+}
+
+TEST_CASE ("Silence rests, sound resumes, and the output stays silent in between", "[engine][silence]")
+{
+    const double fs = 48000.0;
+    const int sound = (int) (2.0 * fs), pause = (int) (3.0 * fs), n = 2 * sound + pause;
+    const auto tone = withResonance (harmonicTone (200.0, sound, fs, -6.0, 0.3), 3000.0, 12.0, 15.0, fs);
+    std::vector<float> x ((std::size_t) n, 0.0f);
+    std::copy (tone.begin(), tone.end(), x.begin());
+    std::copy (tone.begin(), tone.end(), x.begin() + sound + pause);
+    EngineSettings s;
+    s.depth = 1.0; s.sensitivity = 0.6; s.midAir = 0.5; s.harmonicDensity = 0.5; s.quality = GENERATE (QualityMode::Eco, QualityMode::Balanced, QualityMode::LowLatency);
+    SpectrairEngine e;
+    const auto y = run (x, fs, s, 480, 1, nullptr, &e)[0];
+    const int lat = e.latencySamples();
+    double inPause = 0.0;
+    for (int i = sound + (int) (0.5 * fs); i < sound + pause; ++i)
+        inPause = std::max (inPause, (double) std::abs (y[(std::size_t) i]));
+    CHECK (inPause < 1.0e-6);
+    // The second time the resonance is cut like the first (the long-term evidence survives the pause).
+    auto cut = [&] (int start) {
+        std::vector<float> in (tone.begin() + (int) (1.0 * fs), tone.begin() + (int) (1.8 * fs)), out (y.begin() + start + lat + (int) (1.0 * fs), y.begin() + start + lat + (int) (1.8 * fs));
+        return levelAt (out, 0, 3000.0, fs) - levelAt (in, 0, 3000.0, fs);
+    };
+    INFO ("quality " << (int) s.quality << ": cut before the pause " << cut (0) << " dB, after it " << cut (sound + pause) << " dB");
+    CHECK (cut (0) < -2.0);
+    CHECK (cut (sound + pause) < cut (0) + 0.5);
 }

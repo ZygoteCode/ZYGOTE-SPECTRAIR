@@ -3,6 +3,7 @@
 #include "DSP/Filtering/Biquad.h"
 #include "Engine/ZHRE/HarmonicExciter.h"
 
+#include <array>
 #include <vector>
 
 namespace spectrair
@@ -34,8 +35,8 @@ public:
 
     /** Once per frame: power spectrum of the input (fftSize / 2 + 1 bins, FFT scale). */
     void analyse (const float* power) noexcept;
-    /** One sample of every channel; adds nothing itself: out receives the generated content. */
-    void process (const float* in, float* out, int numChannels) noexcept;
+    /** n samples of every channel; adds nothing itself: out receives the generated content. */
+    void process (const float* const* in, float* const* out, int numChannels, int n) noexcept;
 
     [[nodiscard]] bool active() const noexcept { return amount > 0.0 && (cutoff > 0.0 || gain > 1.0e-4); }
     /** Cutoff in use (0: none) and the one found by the detector (0: none). */
@@ -54,5 +55,6 @@ private:
     std::vector<int> firstBin, lastBin;
     HarmonicExciter generator;
     std::vector<Biquad> sourceHp;
+    std::array<double, 64> sourceHistory {}; // source power at every sample of the current piece
 };
 } // namespace spectrair

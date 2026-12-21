@@ -11,6 +11,14 @@ void RealFft::prepare (int order)
     assert (order >= 2 && order <= 16);
     n = 1 << order;
     half = n / 2;
+    fast = (half >= 32 && simd::kernels().realForward != nullptr) ? &simd::kernels() : nullptr;
+    if (fast != nullptr)
+    {
+        fastTwiddles.assign ((std::size_t) simd::twiddleCount (half), 0.0f);
+        simd::fillTwiddles (half, fastTwiddles.data());
+        fastScratch.assign ((std::size_t) (4 * half), 0.0f);
+        return;
+    }
     work.assign ((std::size_t) half, {});
     twiddleHalf.resize ((std::size_t) std::max (1, half / 2));
     for (int j = 0; j < (int) twiddleHalf.size(); ++j)
@@ -68,6 +76,11 @@ void RealFft::transformHalf (std::complex<float>* data, bool inverse) noexcept
 
 void RealFft::forward (const float* time, std::complex<float>* spectrum) noexcept
 {
+    if (fast != nullptr)
+    {
+        fast->realForward (time, reinterpret_cast<float*> (spectrum), half, fastTwiddles.data(), fastScratch.data());
+        return;
+    }
     for (int m = 0; m < half; ++m)
         work[(std::size_t) m] = { time[2 * m], time[2 * m + 1] };
     transformHalf (work.data(), false);
@@ -88,6 +101,11 @@ void RealFft::forward (const float* time, std::complex<float>* spectrum) noexcep
 
 void RealFft::inverse (const std::complex<float>* spectrum, float* time) noexcept
 {
+    if (fast != nullptr)
+    {
+        fast->realInverse (reinterpret_cast<const float*> (spectrum), time, half, fastTwiddles.data(), fastScratch.data());
+        return;
+    }
     const std::complex<float> j (0.0f, 1.0f);
     for (int k = 0; k < half; ++k)
     {

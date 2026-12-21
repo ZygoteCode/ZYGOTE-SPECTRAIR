@@ -1,5 +1,7 @@
 #pragma once
 
+#include "DSP/Simd/Kernels.h"
+
 #include <complex>
 #include <vector>
 
@@ -10,6 +12,8 @@ namespace spectrair
     FFT" factorisation). Spectra are N/2 + 1 complex bins, X[k] = sum_n x[n] e^{-j 2 pi k n / N}
     (unnormalised); inverse() includes the 1/N factor, so inverse(forward(x)) = x.
 
+    From N = 64 on, CPUs with AVX2 and FMA use a radix-4 Stockham version of the same factorisation
+    (Simd/KernelsAvx2.cpp); this portable code is the fallback and the reference of the tests.
     All storage is allocated by prepare(); forward() and inverse() never allocate. */
 class RealFft
 {
@@ -31,5 +35,7 @@ private:
     std::vector<std::complex<float>> twiddleHalf; // e^{-j 2 pi j / (N/2)}, j < N/4
     std::vector<std::complex<float>> twiddlePost; // e^{-j 2 pi k / N}, k <= N/2
     std::vector<int> bitReverse;                  // N/2
+    const simd::Kernels* fast = nullptr;          // vectorised path, chosen by prepare()
+    std::vector<float> fastTwiddles, fastScratch;
 };
 } // namespace spectrair

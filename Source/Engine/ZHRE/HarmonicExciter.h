@@ -2,6 +2,8 @@
 
 #include "DSP/Filtering/Biquad.h"
 #include "DSP/Filtering/Resampler2x.h"
+#include "DSP/Simd/Kernels.h"
+#include "DSP/Simd/Lanes.h"
 
 #include <vector>
 
@@ -42,15 +44,16 @@ class HarmonicExciter
 public:
     /** longFilters: 127-tap outer filter (no aliasing up to Nyquist); short: 63 taps for low latency, whose
         transition band lets some aliasing through above 20 kHz only. */
-    void prepare (double sampleRate, int maxChannels, bool longFilters);
+    void prepare (double sampleRate, bool longFilters);
     void reset() noexcept;
 
     /** drive01: 0..1 (1..10x into the shaper); timbre01: 0 odd .. 1 even harmonics; outputHz <= 0: 1.6 x source;
         steep: 4th-order output high-pass. Cheap when nothing changed. */
     void setParameters (double drive01, double sourceHz, double timbre01, double outputHz = 0.0, bool steep = false) noexcept;
 
-    /** Processes one sample of channel c and returns the generated harmonics (unit gain reference). */
-    [[nodiscard]] float process (int c, float x) noexcept;
+    /** n samples of one or two channels: out receives the generated harmonics (unit gain reference); in and out
+        may alias. The result does not depend on how the signal is cut into blocks. */
+    void process (const float* const* in, float* const* out, int numChannels, int n) noexcept;
 
     [[nodiscard]] static constexpr int latencySamples (bool longFilters) noexcept
     {
@@ -62,30 +65,47 @@ public:
     static constexpr double kMaxBias = 0.6;   // tanh''' vanishes near 0.66: even harmonics dominate
 
 private:
-    struct Channel
+    static constexpr int kChunk = 64;                        // input samples per pass
+    static constexpr int kOuterHalf = (kOuterTapsLong - 1) / 2, kInnerHalf = (kInnerTaps - 1) / 2;
+    static constexpr int kProducts = 14;                     // 4 output / regressor + 10 regressor products
+    struct Filters                                           // non-recursive part, per channel
     {
-        Biquad hpIn, hpOut, hpOut2, lpOut;
-        Biquad regHp[kRegressors - 1];
-        Upsampler2x upOuter, upInner;
-        Downsampler2x downOuter, downInner, downRef;
-        float delayedY = 0.0f, delayedR = 0.0f;    // one 2x sample: makes the total latency an integer
+        FirHistory<kOuterHalf, kChunk> input, outEven, outOdd;                     // 1x
+        FirHistory<kInnerHalf, 2 * kChunk> driven, yEven, yOdd, rEven, rOdd;       // 2x
         double prevU = 0.0, prevF = 0.0;
-        double rgg[kRegressors][kRegressors] {};   // running regressor correlations (upper triangle),
-        double ryg[kRegressors] {};                // running output / regressor correlations,
-        double rgg2[kRegressors][kRegressors] {};  // each through two one-pole stages: the ripple of
-        double ryg2[kRegressors] {};               // the products must not alias at the solve rate
-        double k[kRegressors] {};                  // current fit
-        double kStep[kRegressors] {};              // per-sample ramp towards the latest solution
+    };
+    struct Section // one biquad for both channels
+    {
+        Biquad::Coefficients c;
+        Lanes z1, z2;
+        [[nodiscard]] Lanes process (Lanes x) noexcept
+        {
+            const Lanes y = Lanes (c.b0) * x + z1;
+            z1 = Lanes (c.b1) * x - Lanes (c.a1) * y + z2;
+            z2 = Lanes (c.b2) * x - Lanes (c.a2) * y;
+            return y;
+        }
+    };
+    struct Recursive                                         // both channels side by side
+    {
+        Section hpIn, hpOut, hpOut2, lpOut, regHp[kRegressors - 1];
+        Lanes delayedY, delayedR;                  // one 2x sample: makes the total latency an integer
+        Lanes corr[kProducts], corr2[kProducts];   // running correlations, through two one-pole stages: the ripple
+                                                   // of the products must not alias at the solve rate
+        Lanes k[kRegressors], kStep[kRegressors];  // current fit, and its ramp towards the latest solution
         int solveCountdown = 0;
     };
-    static void solveFit (Channel& ch) noexcept;
-    [[nodiscard]] double decorrelate (Channel& ch, double y, double r) const noexcept;
+    void processChunk (const float* const* in, float* const* out, int numChannels, int at, int n) noexcept;
+    void solveFit() noexcept;
+    [[nodiscard]] Lanes decorrelate (Lanes y, Lanes r) noexcept;
     [[nodiscard]] double antiderivative (double v) const noexcept;
 
     double fs = 48000.0, drive = 1.0, bias = 0.15, tanhBias = 0.0, linearSlope = 1.0, corrCoef = 0.0;
     double srcHz = 0.0, outHz = 0.0, drive01Set = -1.0, timbreSet = -1.0;
     bool steepOut = false;
     Fir2x outer, inner;
-    std::vector<Channel> channels;
+    const simd::Kernels* simdKernels = &simd::portableKernels();
+    std::array<Filters, 2> filters;
+    Recursive rec;
 };
 } // namespace spectrair

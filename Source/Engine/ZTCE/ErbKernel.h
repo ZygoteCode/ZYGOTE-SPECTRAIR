@@ -1,6 +1,7 @@
 #pragma once
 
 #include "DSP/Psychoacoustics/ErbScale.h"
+#include "DSP/Simd/Kernels.h"
 
 #include <algorithm>
 #include <cmath>
@@ -43,24 +44,29 @@ public:
             offsets[(std::size_t) k] = (int) first;
         }
         n = numBins;
+        simdKernels = &simd::kernels();
     }
 
-    /** out[k] = sum_j w_kj in[j]. in and out must not alias. */
-    void apply (const float* in, float* out) const noexcept
+    /** out[k] = sum_j w_kj in[j]. in and out must not alias. Returns false when in (and so out) is all zero. */
+    bool apply (const float* in, float* out) const noexcept
     {
-        for (int k = 0; k < n; ++k)
-        {
-            const float* w = weights.data() + offsets[(std::size_t) k];
-            const float* x = in + starts[(std::size_t) k];
-            float acc = 0.0f;
-            for (int i = 0; i < lengths[(std::size_t) k]; ++i)
-                acc += w[i] * x[i];
-            out[k] = acc;
-        }
+        // Curves are zero outside the processed range: only the bins whose window reaches it are worth computing.
+        int first = 0, last = n - 1;
+        while (first < n && in[first] == 0.0f) ++first;
+        while (last > first && in[last] == 0.0f) --last;
+        std::fill (out, out + n, 0.0f);
+        if (first == n)
+            return false;
+        int k0 = 0, k1 = n - 1;
+        while (starts[(std::size_t) k0] + lengths[(std::size_t) k0] <= first) ++k0;
+        while (starts[(std::size_t) k1] > last) --k1;
+        simdKernels->sparse (in, out + k0, starts.data() + k0, lengths.data() + k0, offsets.data() + k0, weights.data(), k1 - k0 + 1);
+        return true;
     }
 
 private:
     int n = 0;
+    const simd::Kernels* simdKernels = &simd::portableKernels();
     std::vector<int> starts, lengths, offsets;
     std::vector<float> weights;
 };

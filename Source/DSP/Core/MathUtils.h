@@ -60,10 +60,11 @@ inline constexpr double kPowerFloor = 1.0e-20;
 [[nodiscard]] inline float fastExp2 (float x) noexcept
 {
     x = std::clamp (x, -126.0f, 126.0f);
-    const float fi = std::floor (x);
-    const float f = x - fi;
+    int i = (int) x;            // floor without a library call (SSE2 has no rounding instruction)
+    i -= (x < (float) i) ? 1 : 0;
+    const float f = x - (float) i;
     const float p = 0.999999896f + f * (0.69315462f + f * (0.24014077f + f * (0.0558632827f + f * (0.00894621467f + f * 0.00189510729f))));
-    std::uint32_t bits = (std::uint32_t) ((int) fi + 127) << 23;
+    std::uint32_t bits = (std::uint32_t) (i + 127) << 23;
     float sc;
     std::memcpy (&sc, &bits, sizeof sc);
     return sc * p;

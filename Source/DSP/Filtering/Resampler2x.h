@@ -3,6 +3,7 @@
 #include "DSP/Core/MathUtils.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <vector>
 
@@ -78,9 +79,12 @@ struct Fir2x
         }
         for (int i = 0; i < taps; ++i)
             h[(std::size_t) i] = (float) (d[(std::size_t) i] / sum);
-        even.clear(); odd.clear();
-        for (int i = 0; i < taps; ++i) // polyphase branches of the interpolator (gain 2)
+        even.clear(); odd.clear(); evenDown.clear(); oddDown.clear();
+        for (int i = 0; i < taps; ++i) // polyphase branches: interpolator (gain 2) and decimator (gain 1)
+        {
             (i % 2 == 0 ? even : odd).push_back (2.0f * h[(std::size_t) i]);
+            (i % 2 == 0 ? evenDown : oddDown).push_back (h[(std::size_t) i]);
+        }
     }
     static double besselI0 (double x)
     {
@@ -93,10 +97,27 @@ struct Fir2x
         return sum;
     }
     int taps = 0;
-    std::vector<float> h, even, odd; // symmetric, so the dot product may run in either direction
+    std::vector<float> h, even, odd, evenDown, oddDown; // symmetric: the dot product may run in either direction
 };
 
-/** One low-rate sample in, two high-rate samples out. */
+/** Block history for FIR filters: the last `keep` samples of the previous blocks, then the current block. */
+template <int keep, int block>
+class FirHistory
+{
+public:
+    void reset() noexcept { data.fill (0.0f); }
+    /** Where the current block goes (at most `block` samples). */
+    [[nodiscard]] float* input() noexcept { return data.data() + keep; }
+    /** The sample `keep - back` before the block's first one: start of a window that looks `back` samples back. */
+    [[nodiscard]] const float* from (int back) const noexcept { return data.data() + keep - back; }
+    /** After a block of n samples: keeps its tail for the next one. */
+    void advance (int n) noexcept { std::copy (data.begin() + n, data.begin() + n + keep, data.begin()); }
+
+private:
+    std::array<float, (std::size_t) (keep + block)> data {};
+};
+
+/** One low-rate sample in, two high-rate samples out (sample by sample: tests and reference). */
 class Upsampler2x
 {
 public:
@@ -114,7 +135,7 @@ private:
     SlidingWindow window;
 };
 
-/** Two high-rate samples in, one low-rate sample out (aligned with the first of the pair). */
+/** Two high-rate samples in, one low-rate sample out, aligned with the first of the pair (sample by sample). */
 class Downsampler2x
 {
 public:

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "DSP/Simd/Kernels.h"
 #include "Engine/ZTCE/ErbKernel.h"
 
 #include <array>
@@ -107,8 +108,6 @@ private:
     std::vector<float> log2Freq, regionDb;
     std::vector<int> peaks, bandOf, bandStart, tonalHalf;
     std::vector<double> prefixLog, prefixLin;
-    static constexpr int kGaussTable = 512;          // exp(-0.5 x^2) for x in [0, 3]
-    std::array<float, kGaussTable + 2> gaussTable {};
     std::vector<float> peakLevel, peakErb, peakWeight, peakQuality;
     int numBands = 0;
     double fluxMean = 0.0, transientValue = 0.0, sibilanceValue = 0.0;
@@ -120,7 +119,9 @@ private:
     double gridZ0 = 0.0;
     std::vector<float> gridEnv, gridWeight;
     BumpScale narrowScale, wideScale;
-    float bumpMemory = 1.0f; // frames
+    float bumpMemory = 1.0f;            // frames
+    int bumpEvery = 1, bumpCounter = 0; // the long-term averages take one frame of every bumpEvery
+    const simd::Kernels* simdKernels = &simd::portableKernels();
     std::vector<float> excessWide, excessWidePers, excessStatic, excessStaticPers;
     std::vector<double> gS0, gS1, gS2, gT0, gT1;
     std::vector<int> envPeaks;

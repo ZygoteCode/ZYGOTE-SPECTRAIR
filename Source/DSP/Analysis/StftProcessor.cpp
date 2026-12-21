@@ -1,4 +1,5 @@
 #include "DSP/Analysis/StftProcessor.h"
+#include "DSP/Core/Profile.h"
 #include "DSP/Core/Windows.h"
 
 #include <algorithm>
@@ -47,6 +48,7 @@ void StftProcessor::reset() noexcept
 
 void StftProcessor::runFrame (int numChannels, int numAnalysis, Client& client) noexcept
 {
+    SPECTRAIR_SCOPE ("frame (all)");
     // Oldest sample of the frame sits right after the newest one (pos) in each ring.
     for (int c = 0; c < numChannels; ++c)
     {
@@ -62,7 +64,10 @@ void StftProcessor::runFrame (int numChannels, int numAnalysis, Client& client) 
             frame[(std::size_t) i] = in[(pos + 1 + i) & mask] * win[(std::size_t) i];
         fft.forward (frame.data(), analysisSpectra[(std::size_t) a].data());
     }
-    client.processFrame (spectrumPointers.data(), numChannels, analysisPointers.data(), numAnalysis, numBins());
+    {
+        SPECTRAIR_SCOPE ("frame: engine");
+        client.processFrame (spectrumPointers.data(), numChannels, analysisPointers.data(), numAnalysis, numBins());
+    }
     for (int c = 0; c < numChannels; ++c)
     {
         fft.inverse (spectra[(std::size_t) c].data(), frame.data());

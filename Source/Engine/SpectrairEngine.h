@@ -105,6 +105,12 @@ public:
 private:
     void processFrame (std::complex<float>* const* spectra, int numChannels,
                        const std::complex<float>* const* analysis, int numAnalysis, int numBins) noexcept override;
+    /** ZAPE .. ZSB for the frame whose power spectra are in powerOwn / powerLinked / powerSidechain: fills the
+        targets, the air scale, the generator's gain target and the budget. */
+    void analyseFrame (const std::complex<float>* const* spectra, int numChannels, int numBins, bool haveSidechain) noexcept;
+    /** Eco analyses every other frame; an onset in between is analysed at once. */
+    [[nodiscard]] bool analysisDue (int numBins) noexcept;
+    void trackFormants (int numChannels, bool keyed, double drive) noexcept;
     void computeBudget (int numChannels, int numBins) noexcept;
     void runLowBandAnalysis (int numChannels, bool keyed, double drive, double detail, double persistTau) noexcept;
     void blendLowBand (float* reduction) const noexcept;
@@ -117,17 +123,30 @@ private:
     SpectralAnalyzer analyzerLinked, analyzerSidechain;
     std::array<SpectralAnalyzer, kMaxChannels> analyzerOwn;
     std::array<GainSmoother, kMaxChannels> smoothReduction, smoothEnhance;
+    bool smoothersEqual = true;                      // linked channels: the second one is a copy
+    bool targetsEqual = true;                        // the last analysis gave both channels the same targets
+    // Adaptive CPU: frames without an analysis keep the targets (Eco), silence rests altogether.
+    int analysisStride = 1, sinceAnalysis = 0;
+    double analysisRate = 93.75, silencePower = 0.0, silentFor = 0.0;
+    std::array<double, 4> onsetBands {};
+    std::array<int, 5> onsetEdges {};
     std::array<std::vector<float>, kMaxChannels> targetReduction, targetEnhance, appliedReduction, appliedEnhance, powerOwn;
     std::vector<float> powerLinked, powerSidechain, scratch, linkedReduction;
     FormantTracker formants;                         // character preservation in Vocal Integrity / Hybrid
-    std::vector<float> formantMaskLow;               // the formant mask on the long analysis' bins
+    RealFft formantFft;
+    std::vector<float> formantWindow, formantPower;
+    std::vector<float> formantMask, formantMaskLow;  // the protection on the main and on the long analysis' bins
+    bool formantMode = false;
+    int maskingEvery = 1, maskingCounter = 0;        // the masking model needs no more than ~200 frames per second
     MaskingModel masking, maskingLow;                // audibility of the detected resonances
     std::vector<float> evidence, evidenceLow;
     // Adaptive link: smoothed cross- and auto-spectra of the two channels (coherence per bin).
     std::vector<float> crossRe, crossIm, autoA, autoB, linkPerBin;
     double aCoherence = 0.0;
     HarmonicExciter exciter;
+    bool exciterRunning = false;                    // idle while its output gain is zero
     BandRestorer restorer;
+    std::vector<std::vector<float>> harmonics, restored; // generated content of the current piece
     DelayLine dryDelay, mainDelay;
     std::array<Biquad, 2> scHp, scLp;
     std::vector<float> scMono;                      // filtered mono sidechain of the current block
@@ -135,7 +154,9 @@ private:
     bool sidechainActive = false;
 
     BandCurves curves, curvesLow;                    // user bands and tilted Max Cut, main and long analysis
-    std::array<KWeighting, 2> kDry, kWet;            // loudness-based gain match
+    std::array<KWeighting, 2> kWet;                  // loudness-based gain match (the dry side: meterIn)
+    bool matching = false;
+    int matchWarmup = 0;
     LoudnessMeter meterIn, meterOut;
     TruePeakLimiter limiter;
     LimiterMode limiterMode = LimiterMode::Off;

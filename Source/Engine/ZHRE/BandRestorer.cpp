@@ -24,7 +24,7 @@ void BandRestorer::prepare (double sampleRate, int fftSize, int hop, int maxChan
     aLtas = onePoleCoefficient (3.0, frameRate);
     aFast = onePoleCoefficient (0.005, fs);
     aGain = onePoleCoefficient (0.005, fs);
-    generator.prepare (fs, maxChannels, longFilters);
+    generator.prepare (fs, longFilters);
     sourceHp.assign ((std::size_t) maxChannels, Biquad {});
     cutoff = 0.0;
     reset();
@@ -143,27 +143,46 @@ void BandRestorer::analyse (const float* power) noexcept
     ratio = target / source;
 }
 
-void BandRestorer::process (const float* in, float* out, int numChannels) noexcept
+void BandRestorer::process (const float* const* in, float* const* out, int numChannels, int n) noexcept
 {
-    double ps = 0.0, pg = 0.0;
-    for (int c = 0; c < numChannels; ++c)
+    constexpr int kPiece = 64;
+    float level[kPiece];
+    for (int start = 0; start < n; start += kPiece)
     {
-        const double s = sourceHp[(std::size_t) c].process (in[c]);
-        ps += s * s;
+        const int m = std::min (kPiece, n - start);
+        for (int i = 0; i < m; ++i)
+        {
+            double ps = 0.0;
+            for (int c = 0; c < numChannels; ++c)
+            {
+                const double s = sourceHp[(std::size_t) c].process (in[c][start + i]);
+                ps += s * s;
+            }
+            sourcePower = ps + aFast * (sourcePower - ps);
+            sourceHistory[(std::size_t) i] = sourcePower;
+            // The generator always sees its source band at the same level: second harmonics grow with the
+            // square of the input, so without this a quiet recording would get almost nothing.
+            level[i] = (float) std::min (1.0e4, 0.2 / std::sqrt (sourcePower + 1.0e-12));
+        }
+        float* piece[2] {};
+        for (int c = 0; c < numChannels; ++c)
+        {
+            piece[c] = out[c] + start;
+            for (int i = 0; i < m; ++i)
+                piece[c][i] = level[i] * in[c][start + i];
+        }
+        generator.process (piece, piece, numChannels, m);
+        for (int i = 0; i < m; ++i)
+        {
+            double pg = 0.0;
+            for (int c = 0; c < numChannels; ++c)
+                pg += (double) out[c][start + i] * out[c][start + i];
+            generatedPower = pg + aFast * (generatedPower - pg);
+            const double target = cutoff > 0.0 ? amount * std::min (10.0, std::sqrt (ratio * sourceHistory[(std::size_t) i] / (generatedPower + 1.0e-9))) : 0.0;
+            gain = target + aGain * (gain - target);
+            for (int c = 0; c < numChannels; ++c)
+                out[c][start + i] *= (float) gain;
+        }
     }
-    sourcePower = ps + aFast * (sourcePower - ps);
-    // The generator always sees its source band at the same level: second harmonics grow with the square
-    // of the input, so without this a quiet recording would get almost nothing.
-    const double level = std::min (1.0e4, 0.2 / std::sqrt (sourcePower + 1.0e-12));
-    for (int c = 0; c < numChannels; ++c)
-    {
-        out[c] = generator.process (c, (float) (level * in[c]));
-        pg += (double) out[c] * out[c];
-    }
-    generatedPower = pg + aFast * (generatedPower - pg);
-    const double target = cutoff > 0.0 ? amount * std::min (10.0, std::sqrt (ratio * sourcePower / (generatedPower + 1.0e-9))) : 0.0;
-    gain = target + aGain * (gain - target);
-    for (int c = 0; c < numChannels; ++c)
-        out[c] *= (float) gain;
 }
 } // namespace spectrair

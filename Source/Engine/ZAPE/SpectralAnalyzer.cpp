@@ -1,5 +1,6 @@
 #include "Engine/ZAPE/SpectralAnalyzer.h"
 #include "DSP/Core/MathUtils.h"
+#include "DSP/Core/Profile.h"
 #include "DSP/Psychoacoustics/ErbScale.h"
 
 #include <algorithm>
@@ -28,6 +29,7 @@ void SpectralAnalyzer::prepare (const Config& c)
     if (c.maxHz > 0.0)
         bins = std::min (bins, (int) std::ceil (c.maxHz / df) + 2);
     frameRate = c.sampleRate / c.hop;
+    simdKernels = &simd::kernels();
     aLevel = onePoleCoefficient (kLevelTauS, frameRate);
     aFloorRise = kFloorRiseDbPerS / frameRate;
     erbNum.resize ((std::size_t) bins);
@@ -52,11 +54,6 @@ void SpectralAnalyzer::prepare (const Config& c)
         tonalHalf[(std::size_t) k] = std::max (4, (int) std::lround (0.5 * erb::bandwidthHz (k * df) / df));
     prefixLog.assign ((std::size_t) bins + 1, 0.0);
     prefixLin.assign ((std::size_t) bins + 1, 0.0);
-    for (int i = 0; i <= kGaussTable + 1; ++i)
-    {
-        const double x = 3.0 * i / kGaussTable;
-        gaussTable[(std::size_t) i] = (float) std::exp (-0.5 * x * x);
-    }
 
     // ERB bands (one per ERB number) for flux.
     bandOf.assign ((std::size_t) bins, 0);
@@ -85,7 +82,9 @@ void SpectralAnalyzer::prepare (const Config& c)
     for (auto* b : { &narrowScale, &wideScale })
         for (auto* v : { &b->both, &b->left, &b->right, &b->seen, &b->coverage, &b->bump })
             v->assign ((std::size_t) gridSize, 0.0f);
-    bumpMemory = (float) (kBumpTauS * frameRate);
+    // Overlapping frames say nearly the same: about 45 comparisons per second are enough for a 2.5 s memory.
+    bumpEvery = std::max (1, (int) (frameRate / 45.0));
+    bumpMemory = (float) (kBumpTauS * frameRate / bumpEvery);
     for (auto* v : { &gS0, &gS1, &gS2, &gT0, &gT1 })
         v->assign ((std::size_t) gridSize + 1, 0.0);
     excessWide.assign ((std::size_t) bins, 0.0f);
@@ -114,6 +113,7 @@ void SpectralAnalyzer::reset() noexcept
     std::fill (bandDb.begin(), bandDb.end(), -120.0f);
     std::fill (prevBandDb.begin(), prevBandDb.end(), -120.0f);
     numPeaks = 0;
+    bumpCounter = 0;
     fluxMean = 0.0;
     transientValue = sibilanceValue = 0.0;
     hfLevel = hfRef = -120.0;
@@ -123,6 +123,7 @@ void SpectralAnalyzer::reset() noexcept
 
 void SpectralAnalyzer::findPeaks() noexcept
 {
+    SPECTRAIR_SCOPE ("analyse: peaks");
     numPeaks = 0;
     const float* L = level.data();
     for (int k = std::max (2, kLow); k < kHigh - 1; ++k)
@@ -149,9 +150,8 @@ void SpectralAnalyzer::findPeaks() noexcept
         // neighbours: decaying noise in the valleys between partials (found after sibilant bursts)
         // otherwise drags the neighbour line down and makes real partials look like resonances.
         const int span = std::max (3, (int) std::lround (0.5 * erb::bandwidthHz (k * df) / df));
-        float localMax = L[k];
-        for (int j = std::max (0, k - span); j <= std::min (bins - 1, k + span); ++j)
-            localMax = std::max (localMax, L[j]);
+        const int first = std::max (0, k - span), last = std::min (bins - 1, k + span);
+        const float localMax = simdKernels->highest (L + first, last - first + 1);
         const double quality = quality0 * smoothstep (L[k] - localMax, -24.0, -12.0);
         if (quality <= 0.0)
             continue;
@@ -169,6 +169,7 @@ void SpectralAnalyzer::findPeaks() noexcept
 
 void SpectralAnalyzer::computeExcess (double detail) noexcept
 {
+    SPECTRAIR_SCOPE ("analyse: excess");
     std::fill (excessInst.begin(), excessInst.end(), 0.0f);
     if (numPeaks < kMinNeighbours + 1)
         return;
@@ -180,7 +181,7 @@ void SpectralAnalyzer::computeExcess (double detail) noexcept
     // noise is still judged against the surrounding noise. peakWeight holds each peak's tonality.
     for (int j = 0; j < numPeaks; ++j)
         peakWeight[(std::size_t) j] = tonal[(std::size_t) peaks[(std::size_t) j]];
-    int lo = 0, hi = 0, lo3 = 0, hi3 = 0;
+    int lo = 0, hi = 0, lo3 = 0, hi3 = 0, spreadLo = 0, spreadHi = 0;
     for (int i = 0; i < numPeaks; ++i)
     {
         const double e0 = peakErb[(std::size_t) i];
@@ -191,55 +192,40 @@ void SpectralAnalyzer::computeExcess (double detail) noexcept
         // The line is only INTERPOLATED: it needs neighbours on both sides. Extrapolating it from one side
         // made the fundamental of a 55 Hz bass look 9 dB too strong (the line ran through the higher
         // partials, one of them lifted by a resonance), and its cut leaked onto the next harmonic.
-        auto fit = [&] (int from, int to, double& intercept) {
-            double s0 = 0, s1 = 0, s2 = 0, t0 = 0, t1 = 0, below = 0, above = 0;
-            for (int j = from; j < to; ++j)
-            {
-                if (j == i) continue;
-                // A neighbour describes the envelope only if its level is comparable (within 18-30 dB):
-                // decaying noise 50 dB below the last partials of a series must not drag the line
-                // down (diagnosed with analyser telemetry: 27 dB of false excess at 15.8 kHz).
-                const double dl = std::abs ((double) peakLevel[(std::size_t) j] - peakLevel[(std::size_t) i]);
-                const double dt = std::abs ((double) peakWeight[(std::size_t) j] - peakWeight[(std::size_t) i]);
-                const double w = peakQuality[(std::size_t) j] * (1.0 - smoothstep (dt, 0.25, 0.5)) * (1.0 - smoothstep (dl, 18.0, 30.0));
-                const double x = peakErb[(std::size_t) j] - e0, y = peakLevel[(std::size_t) j];
-                s0 += w; s1 += w * x; s2 += w * x * x; t0 += w * y; t1 += w * x * y;
-                (x < 0.0 ? below : above) += w;
-            }
-            if (s0 < 1.5 || below < 0.5 || above < 0.5) // about two neighbours, at least one on each side
+        // A neighbour describes the envelope only if its level is comparable (within 18-30 dB): decaying noise
+        // 50 dB below the last partials of a series must not drag the line down (diagnosed with analyser
+        // telemetry: 27 dB of false excess at 15.8 kHz). Weight of neighbour j:
+        //   w = quality (1 - S(|tonality difference|; 0.25, 0.5)) (1 - S(|level difference|; 18, 30 dB))
+        auto fit = [&] (int from, int to, double& height) {
+            const simd::NeighbourSums n = simdKernels->neighbours (peakLevel.data(), peakErb.data(), peakWeight.data(), peakQuality.data(), from, to,
+                                                                   peakLevel[(std::size_t) i], (float) e0, peakWeight[(std::size_t) i]);
+            const double self = peakQuality[(std::size_t) i]; // the peak itself is in the range, at the origin
+            const double s0 = n.s0 - self, s1 = n.s1, s2 = n.s2, t0 = n.t0, t1 = n.t1;
+            if (s0 < 1.5 || n.below < 0.5 || n.above - self < 0.5) // about two neighbours, at least one on each side
                 return false;
             const double det = s0 * s2 - s1 * s1;
-            intercept = (std::abs (det) > 1.0e-9 * std::max (1.0, s0 * s2)) ? (t0 * s2 - s1 * t1) / det : t0 / s0;
+            height = -((std::abs (det) > 1.0e-9 * std::max (1.0, s0 * s2)) ? (t0 * s2 - s1 * t1) / det : t0 / s0);
             return true;
         };
-        double intercept = 0.0;
-        if (! fit (lo, hi, intercept) && ! fit (lo3, hi3, intercept)) // widely spaced partials: up to +-3 ERB
+        double height = 0.0; // of the peak above the line
+        if (! fit (lo, hi, height) && ! fit (lo3, hi3, height)) // widely spaced partials: up to +-3 ERB
             continue;
-        const double excess = (peakLevel[(std::size_t) i] - intercept) * peakQuality[(std::size_t) i];
+        const double excess = height * peakQuality[(std::size_t) i];
         if (excess <= 0.0)
             continue;
-        const int k0 = peaks[(std::size_t) i];
-        const float ex = (float) excess;
-        const float scale = (float) (kGaussTable / (3.0 * sigma));
-        for (int k = k0; k < bins; ++k)
-        {
-            const float x = (erbNum[(std::size_t) k] - (float) e0) * scale;
-            if (x >= (float) kGaussTable) break;
-            const float g = gaussTable[(std::size_t) (int) x];
-            excessInst[(std::size_t) k] = std::max (excessInst[(std::size_t) k], ex * g);
-        }
-        for (int k = k0 - 1; k >= 0; --k)
-        {
-            const float x = ((float) e0 - erbNum[(std::size_t) k]) * scale;
-            if (x >= (float) kGaussTable) break;
-            const float g = gaussTable[(std::size_t) (int) x];
-            excessInst[(std::size_t) k] = std::max (excessInst[(std::size_t) k], ex * g);
-        }
+        // Spread over the peak's surroundings, cut at 3 sigma (the peaks come in ascending order).
+        while (spreadLo < bins && erbNum[(std::size_t) spreadLo] <= e0 - 3.0 * sigma) ++spreadLo;
+        while (spreadHi < bins && erbNum[(std::size_t) spreadHi] < e0 + 3.0 * sigma) ++spreadHi;
+        simdKernels->spread (erbNum.data(), excessInst.data(), spreadLo, spreadHi, (float) e0, (float) (1.0 / sigma), (float) excess);
     }
 }
 
 void SpectralAnalyzer::computeWideExcess() noexcept
 {
+    SPECTRAIR_SCOPE ("analyse: long-term bumps");
+    if (++bumpCounter < bumpEvery)
+        return; // the evidence of the last update stays
+    bumpCounter = 0;
     // Envelope of the reliable peaks, linear in dB between neighbouring peaks along the ERB axis. Only peaks
     // that carry programme and lie within 30 dB of the strongest peak within +-3 ERB describe it: the noise
     // floor between the sparse partials of a flute or a high voice must not turn every partial into a "bump"
@@ -390,17 +376,13 @@ void SpectralAnalyzer::updateBumps (BumpScale& scale) noexcept
 
 void SpectralAnalyzer::analyse (const float* framePower, double detail, double persistenceTauS, bool eventGated) noexcept
 {
+    SPECTRAIR_SCOPE ("analyse (all)");
     framesSeen += 1.0;
-    const float aL = (float) aLevel;
     // Band levels of the unsmoothed spectrum (for flux), and time-smoothed level per bin.
     std::fill (bandDb.begin(), bandDb.end(), 0.0f);
     for (int k = 0; k < bins; ++k)
-    {
-        const float p = std::max (framePower[k], 1.0e-20f);
-        bandDb[(std::size_t) bandOf[(std::size_t) k]] += p;
-        power[(std::size_t) k] = p + aL * (power[(std::size_t) k] - p);
-        level[(std::size_t) k] = fastPowerToDb (power[(std::size_t) k]);
-    }
+        bandDb[(std::size_t) bandOf[(std::size_t) k]] += std::max (framePower[k], 1.0e-20f);
+    simdKernels->level (framePower, power.data(), level.data(), (float) aLevel, bins);
 
     // Onset strength: positive flux of ERB-band levels, relative to its running mean.
     double flux = 0.0;
@@ -428,9 +410,8 @@ void SpectralAnalyzer::analyse (const float* framePower, double detail, double p
     prefixLog[0] = prefixLin[0] = 0.0;
     for (int k = 0; k < bins; ++k)
     {
-        const float p = std::max (power[(std::size_t) k], 1.0e-20f);
-        prefixLog[(std::size_t) k + 1] = prefixLog[(std::size_t) k] + fastLog2 (p);
-        prefixLin[(std::size_t) k + 1] = prefixLin[(std::size_t) k] + p;
+        prefixLog[(std::size_t) k + 1] = prefixLog[(std::size_t) k] + level[(std::size_t) k]; // dB
+        prefixLin[(std::size_t) k + 1] = prefixLin[(std::size_t) k] + std::max (power[(std::size_t) k], 1.0e-20f);
     }
     for (int k = 0; k < bins; ++k)
     {
@@ -439,7 +420,7 @@ void SpectralAnalyzer::analyse (const float* framePower, double detail, double p
         const double count = hi - lo + 1;
         const double meanLog = (prefixLog[(std::size_t) hi + 1] - prefixLog[(std::size_t) lo]) / count;
         const double meanLin = (prefixLin[(std::size_t) hi + 1] - prefixLin[(std::size_t) lo]) / count;
-        const double flatness = fastExp2 ((float) meanLog) / std::max (meanLin, 1.0e-20);
+        const double flatness = fastExp2 (0.33219281f * (float) meanLog) / std::max (meanLin, 1.0e-20);
         tonal[(std::size_t) k] = (float) clamp01 (1.0 - flatness);
         regionDb[(std::size_t) k] = fastPowerToDb ((float) meanLin); // level of the 1-ERB neighbourhood
     }

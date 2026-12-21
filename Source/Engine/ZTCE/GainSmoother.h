@@ -37,7 +37,13 @@ public:
         reset();
     }
 
-    void reset() noexcept { std::fill (state.begin(), state.end(), 0.0f); }
+    void reset() noexcept
+    {
+        std::fill (state.begin(), state.end(), 0.0f);
+        idle = true;
+    }
+    /** Nothing applied and nothing asked for. */
+    [[nodiscard]] bool isIdle() const noexcept { return idle; }
 
     /** attackScale / releaseScale: optional per-bin multipliers (user bands); pass changed = true when their
         content differs from the last call. */
@@ -58,23 +64,36 @@ public:
     /** rawDb: target curve (|dB|, magnitude of the change). Returns the smoothed curve. */
     const float* process (const float* rawDb, double maxSlewDbPerS) noexcept
     {
-        kernel.apply (rawDb, target.data());
-        const float maxStep = (float) (maxSlewDbPerS / frameRate);
-        for (int k = 0; k < n; ++k)
-        {
-            const float t = target[(std::size_t) k];
-            float& y = state[(std::size_t) k];
-            const float a = (t > y) ? aAtt[(std::size_t) k] : aRel[(std::size_t) k];
-            const float next = t + a * (y - t);
-            y += std::clamp (next - y, -maxStep, maxStep);
-        }
+        const bool wanted = kernel.apply (rawDb, target.data());
+        if (! wanted && idle)
+            return state.data(); // still zero
+        const auto& simd = simd::kernels();
+        simd.follow (target.data(), state.data(), aAtt.data(), aRel.data(), (float) (maxSlewDbPerS / frameRate), n);
+        idle = ! wanted && simd.highest (state.data(), n) < 1.0e-5f;
+        if (idle)
+            std::fill (state.begin(), state.end(), 0.0f);
         return state.data();
+    }
+
+    /** Takes over the state of a smoother that has seen the same targets (linked channels). */
+    void copyState (const GainSmoother& other) noexcept
+    {
+        std::copy (other.state.begin(), other.state.end(), state.begin());
+        idle = other.idle;
+    }
+    [[nodiscard]] float distance (const GainSmoother& other) const noexcept
+    {
+        float d = 0.0f;
+        for (int k = 0; k < n; ++k)
+            d = std::max (d, std::abs (state[(std::size_t) k] - other.state[(std::size_t) k]));
+        return d;
     }
 
     [[nodiscard]] const float* current() const noexcept { return state.data(); }
 
 private:
     int n = 0;
+    bool idle = true;
     double frameRate = 1.0, cachedAtt = -1.0, cachedRel = -1.0;
     ErbKernel kernel;
     std::vector<float> target, state, tauScale, aAtt, aRel;

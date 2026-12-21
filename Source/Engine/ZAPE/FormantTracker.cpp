@@ -45,6 +45,15 @@ void FormantTracker::prepare (double sampleRate, int fftSize, int hop)
     maskNow.assign ((std::size_t) bins, 0.0f);
     maskHeld.assign ((std::size_t) bins, 0.0f);
     const double frameRate = fs / hop;
+    voiceLo = std::clamp ((int) std::lround (100.0 / df), 1, bins - 1);
+    voiceHi = std::clamp ((int) std::lround (2000.0 / df), voiceLo, bins - 1);
+    voiceHalf = 4;
+    smoothed.assign ((std::size_t) bins, 0.0);
+    prefixLog.assign ((std::size_t) bins + 1, 0.0);
+    prefixLin.assign ((std::size_t) bins + 1, 0.0);
+    aLevel = onePoleCoefficient (0.040, frameRate);
+    const double fullScale = 0.25 * fftSize;     // |X| of a full-scale sine, Hann
+    gateLo = fullScale * fullScale * dbToPower (-110.0);
     aConf = onePoleCoefficient (0.06, frameRate);
     maskDecay = std::exp (-1.0 / (0.1 * frameRate));
     reset();
@@ -56,9 +65,36 @@ void FormantTracker::reset() noexcept
     count = 0;
     std::fill (maskNow.begin(), maskNow.end(), 0.0f);
     std::fill (maskHeld.begin(), maskHeld.end(), 0.0f);
+    std::fill (smoothed.begin(), smoothed.end(), 0.0);
 }
 
-void FormantTracker::analyse (const float* power, double voicedness) noexcept
+double FormantTracker::voicedness (const float* power) noexcept
+{
+    // Mean tonality of 100 Hz-2 kHz: 1 - spectral flatness over +-4 bins (about half an ERB on each side at the
+    // top) of the 40 ms smoothed power, counted where the neighbourhood is above -110..-90 dBFS.
+    const int a = std::max (0, voiceLo - voiceHalf), b = std::min (bins - 1, voiceHi + voiceHalf);
+    for (int k = a; k <= b; ++k)
+    {
+        double& p = smoothed[(std::size_t) k];
+        const double now = std::max ((double) power[k], 1.0e-20);
+        p = now + aLevel * (p - now);
+        prefixLog[(std::size_t) k + 1] = prefixLog[(std::size_t) k] + fastLog2 ((float) p);
+        prefixLin[(std::size_t) k + 1] = prefixLin[(std::size_t) k] + p;
+    }
+    double sum = 0.0;
+    for (int k = voiceLo; k <= voiceHi; ++k)
+    {
+        const int lo = std::max (a, k - voiceHalf), hi = std::min (b, k + voiceHalf);
+        const double width = hi - lo + 1;
+        const double meanLog = (prefixLog[(std::size_t) hi + 1] - prefixLog[(std::size_t) lo]) / width;
+        const double meanLin = std::max ((prefixLin[(std::size_t) hi + 1] - prefixLin[(std::size_t) lo]) / width, 1.0e-20);
+        const double tonal = clamp01 (1.0 - fastExp2 ((float) meanLog) / meanLin);
+        sum += tonal * smoothstep (3.0102999566 * fastLog2 ((float) std::max (meanLin / gateLo, 1.0e-20)), 0.0, 20.0);
+    }
+    return sum / (voiceHi - voiceLo + 1);
+}
+
+void FormantTracker::analyse (const float* power) noexcept
 {
     // Autocorrelation of the pre-emphasised band below the ceiling (trapezoidal inverse DFT).
     std::array<double, kOrder + 1> r {};
@@ -144,7 +180,7 @@ void FormantTracker::analyse (const float* power, double voicedness) noexcept
         }
     }
     // Voice confidence: voiced (tonal, present) low-mid band and a formant structure.
-    const double target = smoothstep (voicedness, 0.35, 0.6) * (count >= 2 ? 1.0 : 0.3);
+    const double target = smoothstep (voicedness (power), 0.35, 0.6) * (count >= 2 ? 1.0 : 0.3);
     conf = target + aConf * (conf - target);
     for (int i = 0; i < count; ++i)
     {

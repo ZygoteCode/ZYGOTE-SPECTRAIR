@@ -52,6 +52,9 @@ public:
 
     void reset() noexcept { z1 = z2 = 0.0; }
 
+    struct Coefficients { double b0 = 1.0, b1 = 0.0, b2 = 0.0, a1 = 0.0, a2 = 0.0; };
+    [[nodiscard]] Coefficients coefficients() const noexcept { return { b0, b1, b2, a1, a2 }; }
+
     [[nodiscard]] double process (double x) noexcept
     {
         const double y = b0 * x + z1;
