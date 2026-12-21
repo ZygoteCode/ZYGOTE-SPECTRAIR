@@ -16,7 +16,8 @@ namespace spectrair
       - Xi(k):     instantaneous peak excess, dB - every spectral peak, with a soft quality
                    q = S(prominence; 1, 3 dB) S(L - local max; -24, -12 dB),
                    is compared with a straight line fitted (level vs ERB number) through its neighbouring
-                   peaks within +-1.5 ERB of the same kind (similar tonality, level within 18-30 dB),
+                   peaks within +-1.5 ERB (or the three nearest on each side when partials are sparser) of the
+                   same kind (similar tonality, level within 18-30 dB), at least one of them below it,
                    EXCLUDING the peak itself; the positive residual is spread over the peak with a
                    Gaussian of 0.12-0.5 ERB (Detail). A harmonic that sits on the envelope of its
                    neighbours gets ~0; a harmonic lifted by a resonance gets its lift (E01/E02).
@@ -27,8 +28,8 @@ namespace spectrair
                    at the same frequency builds up evidence across hits instead of decaying between them.
       - Xw(k):     WIDE excess, dB - the envelope of the reliable peaks on a 0.25 ERB grid is compared with a
                    straight line fitted through it 2-6 ERB away on both sides (the centre excluded), and the
-                   SIGNED deviation is averaged over ~2.5 s of the programme that allows the comparison (peaks
-                   at the centre and on both sides at the same time). Finds resonances wider than the
+                   SIGNED deviation is averaged over ~2.5 s (voices: 10 s) of the programme that allows the comparison
+                   (peaks at the centre and on both sides at the same time). Finds resonances wider than the
                    +-1.5 ERB neighbourhood of Xi (they lift the neighbours Xi is compared with). Averaging
                    the signed deviation matters: the formants of different vowels cancel in it while a fixed
                    resonance stays (averaging the positive part cut recurring formant regions by up to 2.8 dB
@@ -59,9 +60,11 @@ public:
     void reset() noexcept;
 
     /** power: numBins values |X(k)|^2 of the current frame (FFT scale). detail 0..1, persistenceTauS. melodic:
-        0..1 weight of the note profile (see updateNotes) in the long-term evidence; 0 for voices, whose average
-        formants would pass for resonances. */
-    void analyse (const float* power, double detail, double persistenceTauS, bool eventGated = true, double melodic = 1.0) noexcept;
+        0..1 weight of the long-term evidence that has to be asked for: the note profile (see updateNotes) and tones that
+        only noise surrounds (rings); 0 for voices, whose average formants would pass for resonances. voice: 0..1,
+        lengthens the memory of the long-term averages. */
+    void analyse (const float* power, double detail, double persistenceTauS, bool eventGated = true, double melodic = 1.0,
+                  double voice = 0.0) noexcept;
 
     [[nodiscard]] int numBins() const noexcept { return bins; }
     [[nodiscard]] const float* levelDb() const noexcept { return level.data(); }
@@ -127,16 +130,17 @@ private:
     static constexpr double kGridStepErb = 0.25;
     int gridSize = 0;
     double gridZ0 = 0.0;
-    std::vector<float> gridEnv, gridWeight, gridNear; // envelope, trust as surroundings, trust as centre
+    std::vector<float> gridEnv, gridWeight, gridNear, gridTonal; // envelope, trust as surroundings, trust as centre, tonality
     BumpScale narrowScale, wideScale;
     std::vector<float> notePower, noteLevel, noteSeen, noteNarrow, noteWide, noteOffsets;
     float noteMemory = 1.0f, noteTrust = 1.0f; // updates
     float melodicWeight = 1.0f;
-    float bumpMemory = 1.0f;            // frames
+    float bumpMemory = 1.0f;            // updates
+    double bumpRate = 45.0;             // updates per second
     int bumpEvery = 1, bumpCounter = 0; // the long-term averages take one frame of every bumpEvery
     const simd::Kernels* simdKernels = &simd::portableKernels();
     std::vector<float> excessWide, excessWidePers, excessStatic, excessStaticPers;
-    std::vector<double> gS0, gS1, gS2, gT0, gT1;
+    std::vector<double> gS0, gS1, gS2, gT0, gT1, gKind;
     std::vector<int> envPeaks;
 };
 } // namespace spectrair

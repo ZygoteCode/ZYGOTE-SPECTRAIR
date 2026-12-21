@@ -19,6 +19,8 @@ constexpr int kMinNeighbours = 2;
 // window side lobes, not partials.
 constexpr double kFloorRiseDbPerS = 1.0;
 constexpr double kBumpTauS = 2.5; // memory of the long-term bump detector, in seconds of programme
+constexpr double kBumpTauVoiceS = 10.0; // the same for voices: 2.5 s of singing hold only three to five vowels, whose
+                                        // average still looks like a set of resonances
 constexpr double kNoteMemoryS = 2.0, kNoteTrustS = 0.15; // note profile: seconds of partials at one frequency
 } // namespace
 
@@ -76,7 +78,7 @@ void SpectralAnalyzer::prepare (const Config& c)
 
     gridZ0 = std::max (1.0, (double) erbNum[1]);
     gridSize = std::max (1, (int) std::floor (((double) erbNum[(std::size_t) bins - 1] - gridZ0) / kGridStepErb) + 1);
-    for (auto* v : { &gridEnv, &gridWeight, &gridNear })
+    for (auto* v : { &gridEnv, &gridWeight, &gridNear, &gridTonal })
         v->assign ((std::size_t) gridSize, 0.0f);
     narrowScale.inner = 4;  narrowScale.outer = 12; // 1-3 ERB: fixed resonances of any width up to ~2 ERB
     wideScale.inner = 8;    wideScale.outer = 24;   // 2-6 ERB: wide resonances (opt-in through Detail)
@@ -85,13 +87,14 @@ void SpectralAnalyzer::prepare (const Config& c)
             v->assign ((std::size_t) gridSize, 0.0f);
     // Overlapping frames say nearly the same: about 45 comparisons per second are enough for a 2.5 s memory.
     bumpEvery = std::max (1, (int) (frameRate / 45.0));
-    bumpMemory = (float) (kBumpTauS * frameRate / bumpEvery);
+    bumpRate = frameRate / bumpEvery;
+    bumpMemory = (float) (kBumpTauS * bumpRate);
     for (auto* v : { &notePower, &noteLevel, &noteSeen, &noteNarrow, &noteWide })
         v->assign ((std::size_t) gridSize, 0.0f);
     noteOffsets.assign ((std::size_t) bins, 0.0f);
     noteMemory = (float) (kNoteMemoryS * frameRate / bumpEvery);
     noteTrust = (float) (kNoteTrustS * frameRate / bumpEvery);
-    for (auto* v : { &gS0, &gS1, &gS2, &gT0, &gT1 })
+    for (auto* v : { &gS0, &gS1, &gS2, &gT0, &gT1, &gKind })
         v->assign ((std::size_t) gridSize + 1, 0.0);
     excessWide.assign ((std::size_t) bins, 0.0f);
     excessWidePers.assign ((std::size_t) bins, 0.0f);
@@ -189,17 +192,17 @@ void SpectralAnalyzer::computeExcess (double detail) noexcept
     // noise is still judged against the surrounding noise. peakWeight holds each peak's tonality.
     for (int j = 0; j < numPeaks; ++j)
         peakWeight[(std::size_t) j] = tonal[(std::size_t) peaks[(std::size_t) j]];
-    int lo = 0, hi = 0, lo3 = 0, hi3 = 0, spreadLo = 0, spreadHi = 0;
+    int lo = 0, hi = 0, spreadLo = 0, spreadHi = 0;
     for (int i = 0; i < numPeaks; ++i)
     {
         const double e0 = peakErb[(std::size_t) i];
         while (lo < numPeaks && peakErb[(std::size_t) lo] < e0 - kNeighbourErb) ++lo;
         while (hi < numPeaks && peakErb[(std::size_t) hi] <= e0 + kNeighbourErb) ++hi;
-        while (lo3 < numPeaks && peakErb[(std::size_t) lo3] < e0 - 2.0 * kNeighbourErb) ++lo3;
-        while (hi3 < numPeaks && peakErb[(std::size_t) hi3] <= e0 + 2.0 * kNeighbourErb) ++hi3;
-        // The line is only INTERPOLATED: it needs neighbours on both sides. Extrapolating it from one side
-        // made the fundamental of a 55 Hz bass look 9 dB too strong (the line ran through the higher
-        // partials, one of them lifted by a resonance), and its cut leaked onto the next harmonic.
+        // The line needs a neighbour BELOW the peak: extrapolating it downwards from the higher partials alone made
+        // the fundamental of a 55 Hz bass look 9 dB too strong (one of those partials was lifted by a resonance),
+        // and its cut leaked onto the next harmonic. Upwards it may be extrapolated: above a singer's formant the
+        // spectrum falls so steeply that nothing comparable is left there, and asking for neighbours on both
+        // sides hid the resonances of that region.
         // A neighbour describes the envelope only if its level is comparable (within 18-30 dB): decaying noise
         // 50 dB below the last partials of a series must not drag the line down (diagnosed with analyser
         // telemetry: 27 dB of false excess at 15.8 kHz). Weight of neighbour j:
@@ -209,14 +212,15 @@ void SpectralAnalyzer::computeExcess (double detail) noexcept
                                                                    peakLevel[(std::size_t) i], (float) e0, peakWeight[(std::size_t) i]);
             const double self = peakQuality[(std::size_t) i]; // the peak itself is in the range, at the origin
             const double s0 = n.s0 - self, s1 = n.s1, s2 = n.s2, t0 = n.t0, t1 = n.t1;
-            if (s0 < 1.5 || n.below < 0.5 || n.above - self < 0.5) // about two neighbours, at least one on each side
+            if (s0 < 1.5 || n.below < 0.5) // about two neighbours, at least one of them below
                 return false;
             const double det = s0 * s2 - s1 * s1;
             height = -((std::abs (det) > 1.0e-9 * std::max (1.0, s0 * s2)) ? (t0 * s2 - s1 * t1) / det : t0 / s0);
             return true;
         };
         double height = 0.0; // of the peak above the line
-        if (! fit (lo, hi, height) && ! fit (lo3, hi3, height)) // widely spaced partials: up to +-3 ERB
+        // Widely spaced partials (high voices: 3 to 5 ERB apart around 700 Hz): the three nearest on each side.
+        if (! fit (lo, hi, height) && ! fit (std::max (0, i - 3), std::min (numPeaks, i + 4), height))
             continue;
         const double excess = height * peakQuality[(std::size_t) i];
         if (excess <= 0.0)
@@ -254,10 +258,11 @@ void SpectralAnalyzer::computeWideExcess() noexcept
     if (nP >= 3)
     {
         frameEnvelope (nP);
-        gS0[0] = gS1[0] = gS2[0] = gT0[0] = gT1[0] = 0.0;
+        gS0[0] = gS1[0] = gS2[0] = gT0[0] = gT1[0] = gKind[0] = 0.0;
         for (int g = 0; g < gridSize; ++g)
         {
             const double w = gridWeight[(std::size_t) g], x = g, y = gridEnv[(std::size_t) g];
+            gKind[(std::size_t) g + 1] = gKind[(std::size_t) g] + w * gridTonal[(std::size_t) g];
             gS0[(std::size_t) g + 1] = gS0[(std::size_t) g] + w;
             gS1[(std::size_t) g + 1] = gS1[(std::size_t) g] + w * x;
             gS2[(std::size_t) g + 1] = gS2[(std::size_t) g] + w * x * x;
@@ -396,8 +401,10 @@ void SpectralAnalyzer::frameEnvelope (int nP) noexcept
         const int a = envPeaks[(std::size_t) p];
         const double za = peakErb[(std::size_t) a];
         double env, dist;
+        int nearest = a;
         if (z <= peakErb[(std::size_t) envPeaks[0]])
         {
+            nearest = envPeaks[0];
             env = peakLevel[(std::size_t) envPeaks[0]];
             dist = peakErb[(std::size_t) envPeaks[0]] - z;
         }
@@ -413,7 +420,9 @@ void SpectralAnalyzer::frameEnvelope (int nP) noexcept
             const double t = (z - za) / std::max (1.0e-6, zb - za);
             env = peakLevel[(std::size_t) a] + t * (peakLevel[(std::size_t) b] - peakLevel[(std::size_t) a]);
             dist = std::min (z - za, zb - z);
+            nearest = z - za <= zb - z ? a : b;
         }
+        gridTonal[(std::size_t) g] = tonal[(std::size_t) peaks[(std::size_t) nearest]];
         gridEnv[(std::size_t) g] = (float) env;
         // Grid points far from any peak only interpolate: they count less in the baseline fit.
         gridWeight[(std::size_t) g] = (dist <= 1.0) ? 1.0f : (dist <= 2.0 ? 0.25f : 0.0f);
@@ -457,6 +466,14 @@ void SpectralAnalyzer::updateBumps (BumpScale& scale) noexcept
             // component of its own (a note, a fundamental, the body of a drum), not a resonance of what
             // surrounds it.
             joint = 1.0 - smoothstep (std::max (std::abs (left), std::abs (right)), 12.0, 24.0);
+        if (joint > 0.0 && melodicWeight < 1.0f)
+        {
+            // Partials are compared with partials and noise with noise, as in computeExcess: the tone of a snare
+            // stands above its own wires with every hit, and was cut by 1.8 dB. A ring is that, too - a tone that
+            // noise surrounds - so the rule withdraws when Selectivity asks for resonances that stay.
+            const double around = (gKind[(std::size_t) l1] - gKind[(std::size_t) l0] + gKind[(std::size_t) r1] - gKind[(std::size_t) r0]) / (sl + sr);
+            joint *= std::max ((double) melodicWeight, 1.0 - smoothstep (std::abs (gridTonal[i] - around), 0.25, 0.5));
+        }
         // Signed deviations averaged over the frames that allow the comparison: a plain mean at first, then a
         // memory of 2.5 s of programme. Moving peaks (formants, melodies) average out, fixed bumps stay.
         // Taking the positive part per frame instead cut recurring formant regions by up to 2.8 dB.
@@ -470,7 +487,7 @@ void SpectralAnalyzer::updateBumps (BumpScale& scale) noexcept
             scale.left[i] += a * ((float) left - scale.left[i]);
             scale.right[i] += a * ((float) right - scale.right[i]);
         }
-        scale.coverage[i] += centre / bumpMemory * ((float) joint - scale.coverage[i]);
+        scale.coverage[i] += centre / (float) (kBumpTauS * bumpRate) * ((float) joint - scale.coverage[i]);
         // Shape: a resonance stands above the trend of BOTH sides by comparable amounts; the knee before a
         // steep roll-off does not, because the flat side's own trend runs through it (without this rule such a
         // knee read as a 4.9 dB bump at 13.2 kHz on a synthetic voice).
@@ -478,15 +495,16 @@ void SpectralAnalyzer::updateBumps (BumpScale& scale) noexcept
         const double symmetry = hi > 1.0e-3f ? lo / hi : 0.0;
         // Trust: a quarter of a second of comparable programme, and not less than about a fifth of the time in
         // which the centre sounds (a noise burst now and then must not decide about a steady partial).
-        const double trust = smoothstep (scale.seen[i], 0.1 * bumpMemory / kBumpTauS, 0.4 * bumpMemory / kBumpTauS);
+        const double trust = smoothstep (scale.seen[i], 0.1 * bumpRate, 0.4 * bumpRate);
         scale.bump[i] = (float) (std::max (0.0f, scale.both[i]) * smoothstep (symmetry, 0.1, 0.4) * trust
                                  * smoothstep (scale.coverage[i], 0.1, 0.3));
     }
 }
 
-void SpectralAnalyzer::analyse (const float* framePower, double detail, double persistenceTauS, bool eventGated, double melodic) noexcept
+void SpectralAnalyzer::analyse (const float* framePower, double detail, double persistenceTauS, bool eventGated, double melodic, double voice) noexcept
 {
     melodicWeight = (float) clamp01 (melodic);
+    bumpMemory = (float) ((kBumpTauS + clamp01 (voice) * (kBumpTauVoiceS - kBumpTauS)) * bumpRate);
     SPECTRAIR_SCOPE ("analyse (all)");
     framesSeen += 1.0;
     // Band levels of the unsmoothed spectrum (for flux), and time-smoothed level per bin.

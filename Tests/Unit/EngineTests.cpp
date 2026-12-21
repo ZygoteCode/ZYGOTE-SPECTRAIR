@@ -889,3 +889,105 @@ TEST_CASE ("The note profile finds a body resonance across the notes of a melody
     CHECK (onClean > withProfile + 1.0);
     CHECK (atDefault == defaultWithout); // joins above 50 % only
 }
+
+namespace
+{
+/** A harmonic tone whose pitch glides like speech intonation, partials falling by 6 dB per octave. */
+std::vector<float> glidingTone (double f0, double octaves, double rateHz, int n, double fs, int partials = 60)
+{
+    std::vector<float> x ((std::size_t) n, 0.0f);
+    std::vector<double> phase ((std::size_t) partials, 0.0);
+    for (int i = 0; i < n; ++i)
+    {
+        const double f = f0 * std::pow (2.0, octaves * std::sin (kTwoPi * rateHz * i / fs));
+        double v = 0.0;
+        for (int h = 1; h <= partials && h * f < 0.45 * fs; ++h)
+        {
+            phase[(std::size_t) h - 1] += kTwoPi * f * h / fs;
+            v += std::sin (phase[(std::size_t) h - 1]) / h;
+        }
+        x[(std::size_t) i] = (float) (0.15 * v);
+    }
+    return x;
+}
+} // namespace
+
+TEST_CASE ("Resonances are found between the sparse partials of a high voice", "[engine][resonance][voice]")
+{
+    // 350 Hz: the partials around 700 Hz are 3 to 5 ERB apart, more than the usual neighbourhood reaches.
+    const double fs = 48000.0;
+    const int n = (int) (5.0 * fs), start = (int) (2.5 * fs);
+    const auto tone = glidingTone (350.0, 0.02, 5.0, n, fs, 40); // vibrato
+    const auto resonant = withResonance (tone, 700.0, 10.0, 8.0, fs);
+    EngineSettings s = neutral();
+    s.mode = ProcessingMode::SpectralControl;
+    s.depth = 0.5;
+    auto change = [&] (const std::vector<float>& x, double f) {
+        const auto y = run (x, fs, s)[0];
+        return levelAt (y, start, f, fs, 60.0) - levelAt (x, start, f, fs, 60.0);
+    };
+    const double cut = change (resonant, 700.0), fundamental = change (resonant, 350.0), clean = change (tone, 700.0);
+    INFO ("cut at 700 Hz " << cut << " dB, fundamental " << fundamental << " dB, clean " << clean << " dB");
+    CHECK (cut < -1.0);
+    CHECK (std::abs (fundamental) < 0.1); // nothing below it: no line, no cut
+    CHECK (std::abs (clean) < 0.1);
+}
+
+TEST_CASE ("The tone of a drum is left alone until Selectivity asks for rings", "[engine][resonance][drums]")
+{
+    // Snare: a 190 Hz tone inside its own noise. With every hit it stands above the noise around it, like a ring does.
+    const double fs = 48000.0;
+    const int n = (int) (12.0 * fs), start = (int) (6.0 * fs), step = (int) (0.6 * fs);
+    std::vector<float> snare ((std::size_t) n, 0.0f), ringing;
+    const auto wires = noise (n, 11, 0.12);
+    for (int i = 0; i < n; ++i)
+    {
+        const double t = (i % step) / fs;
+        snare[(std::size_t) i] = (float) (0.12 * std::sin (kTwoPi * 190.0 * t) * std::exp (-t / 0.05) + wires[(std::size_t) i] * std::exp (-t / 0.07));
+    }
+    ringing = snare;
+    for (int i = 0; i < n; ++i)
+    {
+        const double t = (i % step) / fs;
+        ringing[(std::size_t) i] += (float) (0.04 * std::sin (kTwoPi * 900.0 * t) * std::exp (-t / 0.15));
+    }
+    EngineSettings s = neutral();
+    s.mode = ProcessingMode::Instrument;
+    s.depth = 0.5;
+    auto change = [&] (const std::vector<float>& x, double f) {
+        const auto y = run (x, fs, s)[0];
+        return levelAt (y, start, f, fs, 20.0) - levelAt (x, start, f, fs, 20.0);
+    };
+    const double toneAtDefault = change (snare, 190.0);
+    s.selectivity = 0.8;
+    s.lowHz = 300.0; // as the presets for rings do: the tone of the drum stays out
+    const double ring = change (ringing, 900.0), toneWithRingSettings = change (ringing, 190.0);
+    INFO ("default: the drum's tone " << toneAtDefault << " dB; for rings: ring " << ring << " dB, the drum's tone " << toneWithRingSettings << " dB");
+    CHECK (std::abs (toneAtDefault) < 0.3);
+    CHECK (ring < -1.5);
+    CHECK (std::abs (toneWithRingSettings) < 0.3);
+}
+
+TEST_CASE ("Vocal Integrity leaves moderate fixed peaks alone and cuts strong ones", "[engine][resonance][voice]")
+{
+    // Two fixed peaks on a gliding voice-like tone: +8 dB and broad, as a singer's upper formant, and +15 dB and narrow.
+    // On instruments the confirmation lowers the threshold and takes both; on voices only the strong one goes.
+    const double fs = 48000.0;
+    const int n = (int) (10.0 * fs), start = (int) (6.0 * fs);
+    const auto tone = glidingTone (150.0, 0.15, 0.4, n, fs);
+    const auto natural = withResonance (tone, 3200.0, 8.0, 6.0, fs), resonant = withResonance (tone, 3200.0, 15.0, 12.0, fs);
+    auto change = [&] (const std::vector<float>& x, ProcessingMode mode) {
+        EngineSettings s = neutral();
+        s.mode = mode;
+        s.depth = 0.5;
+        const auto y = run (x, fs, s)[0];
+        return levelAt (y, start, 3200.0, fs, 150.0) - levelAt (x, start, 3200.0, fs, 150.0);
+    };
+    const double voiceNatural = change (natural, ProcessingMode::VocalIntegrity), voiceResonant = change (resonant, ProcessingMode::VocalIntegrity);
+    const double instrumentNatural = change (natural, ProcessingMode::Instrument), instrumentResonant = change (resonant, ProcessingMode::Instrument);
+    INFO ("voice: formant-like peak " << voiceNatural << " dB, resonance " << voiceResonant << " dB; instrument: " << instrumentNatural << " / " << instrumentResonant << " dB");
+    CHECK (voiceNatural > -0.1);
+    CHECK (instrumentNatural < -0.3);
+    CHECK (voiceResonant < -1.2);
+    CHECK (instrumentResonant < voiceResonant);
+}

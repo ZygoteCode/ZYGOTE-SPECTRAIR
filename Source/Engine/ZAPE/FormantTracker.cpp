@@ -11,7 +11,9 @@ namespace
 {
 constexpr double kCeilingHz = 5500.0;   // formant ceiling (adult female voices; Praat's default for women)
 constexpr double kPreEmphasis = 0.9;
-constexpr double kLowestHz = 150.0, kHighestHz = 3200.0, kMaxWidthHz = 600.0;
+// Vowel identity lives below 2.8 kHz. Looking up to 3.2 kHz took microphone resonances around 3 kHz for a third
+// formant and protected them: half of the cut there was lost on sung voices.
+constexpr double kLowestHz = 150.0, kHighestHz = 2800.0, kMaxWidthHz = 600.0;
 } // namespace
 
 void FormantTracker::prepare (double sampleRate, int fftSize, int hop)
@@ -149,7 +151,7 @@ void FormantTracker::analyse (const float* power) noexcept
             }
             envelopeDb[(std::size_t) k] = (float) (-10.0 * std::log10 (std::max (re * re + im * im, 1.0e-30)));
         }
-        // Candidates: prominent, not too wide envelope peaks between 150 Hz and 3.2 kHz.
+        // Candidates: prominent, not too wide envelope peaks between 150 Hz and 2.8 kHz.
         const int k0 = std::max (1, (int) std::ceil (kLowestHz / df)), k1 = std::min (kc - 1, (int) std::floor (kHighestHz / df));
         for (int k = k0; k <= k1 && count < kMaxFormants; ++k)
         {

@@ -123,6 +123,7 @@ void SpectrairEngine::prepare (double sampleRate, int maxBlockSize, int numChann
     for (auto* v : { &crossRe, &crossIm, &autoA, &autoB, &linkPerBin })
         v->assign ((std::size_t) n, 0.0f);
     aCoherence = onePoleCoefficient (0.15, analysisRate);
+    aVoice = onePoleCoefficient (2.0, analysisRate);
     scratch.assign ((std::size_t) n, 0.0f);
     linkedReduction.assign ((std::size_t) n, 0.0f);
     exciter.prepare (fs, longExciterFilters (q));
@@ -191,6 +192,7 @@ void SpectrairEngine::reset() noexcept
     smoothersEqual = targetsEqual = true;
     sinceAnalysis = maskingCounter = 0;
     silentFor = 0.0;
+    voiceShare = 0.0;
     onsetBands.fill (0.0);
     for (int c = 0; c < kMaxChannels; ++c)
     {
@@ -426,20 +428,22 @@ void SpectrairEngine::analyseFrame (const std::complex<float>* const* spectra, i
     const double detail = clamp01 (s.detail);
     const double persistTau = 0.15 + 1.05 * clamp01 (s.selectivity);
     const bool keyed = s.sidechain == SidechainMode::Key && haveSidechain;
+    // How far the source counts as a voice: always in Vocal Integrity, by the recent confidence of the formant
+    // tracker in Hybrid, never in the other modes.
+    const double voiceNow = s.mode == ProcessingMode::VocalIntegrity ? 1.0 : (formantMode ? clamp01 (formants.confidence()) : 0.0);
+    voiceShare = s.mode == ProcessingMode::Hybrid ? voiceNow + aVoice * (voiceShare - voiceNow) : voiceNow;
     // The note profile finds the resonances of instruments and rooms. The average formants of a voice look the same,
-    // so it withdraws with the voice confidence where voices are expected (Vocal Integrity: always); and a note that
-    // a tune keeps coming back to looks a little like one, so it joins only when Selectivity asks for resonances
-    // that stay (from 50 %, fully at 75 %).
-    const double melodic = (s.mode == ProcessingMode::VocalIntegrity || ! s.noteProfile) ? 0.0
-                               : (formantMode ? 1.0 - clamp01 (formants.confidence()) : 1.0) * smoothstep (s.selectivity, 0.5, 0.75);
-    analyzerLinked.analyse (keyed ? powerSidechain.data() : powerLinked.data(), detail, persistTau, s.eventPersistence, melodic);
+    // so it withdraws there; and a note that a tune keeps coming back to looks a little like one, so it joins only
+    // when Selectivity asks for resonances that stay (from 50 %, fully at 75 %).
+    const double melodic = s.noteProfile ? (1.0 - voiceShare) * smoothstep (s.selectivity, 0.5, 0.75) : 0.0;
+    analyzerLinked.analyse (keyed ? powerSidechain.data() : powerLinked.data(), detail, persistTau, s.eventPersistence, melodic, voiceShare);
     const bool perChannel = link < 0.999 && numChannels > 1 && ! keyed;
     if (perChannel)
         for (int c = 0; c < numChannels; ++c)
-            analyzerOwn[(std::size_t) c].analyse (powerOwn[(std::size_t) c].data(), detail, persistTau, s.eventPersistence, melodic);
+            analyzerOwn[(std::size_t) c].analyse (powerOwn[(std::size_t) c].data(), detail, persistTau, s.eventPersistence, melodic, voiceShare);
     const bool unmask = s.sidechain == SidechainMode::Unmask && haveSidechain;
     if (unmask)
-        analyzerSidechain.analyse (powerSidechain.data(), detail, persistTau, s.eventPersistence, melodic);
+        analyzerSidechain.analyse (powerSidechain.data(), detail, persistTau, s.eventPersistence, melodic, voiceShare);
     {
         SPECTRAIR_SCOPE ("restore: detector");
         restorer.analyse (powerLinked.data()); // always: the detected cutoff is shown even when Restore is off
@@ -455,9 +459,9 @@ void SpectrairEngine::analyseFrame (const std::complex<float>* const* spectra, i
         SPECTRAIR_SCOPE ("low band (all)");
         runLowBandAnalysis (numChannels, keyed, drive, detail, persistTau, melodic);
     }
-    FormantProtection protection {};
+    FormantProtection protection { nullptr, 0.0, voiceShare };
     if (formantMode)
-        protection = { formantMask.data(), formants.confidence() };
+        protection = { formantMask.data(), formants.confidence(), voiceShare };
 
     // --- ZRCE / ZRCS: reduction targets (the low band from the long analysis) ---
     const float* audible = nullptr;
@@ -646,10 +650,10 @@ void SpectrairEngine::runLowBandAnalysis (int numChannels, bool keyed, double dr
     else
         for (int c = 0; c < numChannels; ++c)
             accumulate (lowRing[(std::size_t) c]);
-    analyzerLow.analyse (lowPower.data(), detail, persistTau, settings.eventPersistence, melodic);
-    FormantProtection protection {};
+    analyzerLow.analyse (lowPower.data(), detail, persistTau, settings.eventPersistence, melodic, voiceShare);
+    FormantProtection protection { nullptr, 0.0, voiceShare };
     if (formantMode)
-        protection = { formantMaskLow.data(), formants.confidence() };
+        protection = { formantMaskLow.data(), formants.confidence(), voiceShare };
     const float* audible = nullptr;
     if (settings.audibleOnly > 0.0 && settings.depth > 0.0)
     {
@@ -683,12 +687,12 @@ void SpectrairEngine::blendLowBand (float* reduction) const noexcept
 {
     // The long window lags the main frame by about 1.5 main frames; the main analysis' presence of NOW
     // gates its cut, so that a cut does not linger after a bass note has stopped.
+    // The larger of the two cuts: the long analysis sees what the main one blurs together (bass notes), the main one
+    // what the long window smears (the partials of a voice, which move and are far enough apart). Replacing the main
+    // targets instead lost a third of the cuts around 700 Hz on sung voices.
     const float* presenceNow = analyzerLinked.presence();
     for (int k = 0; k <= lowEndBin; ++k)
-    {
-        const float w = lowBlend[(std::size_t) k];
-        reduction[k] = w * lowMapped[(std::size_t) k] * presenceNow[k] + (1.0f - w) * reduction[k];
-    }
+        reduction[k] = std::max (reduction[k], lowBlend[(std::size_t) k] * lowMapped[(std::size_t) k] * presenceNow[k]);
 }
 
 void SpectrairEngine::mainPath (float* const* piece, int numChannels, int run, const float* sidechain) noexcept

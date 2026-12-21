@@ -83,7 +83,13 @@ def melody(notes, seconds: float, slope: float, decay: float, seed: int = 1) -> 
         f0 = float(rng.choice(notes))
         k = np.arange(1, int(16000 / f0))
         amp = 10 ** (slope * np.log2(k) / 20)
-        note = sum(a * np.sin(2 * np.pi * f0 * i * t + rng.uniform(0, 6.28)) * np.exp(-t / decay * (1 + 0.03 * i)) for i, a in zip(k, amp))
+        # sum_i a_i sin(2 pi f0 i t + p_i) exp(-t (1 + 0.03 i) / decay): powers of one complex exponential (Horner).
+        phasors = amp * np.exp(1j * rng.uniform(0, 6.28, len(k)))
+        w, acc = np.exp((2j * np.pi * f0 - 0.03 / decay) * t), np.zeros(L, complex)
+        for c in phasors[::-1]:
+            acc += c
+            acc *= w
+        note = acc.imag * np.exp(-t / decay)
         note *= np.minimum(1, t / 0.004) * np.minimum(1, (L / FS - t) / 0.02)
         out[pos:pos + L] += note
     out = out[:n]

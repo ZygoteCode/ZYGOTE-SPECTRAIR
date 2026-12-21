@@ -182,7 +182,7 @@ SpectrairEditor::SpectrairEditor (SpectrairProcessor& p)
     bindCombo (scMode, params::id::scMode, scModeAtt, "Sidechain: ", "Key: detect on the sidechain. Unmask: make room where the sidechain plays");
     bindCombo (stereoMode, params::id::stereoMode, stereoModeAtt, {}, "Process left/right or mid/side");
     bindCombo (monitor, params::id::monitor, monitorAtt, "Listen: ", "Listen to the output, the difference, only what is removed or only what is added");
-    bindCombo (limiterMode, params::id::limiter, limiterAtt, "Limiter: ", "Output protection: soft clipper (no latency) or true-peak limiter (adds 1.6 ms)");
+    bindCombo (limiterMode, params::id::limiter, limiterAtt, "Limiter: ", "Output protection: soft clipper (no latency) or true-peak limiter (adds 1.8 ms)");
 
     abButton.setTooltip ("Switch between two settings (A/B). The other slot starts as a copy of the current settings");
     undoButton.setTooltip ("Undo the last parameter change");

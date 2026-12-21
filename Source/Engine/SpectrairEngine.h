@@ -98,7 +98,7 @@ public:
     /** The long (alias-free) filters of the harmonic generator cost 0.7 ms: not in the fast modes. */
     [[nodiscard]] static bool longExciterFilters (QualityMode q) noexcept { return q != QualityMode::Eco && q != QualityMode::LowLatency && q != QualityMode::ZeroLatency; }
 
-    /** Long low-band analysis: FFT size and the band (Hz) it replaces, fully below f1, blended up to f2. */
+    /** Long low-band analysis: FFT size and the band (Hz) it adds its cuts to: fully below f1, fading out up to f2. */
     [[nodiscard]] int lowBandFftSize() const noexcept { return lowFft.size(); }
     [[nodiscard]] double lowBandF1() const noexcept { return lowF1; }
     [[nodiscard]] double lowBandF2() const noexcept { return lowF2; }
@@ -144,6 +144,7 @@ private:
     std::vector<float> formantWindow, formantPower;
     std::vector<float> formantMask, formantMaskLow;  // the protection on the main and on the long analysis' bins
     bool formantMode = false;
+    double voiceShare = 0.0, aVoice = 0.0;           // how far the source counts as a voice, over the last seconds
     int maskingEvery = 1, maskingCounter = 0;        // the masking model needs no more than ~200 frames per second
     MaskingModel masking, maskingLow;                // audibility of the detected resonances
     std::vector<float> evidence, evidenceLow;
@@ -191,8 +192,8 @@ private:
 
     // Long low-band analysis (multi-resolution): 8192 samples at 44.1/48 kHz over PAST samples only (no
     // added latency), run every ~512 samples, for the frequencies where the main FFT cannot separate the
-    // partials of low notes (a 55 Hz bass is 2.3 bins per harmonic at N = 2048). Its reduction targets
-    // replace the main ones below f1 and are blended into them up to f2.
+    // partials of low notes (a 55 Hz bass is 2.3 bins per harmonic at N = 2048). The larger of its cuts and of the
+    // main ones applies below f1; its share fades out up to f2.
     SpectralAnalyzer analyzerLow;
     RealFft lowFft;
     std::array<std::vector<float>, kMaxChannels + 1> lowRing;   // channels, then the keyed sidechain

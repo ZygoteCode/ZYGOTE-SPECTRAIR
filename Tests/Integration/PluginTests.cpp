@@ -233,10 +233,10 @@ TEST_CASE ("The true-peak limiter changes the reported latency, the soft clipper
     CHECK (p.getLatencySamples() == normal);
     setParam (p, params::id::limiter, 2.0f);
     p.updateSetup();
-    CHECK (p.getLatencySamples() == normal + 78);
+    CHECK (p.getLatencySamples() == normal + 88);
     setParam (p, params::id::quality, 1.0f);
     p.updateSetup();
-    CHECK (p.getLatencySamples() == SpectrairEngine::latencyFor (QualityMode::LowLatency, 48000.0) + 78);
+    CHECK (p.getLatencySamples() == SpectrairEngine::latencyFor (QualityMode::LowLatency, 48000.0) + 88);
 }
 
 TEST_CASE ("A/B slots keep both settings and the morph blends between them", "[plugin][ab]")

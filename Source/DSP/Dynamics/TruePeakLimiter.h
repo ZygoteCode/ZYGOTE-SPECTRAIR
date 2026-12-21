@@ -10,24 +10,26 @@
 
 namespace spectrair
 {
-/** 4x interpolated peak of one channel (BS.1770-5 Annex 2 method: 48 taps, 4 phases, own Kaiser design). */
+/** 8x interpolated peak of one channel (the method of BS.1770-5 Annex 2, with a longer filter: 32 taps per phase,
+    Kaiser window). The 4x, 12-tap example of the standard reads material with energy up to 20 kHz 0.15-0.2 dB too
+    low, and a limiter that trusts it lets that much through. */
 class TruePeakDetector
 {
 public:
-    static constexpr int kTapsPerPhase = 12, kDelay = kTapsPerPhase / 2;
+    static constexpr int kPhases = 8, kTapsPerPhase = 32, kDelay = kTapsPerPhase / 2;
     void prepare()
     {
         window.prepare (kTapsPerPhase);
-        for (int p = 0; p < 4; ++p)
+        for (int p = 0; p < kPhases; ++p)
         {
             double sum = 0.0;
             std::array<double, kTapsPerPhase> h {};
             for (int i = 0; i < kTapsPerPhase; ++i)
             {
-                // Sample i (0 = oldest) seen from the interpolated instant p / 4 after sample kDelay - 1.
-                const double t = (double) i - (kDelay - 1) - 0.25 * p;
+                // Sample i (0 = oldest) seen from the interpolated instant p / 8 after sample kDelay - 1.
+                const double t = (double) i - (kDelay - 1) - (double) p / kPhases;
                 const double r = t / (0.5 * kTapsPerPhase);
-                const double w = std::abs (r) < 1.0 ? Fir2x::besselI0 (5.0 * std::sqrt (1.0 - r * r)) / Fir2x::besselI0 (5.0) : 0.0;
+                const double w = std::abs (r) < 1.0 ? Fir2x::besselI0 (8.0 * std::sqrt (1.0 - r * r)) / Fir2x::besselI0 (8.0) : 0.0;
                 h[(std::size_t) i] = (std::abs (t) < 1.0e-9 ? 1.0 : std::sin (kPi * t) / (kPi * t)) * w;
                 sum += h[(std::size_t) i];
             }
@@ -36,7 +38,7 @@ public:
         }
     }
     void reset() noexcept { window.reset(); }
-    /** Peak of the four interpolated values between two samples, kDelay samples ago. */
+    /** Peak of the interpolated values between two samples, kDelay samples ago. */
     [[nodiscard]] float process (float x) noexcept
     {
         const float* w = window.push (x);
@@ -48,7 +50,7 @@ public:
 
 private:
     SlidingWindow window;
-    std::array<std::array<float, kTapsPerPhase>, 4> phases {};
+    std::array<std::array<float, kTapsPerPhase>, (std::size_t) kPhases> phases {};
 };
 
 /** Lookahead true-peak limiter, channels linked: gain needed -> minimum over the lookahead -> release ->

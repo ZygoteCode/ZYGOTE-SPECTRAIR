@@ -26,11 +26,13 @@ namespace spectrair
     Hard mode additionally requires the bin level to exceed a fixed absolute threshold, so it reacts to
     level like a classic dynamic EQ; soft mode is level-independent (the evidence is a level difference). */
 /** Formant protection for character preservation: per-bin mask of the analyser's bins (already scaled by
-    the voice confidence), and the confidence itself. Empty: the fixed vowel-formant region applies. */
+    the voice confidence), and the confidence itself. Empty: the fixed vowel-formant region applies.
+    voice: 0..1, how far the source counts as a voice (1 in Vocal Integrity); it decides what the confirmation of a
+    fixed resonance does. */
 struct FormantProtection
 {
     const float* mask = nullptr;
-    double confidence = 0.0;
+    double confidence = 0.0, voice = 0.0;
 };
 
 class ResonanceControl
@@ -89,6 +91,7 @@ public:
         const double hfExcess = std::clamp (fa.hfLevelDb() - fa.hfReferenceDb() - 2.0, 0.0, 12.0);
         const EvidenceWeights weights (s);
         const double masked = audible != nullptr ? clamp01 (s.audibleOnly) : 0.0;
+        const double voice = clamp01 (formants.voice);
         const float* xi = a.instantExcessDb();
         const float* xp = a.persistentExcessDb();
         const float* xs = a.staticExcessDb();
@@ -112,19 +115,21 @@ public:
             const Evidence e = evidenceAt (a, weights, k);
             const double narrow = e.narrow, wide = e.longTerm;
             const double evidence = std::max (narrow, wide);
-            // A bump of several dB in the long-term envelope confirms a FIXED resonance: the threshold drops
-            // by up to a half and the character protections withdraw (a peak that has stayed in place for
-            // seconds is not a moving formant). Measured on six real voices, 1-3 ERB scale: 0.9 dB on the
-            // clean voices, 5.2 dB with a +10 dB Q12 resonance added.
-            // Either scale may confirm; the narrow evidence still has to pass the (lowered) threshold.
+            // A bump of several dB in the long-term envelope confirms a FIXED resonance: the character protections
+            // withdraw (a peak that has stayed in place for seconds is not a moving formant), and the threshold
+            // drops by up to a half. Not on voices: the formants of a held note and the upper formants of a singer
+            // stay in place too. There the protections stay, the threshold is 1.1 dB higher, and the cut of what
+            // passes it doubles instead: natural formants are smaller than resonances, so a higher threshold with a
+            // steeper cut costs them less for the same effect (measured on 24 sung and 10 spoken recordings).
+            // Either scale may confirm; the narrow evidence still has to pass the threshold.
             const double fixedPeak = s.fixedConfirmation ? smoothstep (std::max (xs[k], xw[k]), 3.0, 7.0) : 0.0;
-            const double th = std::max (0.5, (th0 - s.tiltDbPerOct * lf[k]) * (1.0 - 0.5 * fixedPeak) - bandOffset[k]);
+            const double th = std::max (0.5, (th0 + 1.1 * voice - s.tiltDbPerOct * lf[k]) * (1.0 - 0.5 * (1.0 - voice) * fixedPeak) - bandOffset[k]);
             const double over = evidence - th;
             double r;
             if (over <= -0.5 * knee) r = 0.0;
             else if (over >= 0.5 * knee) r = over;
             else r = (over + 0.5 * knee) * (over + 0.5 * knee) / (2.0 * knee);
-            r *= depth * bandDepth[k];
+            r *= depth * bandDepth[k] * (1.0 + voice * fixedPeak);
             if (s.detection == DetectionMode::Hard)
                 r *= smoothstep (L[k] - fsDb, -48.0, -36.0); // fixed absolute threshold, like a dynamic EQ
             // Never process background: presence combines an absolute gate and, for noise-like bins,
@@ -139,7 +144,7 @@ public:
             const double formant = formants.mask != nullptr ? formants.mask[k] : 0.0;
             const double fixedShare = formants.mask != nullptr ? 1.0 - clamp01 (formants.confidence) : 1.0;
             const double protect = 1.0 - (1.0 - cp * moving) * (1.0 - cp * formant - 0.5 * cp * identity * fixedShare);
-            r *= (1.0 - tp) * (1.0 - protect * (1.0 - fixedPeak));
+            r *= (1.0 - tp) * (1.0 - protect * (1.0 - (1.0 - voice) * fixedPeak));
             if (masked > 0.0)
                 r *= 1.0 - masked * (1.0 - audible[k]); // leave resonances that the rest of the signal masks
             // Sibilance-sensitive attenuation: broadband 4-11 kHz reduction on loud sibilant frames.
