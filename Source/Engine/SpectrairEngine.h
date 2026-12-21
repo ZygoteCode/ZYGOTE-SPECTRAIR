@@ -8,6 +8,7 @@
 #include "Engine/ZAPE/FormantTracker.h"
 #include "Engine/ZAPE/MaskingModel.h"
 #include "Engine/ZAPE/SpectralAnalyzer.h"
+#include "Engine/ZHRE/BandRestorer.h"
 #include "Engine/ZHRE/HarmonicExciter.h"
 #include "Engine/ZTCE/GainSmoother.h"
 
@@ -70,10 +71,15 @@ public:
     [[nodiscard]] const SpectralAnalyzer& linkedAnalysis() const noexcept { return analyzerLinked; }
     [[nodiscard]] const float* targetReductionDb() const noexcept { return targetReduction[0].data(); }
     [[nodiscard]] const FormantTracker& formantTracker() const noexcept { return formants; }
+    [[nodiscard]] const BandRestorer& bandRestorer() const noexcept { return restorer; }
     [[nodiscard]] double sampleRate() const noexcept { return fs; }
 
     /** FFT order and overlap of a quality mode at a sample rate (sizes scale with the rate). */
     static void qualityGeometry (QualityMode q, double sampleRate, int& fftOrder, int& overlap) noexcept;
+    /** Latency of a quality mode at a sample rate: STFT plus the harmonic generator's filters. */
+    [[nodiscard]] static int latencyFor (QualityMode q, double sampleRate) noexcept;
+    /** The long (alias-free) filters of the harmonic generator cost 0.7 ms: not in the fast modes. */
+    [[nodiscard]] static bool longExciterFilters (QualityMode q) noexcept { return q != QualityMode::Eco && q != QualityMode::LowLatency; }
 
     /** Long low-band analysis: FFT size and the band (Hz) it replaces, fully below f1, blended up to f2. */
     [[nodiscard]] int lowBandFftSize() const noexcept { return lowFft.size(); }
@@ -105,6 +111,7 @@ private:
     std::vector<float> crossRe, crossIm, autoA, autoB, linkPerBin;
     double aCoherence = 0.0;
     HarmonicExciter exciter;
+    BandRestorer restorer;
     DelayLine dryDelay, mainDelay;
     std::array<Biquad, 2> scHp, scLp;
     std::vector<float> scMono;                      // filtered mono sidechain of the current block

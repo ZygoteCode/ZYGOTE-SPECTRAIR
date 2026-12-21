@@ -6,50 +6,30 @@
 
 namespace spectrair
 {
-namespace
-{
-/** Kaiser-windowed sinc low-pass at a quarter of the (oversampled) rate: a halfband filter. */
-std::vector<float> designHalfband (int taps, double beta)
-{
-    auto besselI0 = [] (double x)
-    {
-        double sum = 1.0, term = 1.0;
-        for (int k = 1; k < 30; ++k)
-        {
-            term *= (x / (2.0 * k)) * (x / (2.0 * k));
-            sum += term;
-        }
-        return sum;
-    };
-    std::vector<float> h ((std::size_t) taps);
-    const int mid = (taps - 1) / 2;
-    double sum = 0.0;
-    for (int i = 0; i < taps; ++i)
-    {
-        const int n = i - mid;
-        const double sinc = (n == 0) ? 0.5 : std::sin (kPi * n / 2.0) / (kPi * n);
-        const double r = (double) n / mid;
-        const double win = besselI0 (beta * std::sqrt (std::max (0.0, 1.0 - r * r))) / besselI0 (beta);
-        h[(std::size_t) i] = (float) (sinc * win);
-        sum += sinc * win;
-    }
-    for (auto& v : h)
-        v = (float) (v / sum); // unity DC gain
-    return h;
-}
-} // namespace
-
-void HarmonicExciter::prepare (double sampleRate, int maxChannels)
+void HarmonicExciter::prepare (double sampleRate, int maxChannels, bool longFilters)
 {
     fs = sampleRate;
-    halfband = designHalfband (kHalfbandTaps, 7.0);
+    // Outer stage (1x <-> 2x): pass 20 kHz, stop 24 kHz at 48 kHz, so nothing aliases below Nyquist; the
+    // short version is centred on Nyquist and folds a little into the top 2 kHz.
+    if (longFilters)
+        outer.design (kOuterTapsLong, 0.4167, 0.5, 8.5);
+    else
+        outer.design (kOuterTapsShort, 0.45, 0.55, 7.0);
+    // Inner stage (2x <-> 4x): only what would fold into the audible band has to go (fractions of 2 fs).
+    inner.design (kInnerTaps, 0.25, 0.75, 8.5);
     channels.assign ((std::size_t) maxChannels, Channel {});
     for (auto& ch : channels)
     {
-        ch.upHist.assign ((std::size_t) (2 * kHalfbandTaps), 0.0f);   // doubled: contiguous FIR window
-        ch.downHist.assign ((std::size_t) (2 * kHalfbandTaps), 0.0f);
+        ch.upOuter.prepare (outer);
+        ch.upInner.prepare (inner);
+        ch.downOuter.prepare (outer);
+        ch.downInner.prepare (inner);
+        ch.downRef.prepare (inner);
     }
-    setParameters (0.5, srcHz);
+    corrCoef = 1.0 - std::exp (-1.0 / (0.0025 * 2.0 * fs)); // two 2.5 ms stages at 2x
+    drive01Set = timbreSet = -1.0;
+    srcHz = 0.0;
+    setParameters (0.5, 3000.0, 0.25);
     reset();
 }
 
@@ -57,12 +37,12 @@ void HarmonicExciter::reset() noexcept
 {
     for (auto& ch : channels)
     {
-        ch.hpIn.reset(); ch.hpOut.reset(); ch.lpOut.reset();
+        ch.hpIn.reset(); ch.hpOut.reset(); ch.hpOut2.reset(); ch.lpOut.reset();
         for (auto& f : ch.regHp)
             f.reset();
-        std::fill (ch.upHist.begin(), ch.upHist.end(), 0.0f);
-        std::fill (ch.downHist.begin(), ch.downHist.end(), 0.0f);
-        ch.upPos = ch.downPos = 0;
+        ch.upOuter.reset(); ch.upInner.reset();
+        ch.downOuter.reset(); ch.downInner.reset(); ch.downRef.reset();
+        ch.delayedY = ch.delayedR = 0.0f;
         ch.prevU = 0.0;
         ch.prevF = antiderivative (0.0);
         for (int i = 0; i < kRegressors; ++i)
@@ -75,20 +55,38 @@ void HarmonicExciter::reset() noexcept
     }
 }
 
-void HarmonicExciter::setParameters (double drive01, double sourceHz) noexcept
+void HarmonicExciter::setParameters (double drive01, double sourceHz, double timbre01, double outputHz, bool steep) noexcept
 {
-    drive = 1.0 + 9.0 * clamp01 (drive01);   // 1..10 (about 0..20 dB of drive into the shaper)
-    srcHz = sourceHz;
-    const double t = std::tanh (bias);
-    linearSlope = 1.0 - t * t;                // f'(0) = sech^2(b)
-    corrCoef = 1.0 - std::exp (-1.0 / (0.0025 * 2.0 * fs)); // two 2.5 ms stages at 2x
-    for (auto& ch : channels)
+    const double out = outputHz > 0.0 ? outputHz : 1.6 * sourceHz;
+    if (drive01 != drive01Set)
     {
-        for (auto& f : ch.regHp)
-            f.design (Biquad::Type::HighPass, 2.7 * srcHz, 0.7071, 0.0, 2.0 * fs);
-        ch.hpIn.design (Biquad::Type::HighPass, srcHz, 0.7071, 0.0, 2.0 * fs);
-        ch.hpOut.design (Biquad::Type::HighPass, 1.6 * srcHz, 0.7071, 0.0, 2.0 * fs);
-        ch.lpOut.design (Biquad::Type::LowPass, std::min (0.42 * fs, 20000.0), 0.7071, 0.0, 2.0 * fs);
+        drive01Set = drive01;
+        drive = 1.0 + 9.0 * clamp01 (drive01);   // 1..10 (about 0..20 dB of drive into the shaper)
+    }
+    if (timbre01 != timbreSet)
+    {
+        timbreSet = timbre01;
+        bias = kMaxBias * clamp01 (timbre01);
+        tanhBias = std::tanh (bias);
+        linearSlope = 1.0 - tanhBias * tanhBias;  // f'(0) = sech^2(b)
+        for (auto& ch : channels)
+            ch.prevF = antiderivative (ch.prevU); // the carried-over value belongs to the old bias
+    }
+    if (sourceHz != srcHz || out != outHz || steep != steepOut)
+    {
+        srcHz = sourceHz;
+        outHz = out;
+        steepOut = steep;
+        const double rate = 2.0 * fs;
+        for (auto& ch : channels)
+        {
+            for (auto& f : ch.regHp)
+                f.design (Biquad::Type::HighPass, std::min (2.7 * srcHz, 0.4 * fs), 0.7071, 0.0, rate);
+            ch.hpIn.design (Biquad::Type::HighPass, srcHz, 0.7071, 0.0, rate);
+            ch.hpOut.design (Biquad::Type::HighPass, outHz, steep ? 0.5412 : 0.7071, 0.0, rate);
+            ch.hpOut2.design (Biquad::Type::HighPass, outHz, 1.3066, 0.0, rate);
+            ch.lpOut.design (Biquad::Type::LowPass, std::min (0.42 * fs, 20000.0), 0.7071, 0.0, rate);
+        }
     }
 }
 
@@ -96,24 +94,11 @@ double HarmonicExciter::antiderivative (double v) const noexcept
 {
     // F(u) = log(cosh(u + b)) - tanh(b) u, written to stay finite for large |u|
     const double a = std::abs (v + bias);
-    return a + std::log1p (std::exp (-2.0 * a)) - 0.69314718055994531 - std::tanh (bias) * v;
+    return a + std::log1p (std::exp (-2.0 * a)) - 0.69314718055994531 - tanhBias * v;
 }
 
-double HarmonicExciter::shapeAdaa (Channel& ch, double u) const noexcept
+double HarmonicExciter::decorrelate (Channel& ch, double y, double r) const noexcept
 {
-    // f(u) = tanh(u + b) - tanh(b), first-order ADAA; F(u_{n-1}) is carried over from the last sample.
-    const double r = 0.5 * (u + ch.prevU);
-    const double Fu = antiderivative (u);
-    const double d = u - ch.prevU;
-    double y;
-    if (std::abs (d) > 1.0e-6)
-        y = (Fu - ch.prevF) / d;
-    else
-        y = std::tanh (r + bias) - std::tanh (bias);
-    y -= linearSlope * r;
-    ch.prevU = u;
-    ch.prevF = Fu;
-
     // Remove what is left in phase with the input: running least-squares fit of y on the regressors.
     double g[kRegressors];
     g[0] = r;
@@ -184,38 +169,34 @@ void HarmonicExciter::solveFit (Channel& ch) noexcept
 float HarmonicExciter::process (int c, float x) noexcept
 {
     Channel& ch = channels[(std::size_t) c];
-    const int taps = kHalfbandTaps;
-    const float* h = halfband.data();
-    // FIR over a doubled ring: each sample is written at pos and pos + taps, so the newest `taps`
-    // samples are always contiguous (no modulo in the inner loop).
-    auto fir = [taps, h] (const float* newest) {
-        double acc = 0.0;
-        for (int i = 0; i < taps; ++i)
-            acc += h[i] * newest[-i];
-        return acc;
-    };
-    float out = 0.0f;
-    for (int phase = 0; phase < 2; ++phase)
+    float x2[2];
+    ch.upOuter.process (outer, x, x2[0], x2[1]);
+    float y2[2];
+    for (int p = 0; p < 2; ++p)
     {
-        // Upsample by 2: zero stuffing (x2 gain) through the halfband FIR.
-        const float in = (phase == 0) ? 2.0f * x : 0.0f;
-        ch.upHist[(std::size_t) ch.upPos] = in;
-        ch.upHist[(std::size_t) (ch.upPos + taps)] = in;
-        const double up = fir (ch.upHist.data() + ch.upPos + taps);
-        ch.upPos = (ch.upPos + 1 == taps) ? 0 : ch.upPos + 1;
-
-        const double xhp = ch.hpIn.process (up);
-        const double u = drive * xhp;
-        double y = shapeAdaa (ch, u) / drive;
-        y = ch.lpOut.process (ch.hpOut.process (y));
-
-        // Downsample by 2: halfband FIR, keep one phase.
-        ch.downHist[(std::size_t) ch.downPos] = (float) y;
-        ch.downHist[(std::size_t) (ch.downPos + taps)] = (float) y;
-        if (phase == 1)
-            out = (float) fir (ch.downHist.data() + ch.downPos + taps);
-        ch.downPos = (ch.downPos + 1 == taps) ? 0 : ch.downPos + 1;
+        const float u2 = (float) (drive * ch.hpIn.process (x2[p]));
+        float u4[2], y4[2], r4[2];
+        ch.upInner.process (inner, u2, u4[0], u4[1]);
+        for (int q = 0; q < 2; ++q)
+        {
+            // f(u) = tanh(u + b) - tanh(b), first-order ADAA; F(u_{n-1}) is carried over from the last sample.
+            const double u = u4[q], r = 0.5 * (u + ch.prevU), Fu = antiderivative (u), d = u - ch.prevU;
+            const double y = (std::abs (d) > 1.0e-5) ? (Fu - ch.prevF) / d : std::tanh (r + bias) - tanhBias;
+            ch.prevU = u;
+            ch.prevF = Fu;
+            y4[q] = (float) (y - linearSlope * r);
+            r4[q] = (float) r;
+        }
+        const float yd = ch.downInner.process (inner, y4[0], y4[1]);
+        const float rd = ch.downRef.process (inner, r4[0], r4[1]);
+        double y = decorrelate (ch, ch.delayedY, ch.delayedR) / drive;
+        ch.delayedY = yd;
+        ch.delayedR = rd;
+        y = ch.hpOut.process (y);
+        if (steepOut)
+            y = ch.hpOut2.process (y);
+        y2[p] = (float) ch.lpOut.process (y);
     }
-    return out;
+    return ch.downOuter.process (outer, y2[0], y2[1]);
 }
 } // namespace spectrair

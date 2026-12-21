@@ -4,6 +4,7 @@
 #include "Engine/ZAPE/SpectralAnalyzer.h"
 #include "DSP/Core/Fft.h"
 #include "DSP/Core/MathUtils.h"
+#include "DSP/Filtering/Resampler2x.h"
 #include "Support/AllocationCounter.h"
 #include "Support/TestSignals.h"
 
@@ -60,7 +61,8 @@ TEST_CASE ("Engine with no processing is a pure delay of its reported latency", 
     const int lat = e.latencySamples();
     int order = 0, overlap = 0;
     SpectrairEngine::qualityGeometry ((QualityMode) q, fs, order, overlap);
-    REQUIRE (lat == (1 << order) - 1 + HarmonicExciter::latencySamples());
+    REQUIRE (lat == (1 << order) - 1 + (q >= 2 ? 69 : 37)); // STFT + long or short filters of the generator
+    REQUIRE (lat == SpectrairEngine::latencyFor ((QualityMode) q, fs));
     double maxErr = 0.0;
     for (int i = lat; i < (int) x.size(); ++i)
         maxErr = std::max (maxErr, (double) std::abs (y[0][(std::size_t) i] - x[(std::size_t) (i - lat)]));
@@ -205,6 +207,83 @@ TEST_CASE ("The harmonic generator adds upper harmonics without aliasing and ign
     const double f0 = levelAt (yl[0], start, 200.0, fs);
     CHECK (levelAt (yl[0], start, 400.0, fs) - f0 < -80.0);
     CHECK (levelAt (yl[0], start, 600.0, fs) - f0 < -80.0);
+}
+
+TEST_CASE ("2x interpolation and decimation together are a pure delay in the pass band", "[dsp][resampler]")
+{
+    const int taps = GENERATE (127, 63);
+    Fir2x f;
+    f.design (taps, taps == 127 ? 0.4167 : 0.45, taps == 127 ? 0.5 : 0.55, taps == 127 ? 8.5 : 7.0);
+    Upsampler2x up;
+    Downsampler2x down;
+    up.prepare (f);
+    down.prepare (f);
+    const double fs = 48000.0;
+    const int n = 8192, delay = (taps - 1) / 2;
+    const auto a = sine (997.0, n, fs, 0.4), b = sine (18000.0, n, fs, 0.4);
+    double error = 0.0, power = 0.0;
+    std::vector<float> x ((std::size_t) n);
+    for (int i = 0; i < n; ++i)
+    {
+        x[(std::size_t) i] = a[(std::size_t) i] + b[(std::size_t) i];
+        float h0 = 0.0f, h1 = 0.0f;
+        up.process (f, x[(std::size_t) i], h0, h1);
+        const float y = down.process (f, h0, h1);
+        if (i >= 2 * taps)
+        {
+            const double e = y - x[(std::size_t) (i - delay)];
+            error += e * e;
+            power += x[(std::size_t) i] * x[(std::size_t) i];
+        }
+    }
+    const double db = 10.0 * std::log10 (error / power);
+    INFO (taps << " taps: error " << db << " dB");
+    CHECK (db < -70.0);
+}
+
+TEST_CASE ("Loud high tones do not alias into the audible band", "[engine][harmonics][alias]")
+{
+    // Frequencies whose aliases do not fall on their own harmonics (6 or 12 kHz at 48 kHz would hide them).
+    const double fs = 48000.0, f0 = GENERATE (5023.0, 9007.0, 11003.0, 15013.0);
+    EngineSettings s = neutral();
+    s.mode = ProcessingMode::SpectralEnhance;
+    s.harmonicDensity = 1.0; s.excitation = 1.0;
+    const int n = (int) (2.5 * fs), start = (int) fs;
+    const auto x = sine (f0, n, fs, 0.5);
+    const auto y = run (x, fs, s)[0];
+    const double fundamental = levelAt (y, start, f0, fs);
+    double worst = -300.0, at = 0.0;
+    for (double f = 250.0; f < 19800.0; f += 100.0)
+    {
+        bool harmonic = false;
+        for (int h = 1; h * f0 < fs; ++h)
+            harmonic = harmonic || std::abs (f - h * f0) < 150.0;
+        const double v = harmonic ? -300.0 : levelAt (y, start, f, fs, 50.0) - fundamental;
+        if (v > worst) { worst = v; at = f; }
+    }
+    INFO (f0 << " Hz: worst audible non-harmonic component " << worst << " dB at " << at << " Hz");
+    CHECK (worst < -80.0);
+}
+
+TEST_CASE ("Timbre moves the generated harmonics from odd to even", "[engine][harmonics][timbre]")
+{
+    const double fs = 48000.0;
+    const int n = (int) (2.0 * fs), start = (int) fs;
+    const auto x = sine (3517.0, n, fs, 0.3);
+    double even[3] {}, odd[3] {};
+    for (int i = 0; i < 3; ++i)
+    {
+        EngineSettings s = neutral();
+        s.mode = ProcessingMode::SpectralEnhance;
+        s.harmonicDensity = 1.0; s.excitation = 0.5; s.timbre = 0.5 * i;
+        const auto y = run (x, fs, s)[0];
+        even[i] = levelAt (y, start, 2.0 * 3517.0, fs);
+        odd[i] = levelAt (y, start, 3.0 * 3517.0, fs);
+    }
+    INFO ("2nd / 3rd harmonic: timbre 0: " << even[0] << " / " << odd[0] << ", 0.5: " << even[1] << " / " << odd[1] << ", 1: " << even[2] << " / " << odd[2]);
+    CHECK (even[0] < odd[0] - 40.0);  // odd only
+    CHECK (even[2] > odd[2] + 6.0);   // mostly even
+    CHECK (even[1] > even[0]);
 }
 
 TEST_CASE ("The harmonic generator adds harmonics only and leaves the source frequencies untouched", "[engine][harmonics]")
@@ -500,6 +579,61 @@ TEST_CASE ("A fixed resonance on moving partials is confirmed by the long-term e
     INFO ("default settings: confirmed " << with << " dB, unconfirmed " << without << " dB, clean tone " << clean << " dB");
     CHECK (with < without - 0.5);
     CHECK (std::abs (clean) < 0.3);
+}
+
+TEST_CASE ("Band restoration continues a band-limited recording and leaves full-band ones alone", "[engine][restore]")
+{
+    // Noise with a -4.5 dB/octave slope (like a bright mix), cut at 12 kHz by a brick wall (a lossy encoder),
+    // and the same noise with a gentle 12 dB/octave roll-off from 6 kHz (a naturally dark recording).
+    const double fs = 48000.0;
+    const int order = 18, n = 1 << order, start = 3 * n / 4; // 5.5 s; measured after detection and settling
+    RealFft fft;
+    fft.prepare (order);
+    const auto white = noise (n, 11u, 1.0);
+    std::vector<std::complex<float>> spec ((std::size_t) n / 2 + 1);
+    auto shaped = [&] (double cutHz, double darkHz) {
+        fft.forward (white.data(), spec.data());
+        for (int k = 0; k <= n / 2; ++k)
+        {
+            const double f = std::max (20.0, k * fs / n);
+            double g = std::pow (f / 1000.0, -4.5 / 6.02);
+            if (cutHz > 0.0 && f > cutHz) g = 0.0;
+            if (darkHz > 0.0) g /= 1.0 + (f / darkHz) * (f / darkHz);
+            spec[(std::size_t) k] *= (float) g;
+        }
+        std::vector<float> x ((std::size_t) n);
+        fft.inverse (spec.data(), x.data());
+        for (auto& v : x) v *= 0.02f;
+        return x;
+    };
+    auto process = [&] (const std::vector<float>& x, double restore, double& cutoff) {
+        EngineSettings s = neutral();
+        s.mode = ProcessingMode::SpectralEnhance;
+        s.restore = restore;
+        SpectrairEngine e;
+        const auto y = run (x, fs, s, 512, 1, nullptr, &e)[0];
+        cutoff = e.bandRestorer().cutoffHz();
+        return y;
+    };
+    const auto full = shaped (0.0, 0.0), cut = shaped (12000.0, 0.0), dark = shaped (0.0, 6000.0);
+    auto quiet = cut;
+    for (auto& v : quiet) v *= 0.03f; // 30 dB lower: the restored band must follow
+    double fc = 0.0, fullFc = 0.0, darkFc = 0.0, off = 0.0, quietFc = 0.0;
+    const double quietDb = levelAt (process (quiet, 1.0, quietFc), start, 14500.0, fs, 1500.0) + 30.458;
+    const auto y = process (cut, 1.0, fc), yf = process (full, 1.0, fullFc), yd = process (dark, 1.0, darkFc), y0 = process (cut, 0.0, off);
+    const double original = levelAt (full, start, 14500.0, fs, 1500.0), restored = levelAt (y, start, 14500.0, fs, 1500.0);
+    const double without = levelAt (y0, start, 14500.0, fs, 1500.0);
+    const double below = levelAt (y, start, 9000.0, fs, 1500.0) - levelAt (cut, start, 9000.0, fs, 1500.0);
+    INFO ("cutoffs: cut " << fc << ", full band " << fullFc << ", dark " << darkFc << " Hz; 13-16 kHz: original " << original
+          << " dB, restored " << restored << " (30 dB quieter input: " << quietDb << ") dB, without " << without << " dB; 7.5-10.5 kHz change " << below << " dB");
+    CHECK (std::abs (fc - 12000.0) <= 500.0);
+    CHECK (fullFc == 0.0);
+    CHECK (darkFc == 0.0);
+    CHECK (without < original - 40.0);
+    CHECK (std::abs (restored - original) < 6.0);
+    CHECK (std::abs (quietDb - restored) < 1.5);
+    CHECK (std::abs (below) < 0.3);
+    CHECK (levelAt (yd, start, 14500.0, fs, 1500.0) - levelAt (dark, start, 14500.0, fs, 1500.0) < 0.3);
 }
 
 TEST_CASE ("A tighter spectral budget scales the processing down, enhancement first", "[engine][budget]")

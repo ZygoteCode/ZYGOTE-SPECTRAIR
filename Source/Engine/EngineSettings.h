@@ -32,6 +32,10 @@ struct EngineSettings
     double highAir = 0.0;          // 0..1, air shelf (above about 10 kHz)
     double harmonicDensity = 0.0;  // 0..1, band-limited harmonic generation amount
     double excitation = 0.5;       // 0..1, drive of the harmonic generator
+    double timbre = 0.25;          // 0..1, odd (0) to even (1) harmonics; 0.25 is the v0.1 shaper
+    double restore = 0.0;          // 0..1, content generated above the cutoff of band-limited recordings
+    bool restoreAuto = true;       // true: use the detected cutoff; false: restoreHz
+    double restoreHz = 12000.0;
     double enhanceCeilingDb = 6.0; // maximum spectral lift at any frequency
     double dynamicEnhance = 0.7;   // 0..1, how strongly the lift follows the level law (quiet detail up, loud peaks less)
 

@@ -55,9 +55,7 @@ TEST_CASE ("Reported latency matches the engine in every quality mode", "[plugin
     setParam (p, params::id::quality, (float) q);
     p.setPlayConfigDetails (2, 2, fs, 512);
     p.prepareToPlay (fs, 512);
-    int order = 0, overlap = 0;
-    SpectrairEngine::qualityGeometry ((QualityMode) q, fs, order, overlap);
-    CHECK (p.getLatencySamples() == (1 << order) - 1 + HarmonicExciter::latencySamples());
+    CHECK (p.getLatencySamples() == SpectrairEngine::latencyFor ((QualityMode) q, fs));
 }
 
 TEST_CASE ("Bypass outputs the input delayed by the reported latency", "[plugin][bypass]")

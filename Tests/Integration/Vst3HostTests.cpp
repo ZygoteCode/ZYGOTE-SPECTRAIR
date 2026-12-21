@@ -45,7 +45,7 @@ TEST_CASE ("The built VST3 processes audio in a VST3 host", "[vst3]")
     plugin->setPlayConfigDetails (2, 2, fs, 512);
     plugin->prepareToPlay (fs, 512);
     const int scale = fs > 50000.0 ? 2 : 1;
-    CHECK (plugin->getLatencySamples() == 2048 * scale - 1 + 31); // Balanced (default)
+    CHECK (plugin->getLatencySamples() == 2048 * scale - 1 + 69); // Balanced (default)
     CHECK (plugin->getParameters().size() >= 37);
     CHECK (plugin->getBypassParameter() != nullptr);
 

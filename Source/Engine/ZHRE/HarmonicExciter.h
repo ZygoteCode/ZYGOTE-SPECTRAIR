@@ -1,6 +1,7 @@
 #pragma once
 
 #include "DSP/Filtering/Biquad.h"
+#include "DSP/Filtering/Resampler2x.h"
 
 #include <vector>
 
@@ -8,14 +9,18 @@ namespace spectrair
 {
 /** ZHRE band-limited harmonic generator (parallel, harmonics only).
 
-      x_hp  = HP2(x, f_src)                               source band (default 3 kHz)
-      u     = g x_hp,  g = drive                          at 2x the sample rate (halfband FIR)
-      f(u)  = tanh(u + b) - tanh(b)                       asymmetric soft clip: odd and even harmonics
+      x_hp  = HP2(x, f_src)                               source band (default 3 kHz), at 2x the sample rate
+      u     = g x_hp,  g = drive                          at 4x
+      f(u)  = tanh(u + b) - tanh(b)                       asymmetric soft clip; the bias b sets the balance:
+                                                          0: odd harmonics only, 0.6: mostly even (Timbre)
       r     = (u_n + u_{n-1}) / 2                         what ADAA1 makes of a linear term
       y_nl  = ADAA1[f](u) - f'(0) r                       first-order antiderivative anti-aliasing,
                                                           small-signal linear part removed
-      y_h   = y_nl - sum_i k_i g_i                        in-phase (Bussgang) part removed, see below
-      h     = LP2(HP2(y_h / g, 1.6 f_src), 0.42 fs)       keep the new upper harmonics, stay below Nyquist
+      y_h   = y_nl - sum_i k_i g_i                        in-phase (Bussgang) part removed, back at 2x
+      h     = LP2(HP2(y_h / g, f_out), 0.42 fs)           keep the new upper harmonics (f_out = 1.6 f_src)
+
+    4x oversampling (v0.2): with 2x, loud high tones (5-15 kHz, amplitude 0.5) aliased into the audible band
+    at -50 to -60 dB; v0.1 had only been measured at frequencies whose aliases fall on harmonics.
 
     A compressive shaper minus its small-signal slope still holds a component in phase with its input
     (for a sine of amplitude A the cubic term gives -3/4 c3 A^3 at the fundamental, three times the
@@ -30,30 +35,40 @@ namespace spectrair
     filters.
 
     Only the generated harmonics are returned (no copy of the input band), so adding them in parallel
-    to the main signal cannot comb-filter it. Latency (integer, from the halfband FIR pair) is
-    reported by latencySamples() and compensated by the engine on the main path. */
+    to the main signal cannot comb-filter it. Latency (integer) is reported by latencySamples() and
+    compensated by the engine on the main path. */
 class HarmonicExciter
 {
 public:
-    void prepare (double sampleRate, int maxChannels);
+    /** longFilters: 127-tap outer filter (no aliasing up to Nyquist); short: 63 taps for low latency, whose
+        transition band lets some aliasing through above 20 kHz only. */
+    void prepare (double sampleRate, int maxChannels, bool longFilters);
     void reset() noexcept;
-    void setParameters (double drive01, double sourceHz) noexcept;
+
+    /** drive01: 0..1 (1..10x into the shaper); timbre01: 0 odd .. 1 even harmonics; outputHz <= 0: 1.6 x source;
+        steep: 4th-order output high-pass. Cheap when nothing changed. */
+    void setParameters (double drive01, double sourceHz, double timbre01, double outputHz = 0.0, bool steep = false) noexcept;
 
     /** Processes one sample of channel c and returns the generated harmonics (unit gain reference). */
     [[nodiscard]] float process (int c, float x) noexcept;
 
-    [[nodiscard]] static constexpr int latencySamples() noexcept { return (kHalfbandTaps - 1) / 2; }
-    static constexpr int kHalfbandTaps = 63; // at 2x: (63 - 1) / 2 per filter, two filters -> 62 at 2x = 31 at 1x
+    [[nodiscard]] static constexpr int latencySamples (bool longFilters) noexcept
+    {
+        return ((longFilters ? kOuterTapsLong : kOuterTapsShort) - 1) / 2 + 6; // inner stage: 24 samples at 4x
+    }
+    static constexpr int kOuterTapsLong = 127, kOuterTapsShort = 63, kInnerTaps = 23;
     static constexpr int kRegressors = 4;
     static constexpr int kSolveInterval = 8;
+    static constexpr double kMaxBias = 0.6;   // tanh''' vanishes near 0.66: even harmonics dominate
 
 private:
     struct Channel
     {
-        Biquad hpIn, hpOut, lpOut;
+        Biquad hpIn, hpOut, hpOut2, lpOut;
         Biquad regHp[kRegressors - 1];
-        std::vector<float> upHist, downHist;
-        int upPos = 0, downPos = 0;
+        Upsampler2x upOuter, upInner;
+        Downsampler2x downOuter, downInner, downRef;
+        float delayedY = 0.0f, delayedR = 0.0f;    // one 2x sample: makes the total latency an integer
         double prevU = 0.0, prevF = 0.0;
         double rgg[kRegressors][kRegressors] {};   // running regressor correlations (upper triangle),
         double ryg[kRegressors] {};                // running output / regressor correlations,
@@ -64,13 +79,13 @@ private:
         int solveCountdown = 0;
     };
     static void solveFit (Channel& ch) noexcept;
-    [[nodiscard]] double shapeAdaa (Channel& ch, double u) const noexcept;
-
+    [[nodiscard]] double decorrelate (Channel& ch, double y, double r) const noexcept;
     [[nodiscard]] double antiderivative (double v) const noexcept;
 
-    double fs = 48000.0, drive = 1.0, bias = 0.15, linearSlope = 1.0, corrCoef = 0.0;
-    double srcHz = 3000.0;
-    std::vector<float> halfband;
+    double fs = 48000.0, drive = 1.0, bias = 0.15, tanhBias = 0.0, linearSlope = 1.0, corrCoef = 0.0;
+    double srcHz = 0.0, outHz = 0.0, drive01Set = -1.0, timbreSet = -1.0;
+    bool steepOut = false;
+    Fir2x outer, inner;
     std::vector<Channel> channels;
 };
 } // namespace spectrair

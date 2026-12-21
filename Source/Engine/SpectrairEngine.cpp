@@ -33,6 +33,13 @@ void SpectrairEngine::qualityGeometry (QualityMode q, double sampleRate, int& ff
     fftOrder += rateSteps;
 }
 
+int SpectrairEngine::latencyFor (QualityMode q, double sampleRate) noexcept
+{
+    int order = 0, overlap = 0;
+    qualityGeometry (q, sampleRate, order, overlap);
+    return (1 << order) - 1 + HarmonicExciter::latencySamples (longExciterFilters (q));
+}
+
 void SpectrairEngine::prepare (double sampleRate, int maxBlockSize, int numChannels, QualityMode q)
 {
     fs = sampleRate;
@@ -92,8 +99,9 @@ void SpectrairEngine::prepare (double sampleRate, int maxBlockSize, int numChann
     aCoherence = onePoleCoefficient (0.15, fs / stft.hopSize());
     scratch.assign ((std::size_t) n, 0.0f);
     linkedReduction.assign ((std::size_t) n, 0.0f);
-    exciter.prepare (fs, maxChannels);
-    exciterDelay = HarmonicExciter::latencySamples();
+    exciter.prepare (fs, maxChannels, longExciterFilters (q));
+    exciterDelay = HarmonicExciter::latencySamples (longExciterFilters (q));
+    restorer.prepare (fs, stft.fftSize(), stft.hopSize(), maxChannels, longExciterFilters (q)); // same latency
     latency = stft.latencySamples() + exciterDelay;
     dryDelay.prepare (maxChannels, latency + 1);
     dryDelay.setDelay (latency);
@@ -136,6 +144,7 @@ void SpectrairEngine::reset() noexcept
         std::fill (appliedEnhance[(std::size_t) c].begin(), appliedEnhance[(std::size_t) c].end(), 0.0f);
     }
     exciter.reset();
+    restorer.reset();
     dryDelay.reset();
     mainDelay.reset();
     for (auto& f : scHp) f.reset();
@@ -169,7 +178,9 @@ void SpectrairEngine::setSettings (const EngineSettings& s) noexcept
         smoothReduction[(std::size_t) c].setTimes (settings.attackMs, settings.releaseMs);
         smoothEnhance[(std::size_t) c].setTimes (40.0, 250.0);
     }
-    exciter.setParameters (settings.excitation, 3000.0);
+    exciter.setParameters (settings.excitation, 3000.0, settings.timbre);
+    restorer.setParameters (settings.mode == ProcessingMode::SpectralControl ? 0.0 : settings.restore * clamp01 (settings.amount),
+                            settings.restoreAuto, settings.restoreHz);
     if (scFiltersChanged)
         for (int c = 0; c < 2; ++c)
         {
@@ -210,6 +221,7 @@ void SpectrairEngine::processFrame (std::complex<float>* const* spectra, int num
     const bool unmask = s.sidechain == SidechainMode::Unmask && haveSidechain;
     if (unmask)
         analyzerSidechain.analyse (powerSidechain.data(), detail, persistTau, s.eventPersistence);
+    restorer.analyse (powerLinked.data()); // always: the detected cutoff is shown even when Restore is off
     // Formant tracking (character preservation) for voices: Vocal Integrity and Hybrid modes.
     const bool formantMode = s.formantProtection && (s.mode == ProcessingMode::VocalIntegrity || s.mode == ProcessingMode::Hybrid);
     FormantProtection protection {};
@@ -580,6 +592,14 @@ void SpectrairEngine::process (float* const* io, int numChannels, int numSamples
             for (int i = done; i < done + run; ++i)
             {
                 exciterGain = exciterGainTarget + aExciterGain * (exciterGain - exciterGainTarget);
+                float restored[kMaxChannels] {};
+                if (restorer.active())
+                {
+                    float in[kMaxChannels] {};
+                    for (int c = 0; c < numChannels; ++c)
+                        in[c] = ch[c][i];
+                    restorer.process (in, restored, numChannels);
+                }
                 for (int c = 0; c < numChannels; ++c)
                 {
                     const float x = ch[c][i];
@@ -587,7 +607,7 @@ void SpectrairEngine::process (float* const* io, int numChannels, int numSamples
                     const float dly = mainDelay.process (c, x);
                     exciterPower = (double) h * h + aPower * (exciterPower - (double) h * h);
                     signalPower = (double) dly * dly + aPower * (signalPower - (double) dly * dly);
-                    const float hScaled = (float) (exciterGain * kExciterMakeup) * h;
+                    const float hScaled = (float) (exciterGain * kExciterMakeup) * h + restored[c];
                     ch[c][i] = (s.monitor == MonitorMode::ReductionOnly) ? dly : dly + hScaled;
                 }
                 mainDelay.advance();
