@@ -15,8 +15,8 @@ same (Zero Latency cuts earlier). Numbers: [VALIDATION_v0.3.md](Research/Reports
   FLAC, OGG, MP3; also dropped on the left half of the window). Its fixed resonances, background, HF level, share of
   voice and tonal balance are averaged over the whole song and saved in the session; **Use** switches it on.
   - The first notes are cut too: in the first 100 ms after playback starts 124 % (gliding tone), 166 % (pink noise) and
-    82 % (synthetic voice) of the settled cut, against 1–11 % before. Resonances that show only on some notes still
-    need about half a second on each.
+    82 % (synthetic voice) of the settled cut, against 1–11 % before. Resonances that show only on some notes
+    (a plucked line at 900 Hz, a bass line at 220 Hz) still build up their cut over up to a second.
   - Wherever playback starts, the cuts differ by 0.9–2.2 dB in the first 100 ms (before: 2.0–3.6 dB), and every playback
     starts from the same state: two bounces are bit-identical.
   - On voices it tells what stays from the formant of a held note. Twelve singers, profile from other songs of

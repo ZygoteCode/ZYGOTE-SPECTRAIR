@@ -162,8 +162,8 @@ partenza. I tuoi vengono salvati in `Documenti\ZYGOTE SPECTRAIR\Presets\User`.
 - Sulle voci le risonanze sotto 700 Hz vengono prese solo in parte: lì ci sono le prime formanti.
 - Con Selectivity alta il tono di un rullante può essere scambiato per uno squillo (alza Low Limit sopra il suo tono) e una nota su cui la
   melodia torna sempre per una risonanza.
-- Il profilo del brano serve soprattutto alle risonanze sempre presenti: dove una risonanza si sente solo su certe note, all'inizio della nota il
-  taglio arriva ancora dopo mezzo secondo circa.
+- Il profilo del brano serve soprattutto alle risonanze sempre presenti: dove una risonanza si sente solo su certe note, il taglio cresce ancora
+  in un tempo fino a un secondo.
 - Il riferimento è stato verificato con voci e rumore, non con mix interi.
 - Senza un processore con AVX2 (prima del 2013 circa) serve da 1,5 a 2,5 volte la CPU.
 - Solo Windows x64, VST3 e standalone; binari non firmati.

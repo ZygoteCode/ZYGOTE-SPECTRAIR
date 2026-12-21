@@ -122,8 +122,8 @@ signals and does not replace listening tests.
 | **Reference match** at 100 %, voice against the same song with a known EQ: distance from its balance | 1.78–1.80 dB | 0.49–0.87 dB |
 | **LEARN**, light proposal, read speech, learned on one recording and judged on another: net cut / change of the untouched voice (worst band) | −0.64 / −0.28 dB | −1.48 / −0.86 dB |
 
-- The profile helps resonances that are always there. Where one shows only on some notes, the start of such a note still
-  gets its cut after about half a second.
+- The profile helps resonances that are always there. Where one shows only on some notes (a plucked line at 900 Hz, a
+  bass line at 220 Hz) the cut still builds up over up to a second.
 - Zero Latency catches 4–40 % more on voices for up to 0.21 dB more change in their worst band.
 - Matching another song of the same singer: 1.61–2.58 → 1.16–1.52 dB of distance. It is a fixed equaliser: hiss in the
   same band rises as much as the voice does.
