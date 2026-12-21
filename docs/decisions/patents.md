@@ -116,6 +116,28 @@ Ciò che resta nel filtro fra due note (il taglio che l'evidenza persistente giu
 scaduto 2010: notch dedicati tenuti per tutta la sessione) e US5717772A (Motorola, scaduto 2015). Nessun brevetto trovato
 rivendica di pre-applicare una risonanza ricordata; la ricerca non è esaustiva.
 
+### Brano di riferimento
+Scelta di fondo, dalla ricerca: **misurare, calcolare una volta, congelare**. Lo spettro medio del brano si misura mentre il
+brano viene imparato (o da un file), quello del riferimento da un file; la curva si calcola una volta e resta ferma finché
+l'utente non cambia riferimento, quantità o portata; la applica uno stadio a parte (campane IIR fisse), mai la maschera di
+un frame. **Non è un porto sicuro**: il testo Dolby descrive anche l'analisi dell'intero brano con un guadagno statico. Da far
+esaminare per prima a un professionista.
+
+| Brevetto (presunto attivo) | Che cosa rivendica, in breve | Soluzione della v0.3 |
+|---|---|---|
+| Dolby US11430463B2 (2039), EP3821430B1, CN112384976B | per ogni frame, guadagni di banda calcolati mappando statistiche del livello (anche la media) dell'ingresso su un profilo di riferimento; EP: guadagno statico più uno dinamico | nessun calcolo per frame: una sola curva, congelata; nessun guadagno dinamico combinato |
+| Adobe US8965756B2 (2033), GB2489083B | forma dell'ingresso da almeno due medie con costanti di tempo diverse; confronto con la forma di riferimento; guadagno per filtro | una sola media, su tutto il brano (non si riusano le medie del rilevatore) |
+| Soundtheory US11158341B2 (2038), EP3704690B1 | risposta del filtro calcolata da funzioni di base sotto un criterio di corrispondenza (minimi quadrati, fase minima vincolata) | campane fisse a un terzo d'ottava; ciascuna legge la curva al proprio centro, divisa per una costante di progetto del banco (la sovrapposizione delle gonne). Nessun adattamento né soluzione di sistemi |
+| Oxford Digital US9025792B2 (2031) | ottimizzazione iterativa delle impostazioni dei filtri verso una risposta obiettivo, con valori di prova | nessuna iterazione |
+| Dolby US8090120B2 (2028) | corrispondenza nel dominio della loudness specifica | dominio della densità di potenza, nessun modello di loudness specifica |
+| LANDR US9304988B2 (2034) | scelta del riferimento in un database con informazioni semantiche | il riferimento è il file scelto dall'utente; nessun database |
+| Dolby US9621124B2 (2034) | un classificatore del tipo di audio guida l'equalizzatore | nessun classificatore |
+| oeksound US20260057866A1 (in esame) | lisciatura, pesatura, detrending con curva adattata, inversione, convoluzione | differenza fra due spettri medi lisciata con una gaussiana; nessuna curva adattata, nessuna inversione dello spettro d'ingresso, nessuna convoluzione |
+| Bigo CN116259327B (solo Cina, 2043) | spettro a media mobile corretto con la sua differenza dallo spettro a breve termine | nessuna correzione a breve termine |
+
+Arte nota utile: US6341166B1 (LSI Logic, 1997, scaduto: misurare un riferimento e la sorgente, confrontare, impostare
+l'equalizzatore), Steinberg FreeFilter (1998), WO2015035492A1 (MixGenius, indicato come cessato).
+
 ## Da fare prima di una distribuzione commerciale
 - Leggere i testi completi delle rivendicazioni (US10587238B2, US20260057866A1 nella forma concessa, EP4513895).
 - Leggere i testi completi dei brevetti sul restauro della banda elencati sopra (qui solo le rivendicazioni indipendenti, in forma

@@ -72,6 +72,8 @@ void SpectrairEngine::prepare (double sampleRate, int maxBlockSize, int numChann
         lowF1 = std::clamp (20.0 * dfMain, 500.0, 2500.0);   // ~20 main bins: below that, low notes blur
         lowF2 = 1.8 * lowF1;
         SpectralAnalyzer::Config lc { fs, nl, lowEvery * analysisHop, 1.3 * lowF2, 0.5, 0.375 };
+        songSpectrum.prepare (fs, nl, 0.375, lowEvery * analysisHop); // the same frames, all of their bins
+        spectrumPower.assign ((std::size_t) nl / 2 + 1, 0.0f);
         analyzerLow.prepare (lc);
         lowWindow.resize ((std::size_t) nl);
         for (int i = 0; i < nl; ++i)
@@ -178,6 +180,7 @@ void SpectrairEngine::prepare (double sampleRate, int maxBlockSize, int numChann
     dryDelay.prepare (maxChannels, processing + 1);
     dryDelay.setDelay (processing);
     limiter.prepare (fs, maxChannels);
+    toneMatch.prepare (fs);
     latency = processing + (limiterMode == LimiterMode::TruePeak ? limiter.latencySamples() : 0);
     curves.prepare (n, analyzerLinked.binHz());
     curvesLow.prepare (analyzerLow.numBins(), analyzerLow.binHz());
@@ -236,6 +239,7 @@ void SpectrairEngine::reset() noexcept
         std::fill (appliedEnhance[(std::size_t) c].begin(), appliedEnhance[(std::size_t) c].end(), 0.0f);
     }
     limiter.reset();
+    toneMatch.reset();
     for (auto& k : kWet)
         k.reset();
     bank.reset();
@@ -277,6 +281,7 @@ void SpectrairEngine::startSong() noexcept
     for (auto* a : { &analyzerLinked, &analyzerLow, &analyzerOwn[0], &analyzerOwn[1] })
         a->startSong();
     songFrames = songHf = songVoice = 0.0;
+    songSpectrum.reset();
     songLearning = true;
     songKeyed = settings.sidechain == SidechainMode::Key;
 }
@@ -304,6 +309,12 @@ void SpectrairEngine::captureSong (SongProfile& out) const noexcept
     out.cutoffHz = restorer.detectedHz();
     out.stereoMode = (int) settings.stereo;
     out.keyed = songKeyed;
+    songSpectrum.result (out.spectrum);
+}
+
+void SpectrairEngine::setToneMatch (const ToneMatchCurve& curve) noexcept
+{
+    toneMatch.setTarget (curve, frameCount == 0 ? 0.0 : 2.0);
 }
 
 void SpectrairEngine::useSong (const SongProfile* profile) noexcept
@@ -782,7 +793,11 @@ void SpectrairEngine::runLowBandAnalysis (int numChannels, bool keyed, double dr
     const int nl = lowFft.size();
     const int nLow = analyzerLow.numBins();
     std::fill (lowPower.begin(), lowPower.end(), 0.0f);
-    auto accumulate = [&] (const std::vector<float>& ring) {
+    // While a song is learned, its long-term spectrum is measured on the same frames: the channels' powers, summed.
+    const bool measure = songLearning;
+    if (measure)
+        std::fill (spectrumPower.begin(), spectrumPower.end(), 0.0f);
+    auto transform = [&] (const std::vector<float>& ring) {
         // The ring holds the last nl samples up to this frame's newest; lowRingPos is the oldest.
         for (int i = 0; i < nl; ++i)
         {
@@ -790,18 +805,33 @@ void SpectrairEngine::runLowBandAnalysis (int numChannels, bool keyed, double dr
             if (idx >= nl) idx -= nl;
             lowFrame[(std::size_t) i] = ring[(std::size_t) idx] * lowWindow[(std::size_t) i];
         }
-        {
-            SPECTRAIR_SCOPE ("low band: FFT");
-            lowFft.forward (lowFrame.data(), lowSpectrum.data());
-        }
+        SPECTRAIR_SCOPE ("low band: FFT");
+        lowFft.forward (lowFrame.data(), lowSpectrum.data());
+    };
+    auto accumulate = [&] (const std::vector<float>& ring, bool spectrumToo) {
+        transform (ring);
         for (int k = 0; k < nLow; ++k)
             lowPower[(std::size_t) k] = std::max (lowPower[(std::size_t) k], (float) (std::norm (lowSpectrum[(std::size_t) k]) * drive));
+        if (spectrumToo)
+            for (std::size_t k = 0; k < spectrumPower.size(); ++k)
+                spectrumPower[k] += std::norm (lowSpectrum[k]);
     };
     if (keyed)
-        accumulate (lowRing[kMaxChannels]);
+    {
+        accumulate (lowRing[kMaxChannels], false);
+        if (measure)
+            for (int c = 0; c < numChannels; ++c)
+            {
+                transform (lowRing[(std::size_t) c]);
+                for (std::size_t k = 0; k < spectrumPower.size(); ++k)
+                    spectrumPower[k] += std::norm (lowSpectrum[k]);
+            }
+    }
     else
         for (int c = 0; c < numChannels; ++c)
-            accumulate (lowRing[(std::size_t) c]);
+            accumulate (lowRing[(std::size_t) c], measure);
+    if (measure)
+        songSpectrum.add (spectrumPower.data());
     analyzerLow.analyse (lowPower.data(), detail, persistTau, settings.eventPersistence, melodic, voiceShare);
     FormantProtection protection { nullptr, 0.0, voiceShare };
     if (formantMode)
@@ -1239,6 +1269,9 @@ void SpectrairEngine::process (float* const* io, int numChannels, int numSamples
                 ch[0][i] = m + sd;
                 ch[1][i] = m - sd;
             }
+        // The match with a reference: a fixed tonal correction of what is heard.
+        if ((s.monitor == MonitorMode::Output || s.monitor == MonitorMode::Delta) && s.listenBand == 0)
+            toneMatch.process (ch, numChannels, len);
 
         // Dry path (latency compensated), mix, gain match, output, monitoring.
         SPECTRAIR_SCOPE ("samples: output stage");

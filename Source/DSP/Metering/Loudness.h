@@ -30,6 +30,17 @@ public:
         reset();
     }
     void reset() noexcept { s1 = s2 = r1 = r2 = 0.0; }
+    /** |H|^2 of both stages at a frequency (after prepare at sampleRate). */
+    [[nodiscard]] double powerAt (double hz, double sampleRate) const noexcept
+    {
+        const double w = kTwoPi * hz / sampleRate, c1w = std::cos (w), c2w = std::cos (2.0 * w), s1w = std::sin (w), s2w = std::sin (2.0 * w);
+        auto power = [&] (double n0, double n1, double n2, double d1, double d2) {
+            const double nr = n0 + n1 * c1w + n2 * c2w, ni = -(n1 * s1w + n2 * s2w);
+            const double dr = 1.0 + d1 * c1w + d2 * c2w, di = -(d1 * s1w + d2 * s2w);
+            return (nr * nr + ni * ni) / (dr * dr + di * di);
+        };
+        return power (b0, b1, b2, a1, a2) * power (1.0, -2.0, 1.0, c1, c2);
+    }
     [[nodiscard]] double process (double x) noexcept
     {
         const double y = b0 * x + s1;

@@ -1,7 +1,7 @@
 // spectrair_perf - CPU cost of the engine per quality mode, printed as Markdown tables, for two cases:
 //   typical:    stereo, linked analysis, resonance control + air + harmonics, no sidechain;
 //   worst case: stereo, every module active, 50 % link (three analyses), unmasking sidechain, restoration,
-//               all six bands, true-peak limiter, gain match.
+//               all six bands, the match with a reference, true-peak limiter, gain match.
 //
 // Every figure comes from the best of several passes (the lowest mean): on a desktop system other programs only
 // ever add time.
@@ -75,6 +75,13 @@ int main (int argc, char** argv)
                 SpectrairEngine e;
                 e.prepare (fs, block, 2, s.quality, s.limiter);
                 e.setSettings (s);
+                if (scenario == 1) // the match with a reference: every one of its bells at work
+                {
+                    ToneMatchCurve curve;
+                    for (int j = 0; j < ToneMatchCurve::kBells; ++j)
+                        curve.bellDb[(std::size_t) j] = (float) (j % 2 == 0 ? 1.5 : -1.0);
+                    e.setToneMatch (curve);
+                }
                 // Synthesised once: the generator is not part of the measurement (and slows it down).
                 const int blocks = (int) (seconds * fs / block);
                 std::vector<float> noise ((std::size_t) (2 * fs));

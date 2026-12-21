@@ -9,6 +9,8 @@ add_library(spectrair_dsp STATIC
     Analysis/StftProcessor.cpp
     ../Engine/ZAPE/SpectralAnalyzer.cpp
     ../Engine/ZAPE/LongTermEvidence.cpp
+    ../Engine/ZRM/SpectrumAverage.cpp
+    ../Engine/ZRM/ToneMatch.cpp
     ../Engine/ZAPE/FormantTracker.cpp
     ../Engine/ZAPE/MaskingModel.cpp
     ../Engine/ZHRE/HarmonicExciter.cpp

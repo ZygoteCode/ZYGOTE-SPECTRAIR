@@ -49,9 +49,11 @@ def exe() -> Path:
 
 def render(x: np.ndarray, fs: float, settings: dict | None = None, sidechain: np.ndarray | None = None,
            curves: bool = False, block: int = 512, song: np.ndarray | None = None,
-           profile: Path | str | None = None, dump: Path | str | None = None) -> RenderResult:
+           profile: Path | str | None = None, dump: Path | str | None = None, reference: np.ndarray | None = None,
+           match: tuple[float, float] = (0.5, 6.0), match_dump: Path | str | None = None) -> RenderResult:
     """song: the song profile is learned from it first, with the same settings (dump: and written to this file);
-    profile: use one written before."""
+    profile: use one written before. reference: match the tonal balance of this recording (match: amount, range dB;
+    match_dump: rows written by spectrair_render --match-dump)."""
     x = np.atleast_2d(x).astype(np.float32)
     n_input = x.shape[1]
     x = np.pad(x, ((0, 0), (0, TAIL_SAMPLES)))
@@ -73,6 +75,11 @@ def render(x: np.ndarray, fs: float, settings: dict | None = None, sidechain: np
                 cmd += ["--song-dump", str(dump)]
         elif profile is not None:
             cmd += ["--song-load", str(profile)]
+        if reference is not None:
+            wavfile.write(d / "ref.wav", int(fs), np.atleast_2d(reference).astype(np.float32).T)
+            cmd += ["--reference", str(d / "ref.wav"), "--match", f"{match[0]},{match[1]}"]
+            if match_dump is not None:
+                cmd += ["--match-dump", str(match_dump)]
         for k, v in (settings or {}).items():
             cmd += ["--set", f"{k}={v}"]
         r = subprocess.run(cmd, capture_output=True, text=True)

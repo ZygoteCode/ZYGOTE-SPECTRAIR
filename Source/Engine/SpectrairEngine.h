@@ -14,6 +14,8 @@
 #include "Engine/ZAPE/SpectralAnalyzer.h"
 #include "Engine/ZHRE/BandRestorer.h"
 #include "Engine/ZHRE/HarmonicExciter.h"
+#include "Engine/ZRM/SpectrumAverage.h"
+#include "Engine/ZRM/ToneMatch.h"
 #include "Engine/ZRCS/BandCurves.h"
 #include "Engine/ZRCS/DynamicBank.h"
 #include "Engine/ZTCE/GainSmoother.h"
@@ -104,6 +106,10 @@ public:
     void useSong (const SongProfile* profile) noexcept;
     [[nodiscard]] bool songInUse() const noexcept { return songApplied; }
 
+    /** The match with a reference (between two calls of process()): a curve from designToneMatch(), reached within 2 s,
+        at once before anything has been processed since reset(). Applied to what is heard at the output (Output, Delta). */
+    void setToneMatch (const ToneMatchCurve& curve) noexcept;
+
     /** FFT order and overlap of a quality mode at a sample rate (sizes scale with the rate). */
     static void qualityGeometry (QualityMode q, double sampleRate, int& fftOrder, int& overlap) noexcept;
     /** Latency of a quality mode at a sample rate: STFT plus the harmonic generator's filters. */
@@ -168,6 +174,9 @@ private:
     double voiceShare = 0.0, aVoice = 0.0;           // how far the source counts as a voice, over the last seconds
     // Song profile: the one in use (if any), and what is being learned.
     SongProfile song;
+    SpectrumAverage songSpectrum;                    // the song's long-term spectrum, while it is learned
+    std::vector<float> spectrumPower;
+    ToneMatchEq toneMatch;
     bool songLoaded = false, songApplied = false, songLearning = false, songKeyed = false;
     double songFrames = 0.0, songHf = 0.0, songVoice = 0.0;
     int maskingEvery = 1, maskingCounter = 0;        // the masking model needs no more than ~200 frames per second

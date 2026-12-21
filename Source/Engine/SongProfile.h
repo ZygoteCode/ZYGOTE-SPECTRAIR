@@ -1,6 +1,7 @@
 #pragma once
 
 #include "DSP/Psychoacoustics/ErbScale.h"
+#include "Engine/ZRM/LongTermSpectrum.h"
 
 #include <algorithm>
 #include <array>
@@ -34,6 +35,7 @@ struct SongProfile
     double voice = 0.0;            // 0..1: share of the programme that is a voice
     double cutoffHz = 0.0;         // where a band-limited recording ends (0: full band)
     int stereoMode = 0;            // of the channels First and Second: 0 left / right, 1 mid / side
+    LongTermSpectrum spectrum;     // the song's average tonal balance (for the match with a reference)
     bool keyed = false;            // learned from the sidechain (Key), not from the signal itself
 
     [[nodiscard]] bool empty() const noexcept { return seconds <= 0.0; }
