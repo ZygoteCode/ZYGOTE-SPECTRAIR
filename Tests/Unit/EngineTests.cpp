@@ -1,4 +1,6 @@
 #include "Engine/SpectrairEngine.h"
+#include "Engine/ZAPE/FormantTracker.h"
+#include "Engine/ZAPE/MaskingModel.h"
 #include "Engine/ZAPE/SpectralAnalyzer.h"
 #include "DSP/Core/Fft.h"
 #include "DSP/Core/MathUtils.h"
@@ -9,6 +11,7 @@
 #include <catch2/generators/catch_generators.hpp>
 
 #include <array>
+#include <random>
 #include <vector>
 
 using namespace spectrair;
@@ -375,6 +378,128 @@ TEST_CASE ("Adaptive link keeps the stereo image where the channels are coherent
     CHECK (al < -1.0);
     CHECK (std::abs (al - ar) < 0.5);
     CHECK (std::abs (il - ir) > 1.0);
+}
+
+TEST_CASE ("The formant tracker finds the formants of a synthetic vowel", "[engine][formants]")
+{
+    // A glottal-like pulse train through two-pole resonators at known frequencies (/a/: 730, 1090, 2440 Hz).
+    const double fs = 48000.0, f0 = GENERATE (110.0, 220.0);
+    const int n = (int) (1.0 * fs), order = 11, N = 1 << order;
+    std::vector<double> x ((std::size_t) n, 0.0);
+    for (double t = 0.0; t < n; t += fs / f0)
+        x[(std::size_t) t] = 1.0;
+    double lp = 0.0;
+    for (auto& v : x) { lp = v + 0.97 * lp; v = lp; }            // about -6 dB/oct source
+    const double formants[3][2] = { { 730.0, 90.0 }, { 1090.0, 110.0 }, { 2440.0, 170.0 } };
+    for (const auto& f : formants)
+    {
+        const double r = std::exp (-kPi * f[1] / fs), c = 2.0 * r * std::cos (2.0 * kPi * f[0] / fs);
+        double y1 = 0.0, y2 = 0.0;
+        for (auto& v : x) { const double y = v + c * y1 - r * r * y2; y2 = y1; y1 = y; v = y; }
+    }
+    RealFft fft;
+    fft.prepare (order);
+    std::vector<float> frame ((std::size_t) N);
+    std::vector<std::complex<float>> spec ((std::size_t) N / 2 + 1);
+    std::vector<float> power ((std::size_t) N / 2 + 1);
+    for (int i = 0; i < N; ++i)
+        frame[(std::size_t) i] = (float) (x[(std::size_t) (n / 2 + i)] * std::sqrt (0.5 - 0.5 * std::cos (2.0 * kPi * i / N)));
+    fft.forward (frame.data(), spec.data());
+    for (std::size_t k = 0; k < power.size(); ++k)
+        power[k] = std::norm (spec[k]);
+    FormantTracker t;
+    t.prepare (fs, N, N / 4);
+    for (int i = 0; i < 40; ++i)
+        t.analyse (power.data(), 0.9);
+    INFO ("f0 " << f0 << ": " << t.numFormants() << " formants: " << t.formantHz (0) << ", " << t.formantHz (1) << ", " << t.formantHz (2)
+          << " Hz, confidence " << t.confidence());
+    REQUIRE (t.numFormants() >= 2);
+    CHECK (t.confidence() > 0.9);
+    // LPC accuracy is limited to about f0 / 4 (formant_tracking.md); the mask covers at least 0.5 ERB more.
+    CHECK (std::abs (t.formantHz (0) - 730.0) < f0 / 4.0 + 60.0);
+    CHECK (t.protectionAt (730.0) > 0.7f);
+    CHECK (t.protectionAt (5000.0) == 0.0f);
+    // Not a voice: no confidence, no protection.
+    for (int i = 0; i < 200; ++i)
+        t.analyse (power.data(), 0.1);
+    CHECK (t.confidence() < 0.05);
+    CHECK (t.protectionAt (730.0) < 0.05f);
+}
+
+TEST_CASE ("The masking model tells audible resonances from masked ones", "[engine][masking]")
+{
+    // The same +10 dB excess at 2.7 kHz: alone, below a loud band one octave down (91 dB SPL in all: its
+    // upward spread reaches 2.7 kHz ~18 dB down), and below the threshold in quiet.
+    SpectralAnalyzer a;
+    const double fs = 48000.0;
+    const int N = 2048;
+    a.prepare ({ fs, N, N / 4 });
+    const double df = fs / N, fsPower = dbToPower (a.fullScaleDb());
+    auto weightAt = [&] (double loudDb, double weakDb) {
+        std::vector<float> power ((std::size_t) N / 2 + 1), evidence ((std::size_t) N / 2 + 1, 0.0f);
+        std::mt19937 rng (5);
+        std::exponential_distribution<double> e (1.0);
+        const int k0 = (int) std::lround (2700.0 / df);
+        MaskingModel m;
+        m.prepare (a);
+        a.reset();
+        for (int f = 0; f < 60; ++f)
+        {
+            for (int k = 0; k <= N / 2; ++k)
+            {
+                const double hz = k * df;
+                double db = weakDb - 10.0;
+                if (hz > 1200.0 && hz < 1900.0) db = loudDb;
+                if (std::abs (k - k0) <= 1) db = weakDb;
+                power[(std::size_t) k] = (float) (fsPower * dbToPower (db) * e (rng));
+            }
+            a.analyse (power.data(), 0.5, 0.5);
+        }
+        for (int k = k0 - 2; k <= k0 + 2; ++k)
+            evidence[(std::size_t) k] = 10.0f;
+        m.analyse (a, evidence.data());
+        return m.weight()[k0];
+    };
+    const float alone = weightAt (-130.0, -62.0), masked = weightAt (-20.0, -62.0), quiet = weightAt (-130.0, -114.0);
+    INFO ("audibility: alone " << alone << ", below a loud band " << masked << ", near the threshold in quiet " << quiet);
+    CHECK (alone > 0.9f);
+    CHECK (masked < 0.1f);
+    CHECK (quiet < 0.1f);
+}
+
+TEST_CASE ("A fixed resonance on moving partials is confirmed by the long-term envelope", "[engine][resonance][fixed]")
+{
+    // A gliding harmonic tone (like speech intonation) through a +10 dB Q12 resonance at 2 kHz: at any moment
+    // only some partial crosses it, over seconds the bump stays. Confirmation must deepen the cut there and
+    // leave the same tone without resonance alone.
+    const double fs = 48000.0;
+    const int n = (int) (6.0 * fs), start = (int) (3.0 * fs);
+    std::vector<float> tone ((std::size_t) n, 0.0f);
+    std::vector<double> phase (60, 0.0);
+    for (int i = 0; i < n; ++i)
+    {
+        const double f0 = 130.0 * std::pow (2.0, 0.12 * std::sin (2.0 * kPi * 0.3 * i / fs)); // at most 0.23 oct/s
+        double v = 0.0;
+        for (int h = 1; h <= 60; ++h)
+        {
+            phase[(std::size_t) h - 1] += 2.0 * kPi * f0 * h / fs;
+            v += std::sin (phase[(std::size_t) h - 1]) / h;
+        }
+        tone[(std::size_t) i] = (float) (0.15 * v);
+    }
+    const auto resonant = withResonance (tone, 2000.0, 10.0, 12.0, fs);
+    auto cut = [&] (const std::vector<float>& x, bool confirm) {
+        EngineSettings s = neutral();
+        s.mode = ProcessingMode::SpectralControl;
+        s.depth = 0.5;              // the default depth and sensitivity
+        s.fixedConfirmation = confirm;
+        const auto y = run (x, fs, s)[0];
+        return levelAt (y, start, 2000.0, fs, 120.0) - levelAt (x, start, 2000.0, fs, 120.0);
+    };
+    const double with = cut (resonant, true), without = cut (resonant, false), clean = cut (tone, true);
+    INFO ("default settings: confirmed " << with << " dB, unconfirmed " << without << " dB, clean tone " << clean << " dB");
+    CHECK (with < without - 0.5);
+    CHECK (std::abs (clean) < 0.3);
 }
 
 TEST_CASE ("A tighter spectral budget scales the processing down, enhancement first", "[engine][budget]")

@@ -5,6 +5,8 @@
 #include "DSP/Core/Fft.h"
 #include "DSP/Filtering/Biquad.h"
 #include "Engine/EngineSettings.h"
+#include "Engine/ZAPE/FormantTracker.h"
+#include "Engine/ZAPE/MaskingModel.h"
 #include "Engine/ZAPE/SpectralAnalyzer.h"
 #include "Engine/ZHRE/HarmonicExciter.h"
 #include "Engine/ZTCE/GainSmoother.h"
@@ -67,6 +69,7 @@ public:
     /** Diagnostics (research tools, tests): the linked analysis and the target reduction of channel 0. */
     [[nodiscard]] const SpectralAnalyzer& linkedAnalysis() const noexcept { return analyzerLinked; }
     [[nodiscard]] const float* targetReductionDb() const noexcept { return targetReduction[0].data(); }
+    [[nodiscard]] const FormantTracker& formantTracker() const noexcept { return formants; }
     [[nodiscard]] double sampleRate() const noexcept { return fs; }
 
     /** FFT order and overlap of a quality mode at a sample rate (sizes scale with the rate). */
@@ -94,6 +97,10 @@ private:
     std::array<GainSmoother, kMaxChannels> smoothReduction, smoothEnhance;
     std::array<std::vector<float>, kMaxChannels> targetReduction, targetEnhance, appliedReduction, appliedEnhance, powerOwn;
     std::vector<float> powerLinked, powerSidechain, scratch, linkedReduction;
+    FormantTracker formants;                         // character preservation in Vocal Integrity / Hybrid
+    std::vector<float> formantMaskLow;               // the formant mask on the long analysis' bins
+    MaskingModel masking, maskingLow;                // audibility of the detected resonances
+    std::vector<float> evidence, evidenceLow;
     // Adaptive link: smoothed cross- and auto-spectra of the two channels (coherence per bin).
     std::vector<float> crossRe, crossIm, autoA, autoB, linkPerBin;
     double aCoherence = 0.0;

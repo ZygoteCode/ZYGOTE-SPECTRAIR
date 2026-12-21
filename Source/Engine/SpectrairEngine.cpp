@@ -81,6 +81,12 @@ void SpectrairEngine::prepare (double sampleRate, int maxBlockSize, int numChann
     }
     powerLinked.assign ((std::size_t) n, 0.0f);
     powerSidechain.assign ((std::size_t) n, 0.0f);
+    formants.prepare (fs, stft.fftSize(), stft.hopSize());
+    formantMaskLow.assign ((std::size_t) analyzerLow.numBins(), 0.0f);
+    masking.prepare (analyzerLinked);
+    maskingLow.prepare (analyzerLow);
+    evidence.assign ((std::size_t) n, 0.0f);
+    evidenceLow.assign ((std::size_t) analyzerLow.numBins(), 0.0f);
     for (auto* v : { &crossRe, &crossIm, &autoA, &autoB, &linkPerBin })
         v->assign ((std::size_t) n, 0.0f);
     aCoherence = onePoleCoefficient (0.15, fs / stft.hopSize());
@@ -113,6 +119,7 @@ void SpectrairEngine::reset() noexcept
     analyzerLinked.reset();
     analyzerSidechain.reset();
     analyzerLow.reset();
+    formants.reset();
     for (auto& r : lowRing)
         std::fill (r.begin(), r.end(), 0.0f);
     std::fill (lowMapped.begin(), lowMapped.end(), 0.0f);
@@ -203,6 +210,21 @@ void SpectrairEngine::processFrame (std::complex<float>* const* spectra, int num
     const bool unmask = s.sidechain == SidechainMode::Unmask && haveSidechain;
     if (unmask)
         analyzerSidechain.analyse (powerSidechain.data(), detail, persistTau, s.eventPersistence);
+    // Formant tracking (character preservation) for voices: Vocal Integrity and Hybrid modes.
+    const bool formantMode = s.formantProtection && (s.mode == ProcessingMode::VocalIntegrity || s.mode == ProcessingMode::Hybrid);
+    FormantProtection protection {};
+    if (formantMode)
+    {
+        const float* tonal = analyzerLinked.tonality();
+        const float* pres = analyzerLinked.presence();
+        const double dfMain = fs / stft.fftSize();
+        const int v0 = std::max (1, (int) (100.0 / dfMain)), v1 = std::min (numBins - 1, (int) (2000.0 / dfMain));
+        double voiced = 0.0;
+        for (int k = v0; k <= v1; ++k)
+            voiced += (double) tonal[k] * pres[k];
+        formants.analyse (keyed ? powerSidechain.data() : powerLinked.data(), voiced / std::max (1, v1 - v0 + 1));
+        protection = { formants.mask(), formants.confidence() };
+    }
     if (++lowCounter >= lowEvery)
     {
         lowCounter = 0;
@@ -210,7 +232,14 @@ void SpectrairEngine::processFrame (std::complex<float>* const* spectra, int num
     }
 
     // --- ZRCE / ZRCS: reduction targets (the low band from the long analysis) ---
-    ResonanceControl::computeTargets (analyzerLinked, s, linkedReduction.data());
+    const float* audible = nullptr;
+    if (s.audibleOnly > 0.0 && s.depth > 0.0)
+    {
+        ResonanceControl::computeEvidence (analyzerLinked, s, evidence.data());
+        masking.analyse (analyzerLinked, evidence.data());
+        audible = masking.weight();
+    }
+    ResonanceControl::computeTargets (analyzerLinked, s, linkedReduction.data(), nullptr, protection, audible);
     blendLowBand (linkedReduction.data());
     // Adaptive link (L/R): where the two channels carry the same signal (coherence near 1) independent
     // cuts would move the stereo image, so the link rises towards 1 there; where they differ, the user's
@@ -238,7 +267,7 @@ void SpectrairEngine::processFrame (std::complex<float>* const* spectra, int num
         float* r = targetReduction[(std::size_t) c].data();
         if (perChannel)
         {
-            ResonanceControl::computeTargets (analyzerOwn[(std::size_t) c], s, scratch.data());
+            ResonanceControl::computeTargets (analyzerOwn[(std::size_t) c], s, scratch.data(), nullptr, protection, audible);
             blendLowBand (scratch.data());
             for (int k = 0; k < numBins; ++k)
             {
@@ -364,7 +393,22 @@ void SpectrairEngine::runLowBandAnalysis (int numChannels, bool keyed, double dr
         for (int c = 0; c < numChannels; ++c)
             accumulate (lowRing[(std::size_t) c]);
     analyzerLow.analyse (lowPower.data(), detail, persistTau, settings.eventPersistence);
-    ResonanceControl::computeTargets (analyzerLow, settings, lowReduction.data(), &analyzerLinked);
+    const bool formantMode = settings.formantProtection && (settings.mode == ProcessingMode::VocalIntegrity || settings.mode == ProcessingMode::Hybrid);
+    FormantProtection protection {};
+    if (formantMode)
+    {
+        for (int k = 0; k < nLow; ++k)
+            formantMaskLow[(std::size_t) k] = formants.protectionAt (k * analyzerLow.binHz());
+        protection = { formantMaskLow.data(), formants.confidence() };
+    }
+    const float* audible = nullptr;
+    if (settings.audibleOnly > 0.0 && settings.depth > 0.0)
+    {
+        ResonanceControl::computeEvidence (analyzerLow, settings, evidenceLow.data());
+        maskingLow.analyse (analyzerLow, evidenceLow.data());
+        audible = maskingLow.weight();
+    }
+    ResonanceControl::computeTargets (analyzerLow, settings, lowReduction.data(), &analyzerLinked, protection, audible);
 
     // Project onto the main bins: the cut of the long bins each main bin covers, weighted by their power,
     // so that the main bin gets the cut of the partial that carries its energy (the main synthesis cannot

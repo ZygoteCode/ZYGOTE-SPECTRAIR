@@ -17,20 +17,20 @@ def band_levels_db(x: np.ndarray, fs: float, edges: np.ndarray, mask: np.ndarray
     """Mean power per ERB band over the frames whose centre lies in mask (Hann, 75 % overlap)."""
     hop = n // 4
     w = np.hanning(n)
-    frames = 1 + (len(x) - n) // hop
+    starts = np.arange(1 + (len(x) - n) // hop) * hop
+    if mask is not None:
+        starts = starts[np.asarray(mask)[starts + n // 2]]
     f = np.fft.rfftfreq(n, 1 / fs)
+    # Bins of band b: edges[b] <= f < edges[b + 1], summed through a cumulative sum.
+    first = np.searchsorted(f, edges[:-1], side="left")
+    last = np.searchsorted(f, edges[1:], side="left")
     acc = np.zeros(len(edges) - 1)
-    count = 0
-    for m in range(frames):
-        c = m * hop + n // 2
-        if mask is not None and not mask[c]:
-            continue
-        P = np.abs(np.fft.rfft(x[m * hop:m * hop + n] * w)) ** 2
-        for b in range(len(edges) - 1):
-            sel = (f >= edges[b]) & (f < edges[b + 1])
-            acc[b] += P[sel].sum()
-        count += 1
-    return 10 * np.log10(acc / max(count, 1) + 1e-30)
+    for i in range(0, len(starts), 256):
+        block = np.stack([x[s:s + n] for s in starts[i:i + 256]]) * w
+        total = (np.abs(np.fft.rfft(block, axis=1)) ** 2).sum(axis=0)
+        cs = np.concatenate([[0.0], np.cumsum(total)])
+        acc += cs[last] - cs[first]
+    return 10 * np.log10(acc / max(len(starts), 1) + 1e-30)
 
 
 def segment_mask(c: Corpus, kinds: tuple[str, ...], n: int) -> np.ndarray:

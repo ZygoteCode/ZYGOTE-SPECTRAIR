@@ -238,7 +238,7 @@ void SpectralAnalyzer::computeExcess (double detail) noexcept
 void SpectralAnalyzer::computeWideExcess() noexcept
 {
     // Envelope of the reliable peaks, linear in dB between neighbouring peaks along the ERB axis. Only
-    // peaks within 24 dB of the strongest peak within +-3 ERB describe it: the noise floor between the
+    // peaks within 30 dB of the strongest peak within +-3 ERB describe it: the noise floor between the
     // sparse partials of a flute or a high voice must not turn every partial into a "bump" (the same
     // level-similarity rule as the neighbour line of the instantaneous excess).
     int nP = 0, w0 = 0, w1 = 0;
@@ -250,7 +250,7 @@ void SpectralAnalyzer::computeWideExcess() noexcept
         float strongest = peakLevel[(std::size_t) i];
         for (int j = w0; j < w1; ++j)
             strongest = std::max (strongest, peakLevel[(std::size_t) j]);
-        if (peakQuality[(std::size_t) i] >= 0.5f && peakLevel[(std::size_t) i] > strongest - 24.0f)
+        if (peakQuality[(std::size_t) i] >= 0.5f && peakLevel[(std::size_t) i] > strongest - 30.0f)
             envPeaks[(std::size_t) nP++] = i;
     }
     if (nP >= 3)
@@ -302,7 +302,9 @@ void SpectralAnalyzer::bumpsAtScale (int inner, int outer, std::vector<float>& g
         // Shape: the centre must also stand above the trend extrapolated from EACH side on its own, by
         // comparable amounts. A resonance does on both sides; the knee before a steep roll-off does not,
         // because the flat side's own trend runs through it (without this rule such a knee read as a
-        // 4.9 dB bump at 13.2 kHz on a synthetic voice).
+        // 4.9 dB bump at 13.2 kHz on a synthetic voice). Tried for the 1-3 ERB scale and rejected: plain
+        // prominence over both sides, which found resonances on real voices hardly better (-1.32 against
+        // -1.23 dB) but cut clean voices more (worst band -1.67 against -1.08 dB).
         auto fitLine = [&] (int a0, int a1, int b0, int b1, double& deviation) {
             auto sum = [&] (const std::vector<double>& v) {
                 return (v[(std::size_t) a1] - v[(std::size_t) a0]) + (v[(std::size_t) b1] - v[(std::size_t) b0]);

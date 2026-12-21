@@ -16,27 +16,67 @@ namespace spectrair
                (Detail below 50 %: wide resonances count too)
       th(k)  = th0(sensitivity) - tilt * log2(f / 1 kHz)         threshold (soft mode: relative only)
       r(k)   = 1.5 depth * knee(s - th)                          knee: quadratic, 3 dB (soft) / 0.5 dB (hard)
-      r(k)  *= range(f) * presence(k) * (1 - tp * transient) * (1 - cp * moving(k)) * (1 - cp/2 * identity(f))
+      r(k)  *= range(f) * presence(k) * (1 - tp * transient) * (1 - cp * moving(k)) * (1 - cp F(k) - cp/2 identity(f) (1 - c))
                moving(k) = 1 - Xp/Xi (a peak that does not persist at its frequency: formant, transient)
-               identity(f): 150 Hz - 3 kHz (vowel formant region), weighted by half
+               F(k): mask around tracked formants F1-F3 x voice confidence c (Vocal Integrity, Hybrid)
+               identity(f): 150 Hz - 3 kHz (vowel formant region), weighted by half when no voice is tracked
       r(k)   = min(r(k) + deEss(k), maxCut)        deEss: De-Ess control x sibilance x HF excess, 4-11 kHz
 
     Hard mode additionally requires the bin level to exceed a fixed absolute threshold, so it reacts to
     level like a classic dynamic EQ; soft mode is level-independent (the evidence is a level difference). */
+/** Formant protection for character preservation: per-bin mask of the analyser's bins (already scaled by
+    the voice confidence), and the confidence itself. Empty: the fixed vowel-formant region applies. */
+struct FormantProtection
+{
+    const float* mask = nullptr;
+    double confidence = 0.0;
+};
+
 class ResonanceControl
 {
 public:
     static double threshold0 (double sensitivity) noexcept { return 9.0 - 7.5 * clamp01 (sensitivity); }
 
-    /** frame: the analyser whose frame descriptors (onset, sibilance, HF level) apply - the main analyser
+    /** Resonance evidence of one bin, dB: narrow (instantaneous / persistent by Selectivity) and long-term. */
+    struct Evidence { double narrow, longTerm; };
+    struct EvidenceWeights
+    {
+        explicit EvidenceWeights (const EngineSettings& s) noexcept
+            : sel (clamp01 (s.selectivity)), fixedBump (s.wideDetection ? sel : 0.0),
+              // Wide evidence is opt-in: Detail below 50 % (full at 0). Broad bumps of the long-term spectrum
+              // cannot be told from natural spectral humps without a model of the source, so the default
+              // keeps the narrow, level-relative detection only.
+              wideBump (s.wideDetection ? 1.0 - smoothstep (clamp01 (s.detail), 0.0, 0.5) : 0.0) {}
+        double sel, fixedBump, wideBump;
+    };
+    static Evidence evidenceAt (const SpectralAnalyzer& a, const EvidenceWeights& w, int k) noexcept
+    {
+        // Long-term evidence: fixed bumps of the averaged envelope count as much as Selectivity asks for
+        // persistent resonances; wide ones only when Detail asks for them.
+        return { (1.0 - w.sel) * a.instantExcessDb()[k] + w.sel * a.persistentExcessDb()[k],
+                 std::max (w.fixedBump * a.staticExcessDb()[k], w.wideBump * a.wideExcessDb()[k]) };
+    }
+    /** max(narrow, long-term) per bin: the input of the masking model. */
+    static void computeEvidence (const SpectralAnalyzer& a, const EngineSettings& s, float* evidenceDb) noexcept
+    {
+        const EvidenceWeights w (s);
+        for (int k = 0; k < a.numBins(); ++k)
+        {
+            const Evidence e = evidenceAt (a, w, k);
+            evidenceDb[k] = (float) std::max (e.narrow, e.longTerm);
+        }
+    }
+
+    /** audible: 0..1 weight per bin from the masking model (nullptr: everything counts as audible).
+        frame: the analyser whose frame descriptors (onset, sibilance, HF level) apply - the main analyser
         when a is the long low-band analyser, whose own descriptors cover only the low band. */
     static void computeTargets (const SpectralAnalyzer& a, const EngineSettings& s, float* reductionDb,
-                                const SpectralAnalyzer* frame = nullptr) noexcept
+                                const SpectralAnalyzer* frame = nullptr, FormantProtection formants = {},
+                                const float* audible = nullptr) noexcept
     {
         const SpectralAnalyzer& fa = frame != nullptr ? *frame : a;
         const int n = a.numBins();
         const double df = a.binHz();
-        const double sel = clamp01 (s.selectivity);
         const double th0 = threshold0 (s.sensitivity);
         const double knee = (s.detection == DetectionMode::Soft) ? 3.0 : 0.5;
         // Depth 0..1 removes 0..1.5 times the excess above threshold (capped by Max Cut): the measured
@@ -46,14 +86,12 @@ public:
         const double cp = clamp01 (s.characterPreservation);
         const double sp = clamp01 (s.deEss) * fa.sibilance();
         const double hfExcess = std::clamp (fa.hfLevelDb() - fa.hfReferenceDb() - 2.0, 0.0, 12.0);
-        // Wide evidence is opt-in: Detail below 50 % (full at 0). Broad bumps of the long-term spectrum
-        // cannot be told from natural spectral humps without a model of the source, so the default keeps
-        // the narrow, level-relative detection only.
-        const double wideWeight = s.wideDetection ? 1.0 - smoothstep (clamp01 (s.detail), 0.0, 0.5) : 0.0;
+        const EvidenceWeights weights (s);
+        const double masked = audible != nullptr ? clamp01 (s.audibleOnly) : 0.0;
         const float* xi = a.instantExcessDb();
         const float* xp = a.persistentExcessDb();
-        const float* xw = a.wideExcessDb();
         const float* xs = a.staticExcessDb();
+        const float* xw = a.wideExcessDb();
         const float* L = a.levelDb();
         const float* pres = a.presence();
         const float* lf = a.log2Frequency();
@@ -67,12 +105,16 @@ public:
                 reductionDb[k] = 0.0f;
                 continue;
             }
-            const double narrow = (1.0 - sel) * xi[k] + sel * xp[k];
-            // Long-term evidence: fixed bumps of the averaged envelope count as much as Selectivity asks
-            // for persistent resonances; wide ones only when Detail asks for them.
-            const double wide = std::max (sel * (s.wideDetection ? xs[k] : 0.0f), wideWeight * xw[k]);
+            const Evidence e = evidenceAt (a, weights, k);
+            const double narrow = e.narrow, wide = e.longTerm;
             const double evidence = std::max (narrow, wide);
-            const double th = th0 - s.tiltDbPerOct * lf[k];
+            // A bump of several dB in the long-term envelope confirms a FIXED resonance: the threshold drops
+            // by up to a half and the character protections withdraw (a peak that has stayed in place for
+            // seconds is not a moving formant). Measured on six real voices, 1-3 ERB scale: 0.9 dB on the
+            // clean voices, 5.2 dB with a +10 dB Q12 resonance added.
+            // Either scale may confirm; the narrow evidence still has to pass the (lowered) threshold.
+            const double fixedPeak = s.fixedConfirmation ? smoothstep (std::max (xs[k], xw[k]), 3.0, 7.0) : 0.0;
+            const double th = (th0 - s.tiltDbPerOct * lf[k]) * (1.0 - 0.5 * fixedPeak);
             const double over = evidence - th;
             double r;
             if (over <= -0.5 * knee) r = 0.0;
@@ -84,11 +126,18 @@ public:
             // Never process background: presence combines an absolute gate and, for noise-like bins,
             // the distance from their own slow minimum (SpectralAnalyzer::analyse).
             r *= range * pres[k];
-            // Transient protection and character preservation (identity region and moving peaks).
+            // Transient protection and character preservation: moving peaks (a moving peak is character -
+            // formant, transient; the long-term evidence is persistent by construction), and the formants
+            // of vowel identity - tracked ones with full strength when the source is a voice (mask already
+            // scaled by the confidence), the fixed 150 Hz - 3.5 kHz region at half strength otherwise.
             const double identity = smoothstep (f, 120.0, 220.0) * (1.0 - smoothstep (f, 2200.0, 3500.0));
-            // A moving peak is character (formant, transient); the wide evidence is persistent by construction.
             const double moving = (narrow >= wide) ? clamp01 (1.0 - xp[k] / std::max (0.5f, xi[k])) : 0.0;
-            r *= (1.0 - tp) * (1.0 - cp * moving) * (1.0 - 0.5 * cp * identity);
+            const double formant = formants.mask != nullptr ? formants.mask[k] : 0.0;
+            const double fixedShare = formants.mask != nullptr ? 1.0 - clamp01 (formants.confidence) : 1.0;
+            const double protect = 1.0 - (1.0 - cp * moving) * (1.0 - cp * formant - 0.5 * cp * identity * fixedShare);
+            r *= (1.0 - tp) * (1.0 - protect * (1.0 - fixedPeak));
+            if (masked > 0.0)
+                r *= 1.0 - masked * (1.0 - audible[k]); // leave resonances that the rest of the signal masks
             // Sibilance-sensitive attenuation: broadband 4-11 kHz reduction on loud sibilant frames.
             const double sibBand = smoothstep (f, 3200.0, 4500.0) * (1.0 - smoothstep (f, 11000.0, 14000.0));
             r += 0.75 * sp * hfExcess * sibBand * range * clamp01 (s.amount);

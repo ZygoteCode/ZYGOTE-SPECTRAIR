@@ -64,6 +64,9 @@ struct EngineSettings
     // --- Research switch (not a plugin parameter) ---
     bool coordination = true;      // false: ZSCI rules and ZSB budget off = "two processors in series" (validation test 11.5 C)
     bool adaptiveLink = true;      // L/R: link raised towards 1 where the channels are coherent (image kept)
+    double audibleOnly = 1.0;      // 0..1: how much inaudible (masked) resonances are left alone
+    bool fixedConfirmation = true; // research switch: long-term bumps lower the threshold and the protections
+    bool formantProtection = true; // research switch: tracked-formant protection (Vocal Integrity, Hybrid)
     bool wideDetection = true;     // research switch: wide-scale (multi-scale) resonance evidence
     bool eventPersistence = true;  // research switch: persistence advances with programme presence (holds in gaps)
 };
