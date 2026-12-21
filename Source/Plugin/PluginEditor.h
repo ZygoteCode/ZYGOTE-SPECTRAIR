@@ -36,7 +36,7 @@ public:
     void paint (juce::Graphics&) override;
 };
 
-class SpectrairEditor final : public juce::AudioProcessorEditor, private juce::Timer
+class SpectrairEditor final : public juce::AudioProcessorEditor, public juce::FileDragAndDropTarget, private juce::Timer
 {
 public:
     explicit SpectrairEditor (SpectrairProcessor&);
@@ -47,13 +47,18 @@ public:
 
     /** Pulls meters and the spectrum from the processor (called by the GUI timer; public for tools). */
     void refreshFromProcessor();
-    /** 0 Resonance, 1 Bands, 2 Air, 3 Intelligence, 4 Sidechain & Stereo, 5 Output & Monitor. */
+    /** 0 Resonance, 1 Bands, 2 Air, 3 Intelligence, 4 Sidechain & Stereo, 5 Output & Monitor, 6 Song & Reference. */
     void showPage (int index);
     void selectBand (int band);
     void openPresetBrowser() { browser.open(); }
     void showHistory (bool show) { spectrum.setHistory (show); }
 
-    static constexpr int kPages = 6;
+    static constexpr int kPages = 7;
+
+    /** Audio files dropped on the window: on its left half they teach the song, on its right half they become the
+        reference. */
+    bool isInterestedInFileDrag (const juce::StringArray& files) override;
+    void filesDropped (const juce::StringArray& files, int x, int y) override;
     static constexpr int kWidth = 1180, kHeight = 800;
 
 private:
@@ -61,6 +66,8 @@ private:
     void applyModeDefaults (int modeIndex);
     void updateSlots();
     void updateLearn();
+    void updateSong();
+    void chooseFile (const juce::String& title, std::function<void (const juce::File&)> then);
     void setColourBlindSafe (bool safe);
     void copySettings();
     void pasteSettings();
@@ -92,12 +99,20 @@ private:
     juce::TextButton bandListen { "LISTEN" }, historyButton { "HISTORY" };
 
     juce::ToggleButton safeColours { "Colour-blind safe" };
-    juce::TextButton learnButton { "LEARN" }, learnApply { "APPLY" }, loudnessReset { "RESET LUFS" };
+    juce::TextButton learnButton { "LEARN" }, loudnessReset { "RESET LUFS" };
+    std::array<juce::TextButton, 3> learnPick;
     juce::Label learnText, cutoffText, bandText, morphLabel;
     juce::Slider morphSlider;
-    LearnSuggestion suggestion;
-    bool learning = false;
-    presets::SettingsSlots slots;
+    int learnPhaseShown = -1, songFrames = 0;
+    // Song & reference page.
+    juce::TextButton songLearn { "LEARN SONG" }, songFile { "FROM FILE..." }, songClear { "CLEAR" };
+    juce::TextButton refLoad { "LOAD REFERENCE..." }, refClear { "CLEAR" };
+    ui::Toggle useSong;
+    juce::Label songText, refText;
+    std::unique_ptr<juce::FileChooser> chooser;
+    std::array<float, ToneMatchCurve::kBells> matchShown {};
+    double matchOffsetShown = 0.0;
+    presets::SettingsSlots& slots; // the processor's: A/B survives closing the window
     ui::PresetBrowser browser;
 
     std::vector<std::pair<juce::Component*, int>> pageExtras; // components other than knobs, with their page

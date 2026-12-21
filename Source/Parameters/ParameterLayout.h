@@ -65,6 +65,10 @@ namespace id
     inline constexpr const char* listenBand = "listenBand";
     inline constexpr const char* limiter = "limiter";
     inline constexpr const char* limiterCeiling = "limiterCeiling";
+    // v0.3 (session: neither presets nor A/B change them)
+    inline constexpr const char* useSong = "useSong";
+    inline constexpr const char* matchAmount = "matchAmount";
+    inline constexpr const char* matchRange = "matchRange";
 } // namespace id
 
 /** Parameters of the six user bands: "band1On", "band1Hz", "band1Sens", "band1Depth", "band1Width", "band1Attack",
@@ -93,6 +97,9 @@ public:
     [[nodiscard]] QualityMode quality() const noexcept;
     [[nodiscard]] LimiterMode limiter() const noexcept;
     [[nodiscard]] bool bypassed() const noexcept;
+    [[nodiscard]] bool useSong() const noexcept;
+    [[nodiscard]] double matchAmount() const noexcept;
+    [[nodiscard]] double matchRange() const noexcept;
 
 private:
     std::atomic<float>* p (const char* pid) const;
@@ -101,7 +108,8 @@ private:
         * detection, * deEss, * midAir, * highAir, * density, * excitation, * ceiling, * dynamicEnhance, * budget, * character,
         * transientProtection, * sibilanceProtection, * amount, * mode, * qualityP, * stereoMode, * link, * scMode, * scAmount,
         * scHp, * scLp, * mix, * output, * gainMatch, * monitor, * drive, * bypass, * maxCutTilt, * audible, * timbre, * restore,
-        * restoreAuto, * restoreHz, * adaptiveLink, * msDepth, * msAir, * listenBand, * limiterP, * limiterCeiling;
+        * restoreAuto, * restoreHz, * adaptiveLink, * msDepth, * msAir, * listenBand, * limiterP, * limiterCeiling, * useSongP,
+        * matchAmountP, * matchRangeP;
     std::atomic<float>* bands[kNumBands][7];
 };
 } // namespace spectrair::params

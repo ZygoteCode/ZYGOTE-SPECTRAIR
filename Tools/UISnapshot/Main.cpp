@@ -2,7 +2,9 @@
 // material (harmonic voice-like tone with a resonance, sibilant bursts), so the interface can be
 // reviewed without a host.
 //
-//   spectrair_ui_snapshot <out.png> [width height [page 0..5 [bands|history|browser|safe ...]]]
+//   spectrair_ui_snapshot <out.png> [width height [page 0..6 [bands|history|browser|safe|song|reference|learn ...]]]
+//   song: the song profile is learned from the material; reference: a brighter reference is matched (with song);
+//   learn: LEARN captures 3 s and proposes its settings.
 
 #include "Plugin/PluginEditor.h"
 #include "Plugin/PluginProcessor.h"
@@ -13,7 +15,7 @@ int main (int argc, char** argv)
 {
     if (argc < 2)
     {
-        std::printf ("usage: spectrair_ui_snapshot <out.png> [width height [page [bands|history|browser|safe ...]]]\n");
+        std::printf ("usage: spectrair_ui_snapshot <out.png> [width height [page [bands|history|browser|safe|song|reference|learn ...]]]\n");
         return 2;
     }
     const juce::File out (juce::File::getCurrentWorkingDirectory().getChildFile (argv[1]));
@@ -65,6 +67,8 @@ int main (int argc, char** argv)
     if (options.contains ("safe")) spectrair::ui::colours::setColourBlindSafe (true);
     if (options.contains ("bands")) editor->selectBand (3);
     if (options.contains ("browser")) editor->openPresetBrowser();
+    if (options.contains ("song") || options.contains ("reference")) processor.startSongLearning();
+    if (options.contains ("learn")) processor.startLearn (3.0);
 
     // About 4 s: a 180 Hz harmonic tone (1/k) through a +10 dB resonance at 3.2 kHz, syllabic
     // envelope, sibilant noise bursts.
@@ -97,7 +101,27 @@ int main (int argc, char** argv)
         if (b % 3 == 0)
             editor->refreshFromProcessor();
     }
+    if (options.contains ("song") || options.contains ("reference"))
+    {
+        processor.stopSongLearning();
+        processor.processBlock (buffer, midi);
+    }
+    processor.waitForJobs();
+    if (options.contains ("reference"))
+    {
+        // The same material, darker in the lows and brighter above 4 kHz.
+        auto reference = processor.songProfile().spectrum;
+        for (int b = 0; b < spectrair::LongTermSpectrum::kBands; ++b)
+        {
+            const double hz = spectrair::LongTermSpectrum::hzOf (b);
+            reference.db[(std::size_t) b] += (float) (4.0 / (1.0 + std::pow (4000.0 / hz, 2.0)) - 2.5 / (1.0 + std::pow (hz / 250.0, 2.0)));
+        }
+        processor.setReference (reference, "Bright reference");
+    }
+    processor.waitForJobs();
     editor->refreshFromProcessor();
+    for (int i = 0; i < 12; ++i) // the texts of the pages follow a few times a second
+        editor->refreshFromProcessor();
 
     const auto image = editor->createComponentSnapshot (editor->getLocalBounds(), true, 1.0f);
     out.deleteFile();

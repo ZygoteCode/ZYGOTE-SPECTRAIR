@@ -5,6 +5,7 @@
 #include "UI/Theme.h"
 
 #include <functional>
+#include <vector>
 
 namespace spectrair::ui
 {
@@ -31,6 +32,8 @@ public:
     /** Also shows the node of the selected band while it is switched off (the bands page is open). */
     void setBandEditing (bool editing) { bandEditing = editing; repaint(); }
     [[nodiscard]] bool isHistory() const noexcept { return history; }
+    /** The correction of the match with a reference, dB at the display's points (empty: none). */
+    void setMatchCurve (std::vector<float> db) { match = std::move (db); repaint(); }
     /** Called when the user selects a band here (0-based). */
     std::function<void (int)> onBandSelected;
 
@@ -81,5 +84,6 @@ private:
     int selected = 0, hoverBand = -1;
     Drag drag = Drag::None;
     bool history = false, bandEditing = false;
+    std::vector<float> match;
 };
 } // namespace spectrair::ui

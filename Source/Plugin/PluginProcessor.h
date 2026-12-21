@@ -2,6 +2,7 @@
 
 #include "DSP/Core/DelayLine.h"
 #include "Engine/SpectrairEngine.h"
+#include "Engine/ZLS/SettingsSearch.h"
 #include "Parameters/ParameterLayout.h"
 #include "Plugin/DisplayData.h"
 #include "Presets/PresetManager.h"
@@ -72,14 +73,45 @@ public:
     /** Applies a changed quality mode or limiter, which need new buffers and change the latency (message
         thread; called by a 10 Hz timer, public for tests). */
     void updateSetup();
-    /** LEARN (message thread): listens to the next seconds of programme, then proposes settings. */
+    /** LEARN (message thread): captures the next seconds of programme (pauses do not count), then tries dozens of
+        settings on it in the background and proposes three. Nothing changes until one is applied. */
+    enum class LearnPhase { Idle, Listening, Trying, Ready };
     void startLearn (double seconds = 8.0);
-    void cancelLearn() { engine.learn().cancel(); }
-    [[nodiscard]] bool isLearning() { return engine.learn().running(); }
-    [[nodiscard]] double learnProgress() { return engine.learn().progress(); }
-    /** The proposal, valid once learning has finished; taking it ends the learning. */
-    [[nodiscard]] LearnSuggestion takeLearnSuggestion();
-    void applyLearnSuggestion (const LearnSuggestion& s);
+    void cancelLearn();
+    [[nodiscard]] LearnPhase learnPhase() const noexcept { return (LearnPhase) learnState.load(); }
+    /** 0..1 within the current phase. */
+    [[nodiscard]] double learnProgress() const noexcept;
+    [[nodiscard]] const std::array<SettingsSearch::Proposal, 3>& learnProposals() const noexcept { return search.proposals(); }
+    [[nodiscard]] const SettingsSearch::Proposal& learnCurrent() const noexcept { return search.current(); }
+    /** The rules of the old LEARN still propose De-Ess and air (dark programme) and spot a band-limited recording. */
+    [[nodiscard]] const LearnSuggestion& learnRules() const noexcept { return rules; }
+    /** Applies proposal 0 (light), 1 (natural) or 2 (firm), with the rules' De-Ess and air: one undo step. */
+    void applyLearnProposal (int kind);
+
+    /** SONG PROFILE (message thread). Learning listens to the playing song, or reads a file in the background. */
+    void startSongLearning();
+    void stopSongLearning();
+    [[nodiscard]] bool isLearningSong() const noexcept { return songLearning.load(); }
+    void learnSongFromFile (const juce::File& file);
+    void clearSong();
+    /** The session's profile (empty: none); while learning, the latest snapshot. */
+    [[nodiscard]] const SongProfile& songProfile() const noexcept { return song; }
+    /** REFERENCE (message thread): a recording whose tonal balance the output approaches (Match Amount, Range). */
+    void loadReference (const juce::File& file);
+    /** A reference measured elsewhere (tools, tests). */
+    void setReference (const LongTermSpectrum& spectrum, const juce::String& name);
+    void clearReference();
+    [[nodiscard]] const juce::String& referenceName() const noexcept { return referenceTitle; }
+    [[nodiscard]] const LongTermSpectrum& referenceSpectrum() const noexcept { return reference; }
+    [[nodiscard]] const ToneMatchCurve& matchCurve() const noexcept { return curve; }
+    /** What a file job (song or reference) is doing, or the error it ended with; empty when idle. */
+    [[nodiscard]] juce::String jobStatus() const;
+    [[nodiscard]] bool isJobRunning() const noexcept { return jobRunning.load(); }
+    /** For tests and tools: waits until the file jobs and the search are done (message thread pumps nothing). */
+    void waitForJobs();
+    /** The host restarts playback (a bounce, a jump): with a song profile in use, the next block starts from scratch so
+        that every bounce is the same. */
+    void reset() override;
     /** Restarts the integrated loudness of both meters at the next block. */
     void resetLoudness() noexcept { loudnessResetRequested.store (true); }
 
@@ -92,7 +124,11 @@ protected:
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
 
 private:
-    void timerCallback() override { updateSetup(); }
+    void timerCallback() override { updateSetup(); pollJobs(); }
+    void pollJobs();
+    void publishSong();
+    void updateMatch (bool force);
+    void readFile (const juce::File& file, const std::function<void (const float* const*, int, int, double)>& sink, double maxSeconds);
     void publishDisplay() noexcept;
     void applyQuality (QualityMode q, LimiterMode limiter);
     void processBypassDelay (juce::AudioBuffer<float>& main, int numChannels, int numSamples) noexcept;
@@ -108,6 +144,37 @@ private:
     juce::AudioParameterBool* bypassParameter = nullptr;
     std::unique_ptr<presets::PresetManager> presetManager;
     presets::SettingsSlots slots { *this };
+    // Song profile: the session's copy lives here; the audio thread gets it through songToEngine and returns snapshots
+    // of what it learns through songFromEngine.
+    SongProfile song, songAudio;
+    TripleBuffer<SongProfile> songToEngine, songFromEngine;
+    std::atomic<int> songCommand { 0 };          // 1 start, 2 stop (the audio thread acts at its next block)
+    std::atomic<bool> songLearning { false }, resetRequested { false };
+    bool songUsed = false, songHeld = false, wasPlaying = false; // audio thread
+    int snapshotIn = 0;                          // audio thread: samples until the next snapshot while learning
+    // Reference and the match curve.
+    LongTermSpectrum reference;
+    juce::String referenceTitle;
+    ToneMatchCurve curve, curveAudio;
+    TripleBuffer<ToneMatchCurve> curveToEngine;
+    double matchAmountUsed = -1.0, matchRangeUsed = -1.0;
+    // Background work: file jobs and the settings search.
+    juce::ThreadPool jobs { 1 };
+    std::atomic<bool> jobRunning { false }, jobCancel { false };
+    mutable juce::CriticalSection jobLock;
+    juce::String jobText;
+    std::unique_ptr<SongProfile> jobSong;
+    std::unique_ptr<LongTermSpectrum> jobReference;
+    juce::String jobReferenceName;
+    // LEARN: capture, then search.
+    std::vector<std::vector<float>> capture;
+    std::atomic<int> captureWritten { 0 }, learnState { 0 };
+    std::atomic<bool> capturing { false }, searchDone { false }, searchCancel { false };
+    SongProfile snapshot;                        // message thread: the newest one from the audio thread
+    bool songWasLearning = false;
+    int captureWanted = 0;
+    SettingsSearch search;
+    LearnSuggestion rules;
     double preparedRate = 0.0;
     int preparedBlock = 0, preparedChannels = 2;
     long long lastDisplayFrame = -1;

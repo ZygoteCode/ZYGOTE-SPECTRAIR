@@ -138,6 +138,14 @@ esaminare per prima a un professionista.
 Arte nota utile: US6341166B1 (LSI Logic, 1997, scaduto: misurare un riferimento e la sorgente, confrontare, impostare
 l'equalizzatore), Steinberg FreeFilter (1998), WO2015035492A1 (MixGenius, indicato come cessato).
 
+### LEARN che prova le impostazioni
+| Brevetto (presunto) | Che cosa rivendica, in breve | Soluzione della v0.3 |
+|---|---|---|
+| Fraunhofer WO2021239255 (concesso JP7580495B2, CN115699172B fino al 2040; US20230087486A1, EP4158627A1 in esame) | segnale con una parte obiettivo e una laterale; due modificatori danno due versioni; ciascuna è valutata, una è scelta con più valori indipendenti o almeno due criteri (JP e CN: somiglianza percettiva all'ingresso) | nessuna separazione in parti; si valutano le **curve di guadagno** (taglio alle sonde e alle risonanze confermate, taglio dove nulla risuona, sfarfallio), mai la somiglianza all'ingresso; si propongono tre impostazioni e **sceglie l'utente**. **Da far esaminare per prima** |
+| Shure US12671941B2 (2044) | analizza un campione dell'ingresso, configura un'impostazione e mostra visivamente un aggiornamento suggerito | LEARN esisteva dalla v0.2 (regole fisse); ora prova e propone tre impostazioni. **Da confrontare con le rivendicazioni complete** |
+| Waves US11687314B2 (2041), Adobe US11900902B2, Sony US11069369B2, Yamaha US12682874B2 | modelli addestrati su lavori di fonici o reti che danno parametri | nessun modello addestrato |
+| Widex US9992586B2 (2034) | modello delle preferenze dell'utente da coppie valutate | non si impara dalle scelte dell'utente |
+
 ## Da fare prima di una distribuzione commerciale
 - Leggere i testi completi delle rivendicazioni (US10587238B2, US20260057866A1 nella forma concessa, EP4513895).
 - Leggere i testi completi dei brevetti sul restauro della banda elencati sopra (qui solo le rivendicazioni indipendenti, in forma

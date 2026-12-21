@@ -232,6 +232,23 @@ void SpectrumDisplay::paintSpectra (juce::Graphics& g)
     g.fillPath (enh);
     g.setColour (colours::enhance);
     g.strokePath (enh, juce::PathStrokeType (1.2f));
+    if (match.size() == (std::size_t) DisplayFrame::kPoints)
+    {
+        // The match with a reference: a fixed curve, on the scale of the strip.
+        juce::Path curve;
+        for (int i = 0; i < DisplayFrame::kPoints; ++i)
+        {
+            const float x = xOf (DisplayFrame::frequencyOf (i)), y = yChange (match[(std::size_t) i]);
+            if (i == 0) curve.startNewSubPath (x, y); else curve.lineTo (x, y);
+        }
+        juce::Path dashed;
+        const float dashes[] = { 5.0f, 3.0f };
+        juce::PathStrokeType (1.5f).createDashedStroke (dashed, curve, dashes, 2);
+        g.setColour (colours::sidechain);
+        g.fillPath (dashed);
+        g.setFont (font (10.0f));
+        g.drawText ("match", juce::Rectangle<float> (plot.getRight() - 44.0f, yChange (match.back()) - 14.0f, 40.0f, 12.0f), juce::Justification::centredRight);
+    }
 }
 
 void SpectrumDisplay::paintBands (juce::Graphics& g)

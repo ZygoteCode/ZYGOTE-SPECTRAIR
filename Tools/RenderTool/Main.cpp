@@ -12,12 +12,15 @@
 // long-term spectrum comes from the profile, or is measured on the input itself. --match-dump writes rows of 61 bands:
 // correction asked for, smoothed difference, compared (0/1), response of the filters, song, reference, then the values
 // (bands left alone as unsuitable, broadband offset, seconds of song and of reference).
+// --learn S runs LEARN on the first S seconds of the input with the settings given and prints the three proposals and
+// the measures of the settings given, one line each (no output file is written; --out is still required).
 // --telemetry writes one row per STFT frame (columns listed in the sidecar <telemetry>.json together
 // with the settings, the latency and the DSP version); --curves writes, per frame, the applied
 // reduction and lift of channel 0 (2 x numBins columns), for analysis of what the engine did.
 
 #include "DSP/Core/DspInfo.h"
 #include "Engine/SpectrairEngine.h"
+#include "Engine/ZLS/SettingsSearch.h"
 #include "WavFile.h"
 
 #include <cstdio>
@@ -29,6 +32,7 @@
 #include <map>
 #include <sstream>
 #include <string>
+#include <thread>
 #include <vector>
 
 using namespace spectrair;
@@ -38,7 +42,7 @@ namespace
 struct Options
 {
     std::string in, out, sc, telemetry, curves, probe, song, songDump, songLoad, reference, matchDump;
-    double probeHz = 0.0, matchAmount = 0.5, matchRange = 6.0;
+    double probeHz = 0.0, matchAmount = 0.5, matchRange = 6.0, learnSeconds = 0.0;
     std::vector<std::pair<std::string, std::string>> sets;
     int block = 512;
 };
@@ -68,6 +72,7 @@ bool parse (int argc, char** argv, Options& o)
         else if (a == "--song-dump") o.songDump = next();
         else if (a == "--song-load") o.songLoad = next();
         else if (a == "--reference") o.reference = next();
+        else if (a == "--learn") o.learnSeconds = std::atof (next().c_str());
         else if (a == "--match-dump") o.matchDump = next();
         else if (a == "--match")
         {
@@ -214,6 +219,26 @@ int main (int argc, char** argv)
 
     const int nCh = std::min (in.numChannels(), SpectrairEngine::kMaxChannels);
     const int nS = in.numSamples();
+    if (o.learnSeconds > 0.0)
+    {
+        std::vector<const float*> p ((std::size_t) nCh);
+        for (int c = 0; c < nCh; ++c)
+            p[(std::size_t) c] = in.channels[(std::size_t) c].data();
+        SettingsSearch search;
+        search.prepare (p.data(), nCh, std::min (nS, (int) (o.learnSeconds * in.sampleRate)), in.sampleRate, s);
+        const std::atomic<bool> cancel { false };
+        search.run ((int) std::max (1u, std::min (6u, std::thread::hardware_concurrency() - 1)), cancel);
+        auto show = [] (const char* name, const SettingsSearch::Proposal& q) {
+            std::printf ("%s valid=%d depth=%.3f sensitivity=%.3f selectivity=%.3f detail=%.3f release=%.1f character=%.3f removed=%.4f collateral=%.4f flutter=%.4f\n",
+                         name, q.valid ? 1 : 0, q.values.depth, q.values.sensitivity, q.values.selectivity, q.values.detail, q.values.releaseMs, q.values.character,
+                         q.removed, q.collateral, q.flutter);
+        };
+        show ("current", search.current());
+        const char* names[] = { "light", "natural", "firm" };
+        for (int k = 0; k < 3; ++k)
+            show (names[k], search.proposals()[(std::size_t) k]);
+        return 0;
+    }
     SpectrairEngine engine;
     engine.prepare (in.sampleRate, o.block, nCh, s.quality, s.limiter);
     engine.setSettings (s);

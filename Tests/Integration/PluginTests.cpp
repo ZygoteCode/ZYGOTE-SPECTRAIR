@@ -7,6 +7,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
+#include <functional>
 #include <set>
 
 using namespace spectrair;
@@ -66,7 +67,7 @@ TEST_CASE ("The processor exposes every parameter with sensible defaults", "[plu
 {
     juce::ScopedJuceInitialiser_GUI juce;
     SpectrairProcessor p;
-    CHECK (p.getParameters().size() == 91); // 37 of v0.1, 12 new ones, 6 bands of 7
+    CHECK (p.getParameters().size() == 94); // 37 of v0.1, 12 of v0.2, 6 bands of 7, 3 of v0.3
     CHECK (p.getBypassParameter() != nullptr);
     std::set<juce::String> ids;
     for (auto* param : p.getParameters())
@@ -308,28 +309,133 @@ TEST_CASE ("The preset browser searches, auditions, compares and goes back", "[p
     CHECK_FALSE (browser.isVisible());
 }
 
-TEST_CASE ("Learn proposes settings and applies them as one undo step", "[plugin][learn]")
+TEST_CASE ("Learn tries settings on the captured audio and applies a proposal as one undo step", "[plugin][learn]")
 {
     juce::ScopedJuceInitialiser_GUI juce;
     SpectrairProcessor p;
     p.setPlayConfigDetails (2, 2, 48000.0, 480);
     p.prepareToPlay (48000.0, 480);
-    p.startLearn (2.0);
-    CHECK (p.isLearning());
-    CHECK_FALSE (p.takeLearnSuggestion().valid);
-    processResonantTone (p, 2.6);
-    CHECK_FALSE (p.isLearning());
-    const auto s = p.takeLearnSuggestion();
-    REQUIRE (s.valid);
-    INFO ("background " << s.background << " dB, strongest " << s.strongest << " dB, depth " << s.depth << ", sensitivity " << s.sensitivity);
-    CHECK (s.strongest > 5.0);
-    CHECK (s.depth >= 0.25);
-    const float before = getParam (p, params::id::sensitivity);
-    p.applyLearnSuggestion (s);
-    CHECK (std::abs (getParam (p, params::id::depth) - (float) s.depth) < 1.0e-3f);
-    CHECK (std::abs (getParam (p, params::id::sensitivity) - (float) s.sensitivity) < 1.0e-3f);
+    p.startLearn (3.0);
+    CHECK (p.learnPhase() == SpectrairProcessor::LearnPhase::Listening);
+    processResonantTone (p, 3.2);
+    p.waitForJobs();
+    REQUIRE (p.learnPhase() == SpectrairProcessor::LearnPhase::Ready);
+    const auto& picks = p.learnProposals();
+    for (int i = 0; i < 3; ++i)
+        INFO ("proposal " << i << ": removed " << picks[(std::size_t) i].removed << ", collateral " << picks[(std::size_t) i].collateral << " dB");
+    REQUIRE (picks[0].valid);
+    // A strong resonance: the proposals remove more than the settings LEARN started from.
+    CHECK (picks[0].removed > p.learnCurrent().removed);
+    const float before = getParam (p, params::id::depth);
+    p.applyLearnProposal (0);
+    CHECK (std::abs (getParam (p, params::id::depth) - (float) picks[0].values.depth) < 1.0e-3f);
+    CHECK (std::abs (getParam (p, params::id::selectivity) - (float) picks[0].values.selectivity) < 1.0e-3f);
     CHECK (p.getUndoManager().undo());
-    CHECK (std::abs (getParam (p, params::id::sensitivity) - before) < 1.0e-3f);
+    CHECK (std::abs (getParam (p, params::id::depth) - before) < 1.0e-3f);
+}
+
+TEST_CASE ("The song profile and the reference live in the session, not in presets or A/B", "[plugin][song]")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    SpectrairProcessor a;
+    a.setPlayConfigDetails (2, 2, 48000.0, 480);
+    a.prepareToPlay (48000.0, 480);
+    a.startSongLearning();
+    processResonantTone (a, 0.1); // the audio thread starts learning at its next block
+    processResonantTone (a, 4.0);
+    a.stopSongLearning();
+    processResonantTone (a, 0.1);
+    a.waitForJobs();
+    REQUIRE_FALSE (a.isLearningSong());
+    REQUIRE_FALSE (a.songProfile().empty());
+    CHECK (a.songProfile().seconds > 3.0);
+    CHECK_FALSE (a.songProfile().spectrum.empty());
+    // Two parameters: presets and A/B leave them alone.
+    CHECK (params::isExcludedFromPresets (params::id::useSong));
+    CHECK (params::isExcludedFromPresets (params::id::matchAmount));
+
+    juce::MemoryBlock blob;
+    a.getStateInformation (blob);
+    SpectrairProcessor b;
+    b.setStateInformation (blob.getData(), (int) blob.getSize());
+    CHECK (std::abs (b.songProfile().seconds - a.songProfile().seconds) < 0.01);
+    CHECK (b.songProfile().parts[SongProfile::Linked].narrow == a.songProfile().parts[SongProfile::Linked].narrow);
+    CHECK (b.songProfile().spectrum.db == a.songProfile().spectrum.db);
+    // Presets carry none of it.
+    const auto json = b.getPresetManager().captureCurrent ("x", "User", {});
+    CHECK_FALSE (json.contains ("SONG"));
+    b.clearSong();
+    CHECK (b.songProfile().empty());
+}
+
+TEST_CASE ("With a song profile in use every playback gives the same output", "[plugin][song]")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    SpectrairProcessor p;
+    p.setPlayConfigDetails (2, 2, 48000.0, 480);
+    p.prepareToPlay (48000.0, 480);
+    p.startSongLearning();
+    processResonantTone (p, 3.0);
+    p.stopSongLearning();
+    processResonantTone (p, 0.1);
+    p.waitForJobs();
+    REQUIRE_FALSE (p.songProfile().empty());
+    // The same two seconds, played twice: the host restarts playback before each.
+    auto play = [&p] {
+        p.reset();
+        const int block = 480;
+        std::vector<float> out;
+        juce::AudioBuffer<float> b (2, block);
+        juce::MidiBuffer midi;
+        double t = 0.0;
+        for (int n = 0; n < 200; ++n)
+        {
+            for (int i = 0; i < block; ++i, t += 1.0 / 48000.0)
+            {
+                double v = 0.0;
+                for (int k = 1; k <= 60; ++k)
+                    v += std::sin (juce::MathConstants<double>::twoPi * 200.0 * k * t) / k;
+                b.setSample (0, i, (float) (0.1 * v));
+                b.setSample (1, i, (float) (0.1 * v));
+            }
+            p.processBlock (b, midi);
+            out.insert (out.end(), b.getReadPointer (0), b.getReadPointer (0) + block);
+        }
+        return out;
+    };
+    const auto first = play();
+    processResonantTone (p, 1.0); // something else in between
+    const auto second = play();
+    CHECK (first == second);
+}
+
+TEST_CASE ("A/B survives closing the window", "[plugin][ab]")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    SpectrairProcessor p;
+    setParam (p, params::id::depth, 0.2f);
+    auto abButton = [] (juce::Component& editor) -> juce::Button* {
+        std::function<juce::Button* (juce::Component&)> find = [&] (juce::Component& c) -> juce::Button* {
+            if (auto* b = dynamic_cast<juce::TextButton*> (&c); b != nullptr && (b->getButtonText() == "A" || b->getButtonText() == "B"))
+                return b;
+            for (auto* child : c.getChildren())
+                if (auto* b = find (*child))
+                    return b;
+            return nullptr;
+        };
+        return find (editor);
+    };
+    {
+        std::unique_ptr<juce::AudioProcessorEditor> editor (p.createEditor());
+        auto* ab = abButton (*editor);
+        REQUIRE (ab != nullptr);
+        ab->onClick(); // B: a copy of A, as the user does it
+        setParam (p, params::id::depth, 0.7f);
+    }
+    std::unique_ptr<juce::AudioProcessorEditor> again (p.createEditor());
+    CHECK (p.getSlots().isReady());
+    p.getSlots().toggle();
+    CHECK (std::abs (getParam (p, params::id::depth) - 0.2f) < 1.0e-3f);
 }
 
 TEST_CASE ("The display marks the resonance being cut and names its note", "[plugin][display]")

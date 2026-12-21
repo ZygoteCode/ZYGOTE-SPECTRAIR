@@ -32,6 +32,7 @@ target_compile_definitions(spectrair_plugin_shared INTERFACE
     JUCE_USE_CURL=0
     JUCE_VST3_CAN_REPLACE_VST2=0
     JUCE_MODAL_LOOPS_PERMITTED=0
+    JUCE_USE_MP3AUDIOFORMAT=1
     ZYGOTE_VERSION_STRING="${PROJECT_VERSION}"
 )
 target_link_libraries(spectrair_plugin_shared INTERFACE
