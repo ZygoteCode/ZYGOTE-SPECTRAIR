@@ -5,7 +5,9 @@
 namespace spectrair
 {
 enum class ProcessingMode : int { SpectralControl = 0, SpectralEnhance, Hybrid, VocalIntegrity, Instrument, MixBus, Creative };
-enum class QualityMode : int { Eco = 0, LowLatency, Balanced, HighQuality, Ultra };
+/** ZeroLatency: filters driven by the analysis instead of the spectral path (ZRCS/DynamicBank.h). */
+enum class QualityMode : int { Eco = 0, LowLatency, Balanced, HighQuality, Ultra, ZeroLatency };
+inline constexpr int kNumQualityModes = 6;
 enum class StereoMode : int { LeftRight = 0, MidSide };
 enum class MonitorMode : int { Output = 0, Delta, ReductionOnly, EnhancementOnly };
 enum class SidechainMode : int { Off = 0, Key, Unmask };

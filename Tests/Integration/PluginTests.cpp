@@ -81,7 +81,7 @@ TEST_CASE ("The processor exposes every parameter with sensible defaults", "[plu
 
 TEST_CASE ("Reported latency matches the engine in every quality mode", "[plugin][latency]")
 {
-    const int q = GENERATE (0, 1, 2, 3, 4);
+    const int q = GENERATE (0, 1, 2, 3, 4, 5);
     const double fs = GENERATE (44100.0, 48000.0, 96000.0);
     juce::ScopedJuceInitialiser_GUI juce;
     SpectrairProcessor p;

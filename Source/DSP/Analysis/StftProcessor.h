@@ -36,6 +36,8 @@ public:
     /** fftOrder: N = 2^fftOrder; overlap: N / H (2, 4 or 8); maxAnalysis analysis-only channels. */
     void prepare (int maxChannels, int fftOrder, int overlap, int maxAnalysis = 0);
     void reset() noexcept;
+    /** Empties the channels from..to-1 (they were not processed for a while and join again). */
+    void clearChannels (int from, int to) noexcept;
 
     /** In-place processing of numChannels <= maxChannels channels; analysisIn (may be nullptr) holds
         numAnalysis <= maxAnalysis analysis-only channels of numSamples samples. */

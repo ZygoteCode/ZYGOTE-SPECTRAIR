@@ -26,6 +26,11 @@ struct Lanes
         a = _mm_cvtss_f32 (f);
         b = _mm_cvtss_f32 (_mm_shuffle_ps (f, f, 1));
     }
+    void get (double& a, double& b) const noexcept
+    {
+        a = _mm_cvtsd_f64 (v);
+        b = _mm_cvtsd_f64 (_mm_unpackhi_pd (v, v));
+    }
 };
 inline Lanes operator+ (Lanes a, Lanes b) noexcept { return _mm_add_pd (a.v, b.v); }
 inline Lanes operator- (Lanes a, Lanes b) noexcept { return _mm_sub_pd (a.v, b.v); }
@@ -42,6 +47,7 @@ struct Lanes
     explicit Lanes (double x) noexcept : a (x), b (x) {}
     Lanes (double x, double y) noexcept : a (x), b (y) {}
     void store (float& x, float& y) const noexcept { x = (float) a; y = (float) b; }
+    void get (double& x, double& y) const noexcept { x = a; y = b; }
 };
 inline Lanes operator+ (Lanes x, Lanes y) noexcept { return { x.a + y.a, x.b + y.b }; }
 inline Lanes operator- (Lanes x, Lanes y) noexcept { return { x.a - y.a, x.b - y.b }; }

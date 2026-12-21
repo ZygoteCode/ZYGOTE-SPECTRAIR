@@ -155,7 +155,7 @@ bool apply (EngineSettings& s, const std::string& key, const std::string& value,
     {
         static const std::map<std::string, QualityMode> m {
             { "eco", QualityMode::Eco }, { "lowlatency", QualityMode::LowLatency }, { "balanced", QualityMode::Balanced },
-            { "hq", QualityMode::HighQuality }, { "ultra", QualityMode::Ultra } };
+            { "hq", QualityMode::HighQuality }, { "ultra", QualityMode::Ultra }, { "zero", QualityMode::ZeroLatency } };
         if (auto it = m.find (value); it != m.end()) { s.quality = it->second; return true; }
     }
     error = "unknown setting " + key + "=" + value;

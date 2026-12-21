@@ -42,7 +42,7 @@ Range skewed (float lo, float hi, float centre)
 juce::String bandId (int band, BandParameter what) { return "band" + juce::String (band + 1) + kBandSuffix[(int) what]; }
 
 juce::StringArray modeNames() { return { "Spectral Control", "Spectral Enhance", "Hybrid Intelligence", "Vocal Integrity", "Instrument", "Mix Bus", "Creative Spectral" }; }
-juce::StringArray qualityNames() { return { "Eco", "Low Latency", "Balanced", "High Quality", "Ultra" }; }
+juce::StringArray qualityNames() { return { "Eco", "Low Latency", "Balanced", "High Quality", "Ultra", "Zero Latency" }; }
 
 juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
 {

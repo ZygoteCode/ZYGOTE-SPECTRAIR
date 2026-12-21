@@ -177,7 +177,7 @@ SpectrairEditor::SpectrairEditor (SpectrairProcessor& p)
         box.setTitle (tip);
         att = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (state, pid, box);
     };
-    bindCombo (quality, params::id::quality, qualityAtt, {}, "Processing quality: analysis resolution and latency (shown in the status bar)");
+    bindCombo (quality, params::id::quality, qualityAtt, {}, "Processing quality: analysis resolution and latency (shown in the status bar). Zero Latency uses filters driven by the analysis: for playing live, its cuts react about 20-30 ms later");
     bindCombo (detection, params::id::detection, detectionAtt, "Detection: ", "Soft: level-independent detection. Hard: fixed absolute threshold, like a dynamic EQ");
     bindCombo (scMode, params::id::scMode, scModeAtt, "Sidechain: ", "Key: detect on the sidechain. Unmask: make room where the sidechain plays");
     bindCombo (stereoMode, params::id::stereoMode, stereoModeAtt, {}, "Process left/right or mid/side");

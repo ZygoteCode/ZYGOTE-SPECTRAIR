@@ -46,6 +46,15 @@ void StftProcessor::reset() noexcept
     hopCount = 0;
 }
 
+void StftProcessor::clearChannels (int from, int to) noexcept
+{
+    for (int c = std::max (0, from); c < std::min (to, maxCh); ++c)
+    {
+        std::fill (input[(std::size_t) c].begin(), input[(std::size_t) c].end(), 0.0f);
+        std::fill (accumulator[(std::size_t) c].begin(), accumulator[(std::size_t) c].end(), 0.0f);
+    }
+}
+
 void StftProcessor::runFrame (int numChannels, int numAnalysis, Client& client) noexcept
 {
     SPECTRAIR_SCOPE ("frame (all)");

@@ -52,7 +52,7 @@ std::vector<std::vector<float>> run (const std::vector<float>& x, double fs, con
 TEST_CASE ("Engine with no processing is a pure delay of its reported latency", "[engine]")
 {
     const double fs = GENERATE (44100.0, 48000.0, 96000.0);
-    const int q = GENERATE (0, 1, 2, 3, 4);
+    const int q = GENERATE (0, 1, 2, 3, 4, 5);
     EngineSettings s = neutral();
     s.quality = (QualityMode) q;
     const auto x = noise ((int) (1.5 * fs), 5u, 0.2);
@@ -61,13 +61,15 @@ TEST_CASE ("Engine with no processing is a pure delay of its reported latency", 
     const int lat = e.latencySamples();
     int order = 0, overlap = 0;
     SpectrairEngine::qualityGeometry ((QualityMode) q, fs, order, overlap);
-    REQUIRE (lat == (1 << order) - 1 + (q >= 2 ? 69 : 37)); // STFT + long or short filters of the generator
+    REQUIRE (lat == (q == 5 ? 0 : (1 << order) - 1 + (q >= 2 ? 69 : 37))); // STFT + long or short filters of the generator
     REQUIRE (lat == SpectrairEngine::latencyFor ((QualityMode) q, fs));
     double maxErr = 0.0;
     for (int i = lat; i < (int) x.size(); ++i)
         maxErr = std::max (maxErr, (double) std::abs (y[0][(std::size_t) i] - x[(std::size_t) (i - lat)]));
     INFO ("fs " << fs << ", quality " << q << ", latency " << lat << ", max error " << maxErr);
     REQUIRE (maxErr < 3.0e-5);
+    if (q == 5)
+        REQUIRE (maxErr == 0.0); // nothing to do: every sample passes untouched
 }
 
 TEST_CASE ("A resonance on a harmonic tone is reduced and the other harmonics are left alone", "[engine][resonance]")
@@ -153,6 +155,7 @@ TEST_CASE ("Processing is block-size invariant and allocation-free", "[engine][r
     const double fs = 48000.0;
     const auto x = withResonance (noise ((int) fs, 9u, 0.1), 3000.0, 12.0, 8.0, fs);
     EngineSettings s;
+    s.quality = GENERATE (QualityMode::Balanced, QualityMode::Eco, QualityMode::ZeroLatency);
     s.depth = 0.8; s.midAir = 0.5; s.highAir = 0.5; s.harmonicDensity = 0.6; s.link = 0.5; s.gainMatch = true;
     s.sidechain = SidechainMode::Unmask;
     s.timbre = 0.6; s.restore = 0.7; s.restoreAuto = false; s.restoreHz = 9000.0; s.maxCutTiltDbPerOct = 1.0;

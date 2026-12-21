@@ -14,6 +14,7 @@
 #include "Engine/ZHRE/BandRestorer.h"
 #include "Engine/ZHRE/HarmonicExciter.h"
 #include "Engine/ZRCS/BandCurves.h"
+#include "Engine/ZRCS/DynamicBank.h"
 #include "Engine/ZTCE/GainSmoother.h"
 
 #include <array>
@@ -95,7 +96,7 @@ public:
     /** Latency of a quality mode at a sample rate: STFT plus the harmonic generator's filters. */
     [[nodiscard]] static int latencyFor (QualityMode q, double sampleRate) noexcept;
     /** The long (alias-free) filters of the harmonic generator cost 0.7 ms: not in the fast modes. */
-    [[nodiscard]] static bool longExciterFilters (QualityMode q) noexcept { return q != QualityMode::Eco && q != QualityMode::LowLatency; }
+    [[nodiscard]] static bool longExciterFilters (QualityMode q) noexcept { return q != QualityMode::Eco && q != QualityMode::LowLatency && q != QualityMode::ZeroLatency; }
 
     /** Long low-band analysis: FFT size and the band (Hz) it replaces, fully below f1, blended up to f2. */
     [[nodiscard]] int lowBandFftSize() const noexcept { return lowFft.size(); }
@@ -103,7 +104,7 @@ public:
     [[nodiscard]] double lowBandF2() const noexcept { return lowF2; }
 
 private:
-    void processFrame (std::complex<float>* const* spectra, int numChannels,
+    void processFrame (std::complex<float>* const* synthesis, int numSynthesis,
                        const std::complex<float>* const* analysis, int numAnalysis, int numBins) noexcept override;
     /** ZAPE .. ZSB for the frame whose power spectra are in powerOwn / powerLinked / powerSidechain: fills the
         targets, the air scale, the generator's gain target and the budget. */
@@ -112,6 +113,12 @@ private:
     [[nodiscard]] bool analysisDue (int numBins) noexcept;
     void trackFormants (int numChannels, bool keyed, double drive) noexcept;
     void computeBudget (int numChannels, int numBins) noexcept;
+    /** ZTCE: smooths the scaled targets into appliedReduction / appliedEnhance; returns true when the second channel
+        is a copy of the first. */
+    bool smoothTargets (int numChannels, int numBins) noexcept;
+    /** One piece of audio (numChannels, run <= the block size) through the main path, in place; `monitored` receives
+        the second version when something else than the output is being heard. */
+    void mainPath (float* const* piece, int numChannels, int run, const float* sidechain) noexcept;
     void runLowBandAnalysis (int numChannels, bool keyed, double drive, double detail, double persistTau) noexcept;
     void blendLowBand (float* reduction) const noexcept;
 
@@ -144,6 +151,15 @@ private:
     std::vector<float> crossRe, crossIm, autoA, autoB, linkPerBin;
     double aCoherence = 0.0;
     HarmonicExciter exciter;
+    // Zero Latency: the bells follow the curves; the STFT only analyses.
+    bool zeroLatency = false;
+    DynamicBank bank;
+    std::array<Biquad, kMaxChannels> listenFilter;
+    double listenHz = 0.0, listenOct = 0.0;
+    // Monitoring (Reduction Only, Enhancement Only, band listen) needs a second version of the signal.
+    std::vector<std::vector<float>> pieceIn, monitored;
+    bool split = false;
+    int splitMute = 0;                              // samples until that second synthesis is complete
     bool exciterRunning = false;                    // idle while its output gain is zero
     BandRestorer restorer;
     std::vector<std::vector<float>> harmonics, restored; // generated content of the current piece

@@ -6,7 +6,7 @@
 // Every figure comes from the best of several passes (the lowest mean): on a desktop system other programs only
 // ever add time.
 //
-//   spectrair_perf [--quality 0..4] [--rate Hz] [--case typical|worst] [--seconds s] [--passes n] [--portable]
+//   spectrair_perf [--quality 0..5] [--rate Hz] [--case typical|worst] [--seconds s] [--passes n] [--portable]
 //                  [--profile]
 //   --portable: without AVX2, as on older CPUs.
 //   --profile: time per section of the engine (needs a build with ZYGOTE_PROFILE=ON).
@@ -45,7 +45,7 @@ int main (int argc, char** argv)
         else { std::fprintf (stderr, "unknown argument: %s\n", a.c_str()); return 2; }
     }
     std::printf ("# spectrair_perf (DSP %s, %s kernels, best of %d passes of %.1f s)\n", DspInfo::versionString(), simd::kernels().name, passes, seconds);
-    const char* names[] = { "Eco", "Low Latency", "Balanced", "High Quality", "Ultra" };
+    const char* names[] = { "Eco", "Low Latency", "Balanced", "High Quality", "Ultra", "Zero Latency" };
     std::mt19937 rng (1);
     std::normal_distribution<float> n (0.0f, 0.1f);
     for (int scenario = 0; scenario < 2; ++scenario)
@@ -56,7 +56,7 @@ int main (int argc, char** argv)
                                                    : "Worst case: stereo, 50 % link (three analyses), unmasking sidechain, every module, all bands, limiter, gain match");
         std::printf ("| Quality | fs (Hz) | block | latency (samples) | median per block (us) | p99 per block (us) | real-time load (%%) |\n");
         std::printf ("|---|---|---|---|---|---|---|\n");
-        for (int q = 0; q < 5; ++q)
+        for (int q = 0; q < kNumQualityModes; ++q)
             for (double fs : { 44100.0, 48000.0, 96000.0 })
             {
                 if ((onlyQuality >= 0 && q != onlyQuality) || (onlyRate > 0.0 && fs != onlyRate))
