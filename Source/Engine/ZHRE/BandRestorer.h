@@ -42,6 +42,8 @@ public:
     /** Cutoff in use (0: none) and the one found by the detector (0: none). */
     [[nodiscard]] double cutoffHz() const noexcept { return cutoff; }
     [[nodiscard]] double detectedHz() const noexcept { return detected; }
+    /** The cutoff a song is known to have (0: unknown): the detector starts from it after every reset(). */
+    void expect (double hz) noexcept { expected = hz; }
 
 private:
     void selectCutoff (double hz) noexcept;
@@ -49,6 +51,7 @@ private:
     double fs = 48000.0, df = 23.4375, frameRate = 93.75, aLtas = 0.0, aFast = 0.0, aGain = 0.0;
     double amount = 0.0, manual = 12000.0, cutoff = 0.0, detected = 0.0, candidate = 0.0, ratio = 0.0;
     double heldFor = 0.0, missingFor = 0.0, loudness = 0.0, sourcePower = 0.0, generatedPower = 0.0, gain = 0.0;
+    double expected = 0.0;
     bool automatic = true;
     int bands = 0;
     std::vector<double> ltas, levelDb;

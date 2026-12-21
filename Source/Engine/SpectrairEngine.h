@@ -8,6 +8,7 @@
 #include "DSP/Metering/Loudness.h"
 #include "Engine/EngineSettings.h"
 #include "Engine/LearnCollector.h"
+#include "Engine/SongProfile.h"
 #include "Engine/ZAPE/FormantTracker.h"
 #include "Engine/ZAPE/MaskingModel.h"
 #include "Engine/ZAPE/SpectralAnalyzer.h"
@@ -91,6 +92,18 @@ public:
     /** LEARN: start on any thread; collect runs on the audio thread; read the suggestion once finished(). */
     [[nodiscard]] LearnCollector& learn() noexcept { return learnCollector; }
 
+    /** Song profile (between two calls of process()). Learning listens to everything from startSong() on and changes
+        nothing in the sound; captureSong() copies what is known so far. useSong() hands over a finished profile
+        (copied; nullptr or an empty one: the evidence is gathered on the fly again). */
+    void startSong() noexcept;
+    void stopSong() noexcept;
+    [[nodiscard]] bool learningSong() const noexcept { return songLearning; }
+    /** Seconds of programme heard while learning (pauses do not count). */
+    [[nodiscard]] double songSeconds() const noexcept { return songFrames / analysisRate; }
+    void captureSong (SongProfile& out) const noexcept;
+    void useSong (const SongProfile* profile) noexcept;
+    [[nodiscard]] bool songInUse() const noexcept { return songApplied; }
+
     /** FFT order and overlap of a quality mode at a sample rate (sizes scale with the rate). */
     static void qualityGeometry (QualityMode q, double sampleRate, int& fftOrder, int& overlap) noexcept;
     /** Latency of a quality mode at a sample rate: STFT plus the harmonic generator's filters. */
@@ -120,6 +133,7 @@ private:
         the second version when something else than the output is being heard. */
     void mainPath (float* const* piece, int numChannels, int run, const float* sidechain) noexcept;
     void runLowBandAnalysis (int numChannels, bool keyed, double drive, double detail, double persistTau, double melodic) noexcept;
+    void applySong (bool use) noexcept;
     void blendLowBand (float* reduction) const noexcept;
 
     double fs = 48000.0;
@@ -145,6 +159,10 @@ private:
     std::vector<float> formantMask, formantMaskLow;  // the protection on the main and on the long analysis' bins
     bool formantMode = false;
     double voiceShare = 0.0, aVoice = 0.0;           // how far the source counts as a voice, over the last seconds
+    // Song profile: the one in use (if any), and what is being learned.
+    SongProfile song;
+    bool songLoaded = false, songApplied = false, songLearning = false, songKeyed = false;
+    double songFrames = 0.0, songHf = 0.0, songVoice = 0.0;
     int maskingEvery = 1, maskingCounter = 0;        // the masking model needs no more than ~200 frames per second
     MaskingModel masking, maskingLow;                // audibility of the detected resonances
     std::vector<float> evidence, evidenceLow;

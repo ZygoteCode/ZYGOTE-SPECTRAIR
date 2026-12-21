@@ -38,7 +38,12 @@ void BandRestorer::reset() noexcept
     generator.reset();
     for (auto& f : sourceHp)
         f.reset();
-    selectCutoff (automatic ? 0.0 : manual);
+    if (expected > 0.0)
+    {
+        detected = candidate = expected;
+        heldFor = 1.5;
+    }
+    selectCutoff (automatic ? detected : manual);
 }
 
 void BandRestorer::selectCutoff (double hz) noexcept

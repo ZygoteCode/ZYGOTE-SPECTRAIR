@@ -70,7 +70,7 @@ void SpectrairEngine::prepare (double sampleRate, int maxBlockSize, int numChann
         const double dfMain = fs / stft.fftSize();
         lowF1 = std::clamp (20.0 * dfMain, 500.0, 2500.0);   // ~20 main bins: below that, low notes blur
         lowF2 = 1.8 * lowF1;
-        SpectralAnalyzer::Config lc { fs, nl, lowEvery * analysisHop, 1.3 * lowF2, 0.5 };
+        SpectralAnalyzer::Config lc { fs, nl, lowEvery * analysisHop, 1.3 * lowF2, 0.5, 0.375 };
         analyzerLow.prepare (lc);
         lowWindow.resize ((std::size_t) nl);
         for (int i = 0; i < nl; ++i)
@@ -105,6 +105,7 @@ void SpectrairEngine::prepare (double sampleRate, int maxBlockSize, int numChann
     }
     analyzerLinked.prepare (ac);
     analyzerSidechain.prepare (ac);
+    songLearning = songApplied = false; // the averages belong to the old analysis; a loaded profile fits any
     for (int c = 0; c < kMaxChannels; ++c)
     {
         analyzerOwn[(std::size_t) c].prepare (ac);
@@ -157,6 +158,7 @@ void SpectrairEngine::prepare (double sampleRate, int maxBlockSize, int numChann
         scHp[(std::size_t) c].design (Biquad::Type::HighPass, std::max (10.0, settings.sidechainHpHz), 0.7071, 0.0, fs);
         scLp[(std::size_t) c].design (Biquad::Type::LowPass, std::min (0.45 * fs, settings.sidechainLpHz), 0.7071, 0.0, fs);
     }
+    applySong (songLoaded && ! song.keyed);
     reset();
 }
 
@@ -193,7 +195,7 @@ void SpectrairEngine::reset() noexcept
     smoothersEqual = targetsEqual = true;
     sinceAnalysis = maskingCounter = 0;
     silentFor = 0.0;
-    voiceShare = 0.0;
+    voiceShare = songApplied ? song.voice : 0.0;
     onsetBands.fill (0.0);
     for (int c = 0; c < kMaxChannels; ++c)
     {
@@ -219,8 +221,64 @@ void SpectrairEngine::reset() noexcept
     frameCount = 0;
 }
 
+void SpectrairEngine::startSong() noexcept
+{
+    for (auto* a : { &analyzerLinked, &analyzerLow, &analyzerOwn[0], &analyzerOwn[1] })
+        a->startSong();
+    songFrames = songHf = songVoice = 0.0;
+    songLearning = true;
+    songKeyed = settings.sidechain == SidechainMode::Key;
+}
+
+void SpectrairEngine::stopSong() noexcept
+{
+    songLearning = false;
+    for (auto* a : { &analyzerLinked, &analyzerLow, &analyzerOwn[0], &analyzerOwn[1] })
+        a->stopSong();
+}
+
+void SpectrairEngine::captureSong (SongProfile& out) const noexcept
+{
+    out = {};
+    if (songFrames <= 0.0)
+        return;
+    analyzerLinked.songEvidence (out.parts[SongProfile::Linked]);
+    analyzerLow.songEvidence (out.parts[SongProfile::Low]);
+    analyzerOwn[0].songEvidence (out.parts[SongProfile::First]);
+    analyzerOwn[1].songEvidence (out.parts[SongProfile::Second]);
+    analyzerLinked.songFloor (out.floor);
+    out.seconds = songSeconds();
+    out.hfLevelDb = songHf / songFrames;
+    out.voice = clamp01 (songVoice / songFrames);
+    out.cutoffHz = restorer.detectedHz();
+    out.stereoMode = (int) settings.stereo;
+    out.keyed = songKeyed;
+}
+
+void SpectrairEngine::useSong (const SongProfile* profile) noexcept
+{
+    songLoaded = profile != nullptr && ! profile->empty();
+    if (songLoaded)
+        song = *profile;
+    applySong (songLoaded && song.keyed == (sidechainActive && settings.sidechain == SidechainMode::Key));
+}
+
+void SpectrairEngine::applySong (bool use) noexcept
+{
+    songApplied = use;
+    const auto part = [&] (int i) { return use ? &song.parts[(std::size_t) i] : nullptr; };
+    analyzerLinked.useSong (part (SongProfile::Linked), &song.floor, song.hfLevelDb);
+    analyzerLow.useSong (part (SongProfile::Low), &song.floor);
+    // The channels on their own, if they were left / right (or mid / side) then too.
+    const bool same = song.stereoMode == (int) settings.stereo;
+    analyzerOwn[0].useSong (part (same ? SongProfile::First : SongProfile::Linked), &song.floor, song.hfLevelDb);
+    analyzerOwn[1].useSong (part (same ? SongProfile::Second : SongProfile::Linked), &song.floor, song.hfLevelDb);
+    restorer.expect (use ? song.cutoffHz : 0.0);
+}
+
 void SpectrairEngine::setSettings (const EngineSettings& s) noexcept
 {
+    const bool stereoChanged = s.stereo != settings.stereo;
     const bool scFiltersChanged = s.sidechainHpHz != settings.sidechainHpHz || s.sidechainLpHz != settings.sidechainLpHz;
     settings = s;
     // Mode strategies (docs/architecture/z_spectra_architecture.md §5).
@@ -234,6 +292,8 @@ void SpectrairEngine::setSettings (const EngineSettings& s) noexcept
         case ProcessingMode::Hybrid:
         case ProcessingMode::Creative:        break;
     }
+    if (stereoChanged && songApplied)
+        applySong (true); // the channels' own profiles belong to one stereo mode
     const bool curvesChanged = curves.update (settings);
     curvesLow.update (settings);
     for (int c = 0; c < kMaxChannels; ++c)
@@ -429,6 +489,8 @@ void SpectrairEngine::analyseFrame (const std::complex<float>* const* spectra, i
     const double detail = clamp01 (s.detail);
     const double persistTau = 0.15 + 1.05 * clamp01 (s.selectivity);
     const bool keyed = s.sidechain == SidechainMode::Key && haveSidechain;
+    if (const bool fits = songLoaded && song.keyed == keyed; fits != songApplied)
+        applySong (fits); // a profile of the signal says nothing about a key, and the other way round
     // How far the source counts as a voice: always in Vocal Integrity, by the recent confidence of the formant
     // tracker in Hybrid, never in the other modes.
     const double voiceNow = s.mode == ProcessingMode::VocalIntegrity ? 1.0 : (formantMode ? clamp01 (formants.confidence()) : 0.0);
@@ -439,7 +501,7 @@ void SpectrairEngine::analyseFrame (const std::complex<float>* const* spectra, i
     const double melodic = s.noteProfile ? (1.0 - voiceShare) * smoothstep (s.selectivity, 0.5, 0.75) : 0.0;
     analyzerLinked.analyse (keyed ? powerSidechain.data() : powerLinked.data(), detail, persistTau, s.eventPersistence, melodic, voiceShare);
     const bool perChannel = link < 0.999 && numChannels > 1 && ! keyed;
-    if (perChannel)
+    if (perChannel || (songLearning && numChannels > 1 && ! keyed)) // a profile knows the channels too, whatever Link is
         for (int c = 0; c < numChannels; ++c)
             analyzerOwn[(std::size_t) c].analyse (powerOwn[(std::size_t) c].data(), detail, persistTau, s.eventPersistence, melodic, voiceShare);
     const bool unmask = s.sidechain == SidechainMode::Unmask && haveSidechain;
@@ -455,7 +517,7 @@ void SpectrairEngine::analyseFrame (const std::complex<float>* const* spectra, i
     if (++lowCounter >= lowEvery)
     {
         lowCounter = 0;
-        if (formantMode)
+        if (formantMode || songLearning)
             trackFormants (numChannels, keyed, drive);
         SPECTRAIR_SCOPE ("low band (all)");
         runLowBandAnalysis (numChannels, keyed, drive, detail, persistTau, melodic);
@@ -463,6 +525,13 @@ void SpectrairEngine::analyseFrame (const std::complex<float>* const* spectra, i
     FormantProtection protection { nullptr, 0.0, voiceShare };
     if (formantMode)
         protection = { formantMask.data(), formants.confidence(), voiceShare };
+
+    if (songLearning && analyzerLinked.programmeDb() > -70.0)
+    {
+        songFrames += 1.0;
+        songHf += analyzerLinked.hfReferenceDbFs();
+        songVoice += formants.confidence();
+    }
 
     // --- ZRCE / ZRCS: reduction targets (the low band from the long analysis) ---
     const float* audible = nullptr;

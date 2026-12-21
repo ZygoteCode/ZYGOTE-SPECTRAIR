@@ -1,6 +1,8 @@
 #pragma once
 
 #include "DSP/Simd/Kernels.h"
+#include "Engine/SongProfile.h"
+#include "Engine/ZAPE/LongTermEvidence.h"
 #include "Engine/ZTCE/ErbKernel.h"
 
 #include <array>
@@ -54,6 +56,7 @@ public:
         int hop = 512;
         double maxHz = 0.0;                          // analyse bins up to this frequency only (0: full band)
         double windowMean = 0.63661977236758134;     // mean of the analysis window (sqrt-Hann 2/pi, Hann 0.5)
+        double windowPower = 0.5;                    // mean of its square (sqrt-Hann 0.5, Hann 0.375)
     };
 
     void prepare (const Config& c);
@@ -66,6 +69,18 @@ public:
     void analyse (const float* power, double detail, double persistenceTauS, bool eventGated = true, double melodic = 1.0,
                   double voice = 0.0) noexcept;
 
+    /** Learning a song: from startSong() on, a second set of long-term averages without forgetting is kept next to the
+        one that follows the programme. songEvidence() writes what it has found so far. */
+    void startSong() noexcept;
+    void stopSong() noexcept { learningSong = false; }
+    void songEvidence (SongProfile::Evidence& out) const noexcept;
+    /** The background of the song so far: 5th percentile of the level of each region while it plays, dBFS per Hz. */
+    void songFloor (SongProfile::Curve& out) const noexcept;
+    /** Known long-term evidence takes the place of the one gathered on the fly (nullptr: gather). Copied. With it, the
+        first note already meets what the whole song knows: the persistent evidence, the background and the HF
+        reference start from the song's values after every reset(). */
+    void useSong (const SongProfile::Evidence* evidence, const SongProfile::Curve* floorDb = nullptr, double hfLevelDb = -200.0) noexcept;
+
     [[nodiscard]] int numBins() const noexcept { return bins; }
     [[nodiscard]] const float* levelDb() const noexcept { return level.data(); }
     [[nodiscard]] const float* instantExcessDb() const noexcept { return excessInst.data(); }
@@ -74,6 +89,8 @@ public:
     /** Bumps of the long-term peak envelope at the 1-3 ERB scale: fixed resonances, also on noisy or
         percussive material where frame-by-frame evidence is weak (rings that come back with every hit). */
     [[nodiscard]] const float* staticExcessDb() const noexcept { return excessStaticPers.data(); }
+    /** For voices, once a song is known: height of the narrow peaks of its average (dB per bin); nullptr before. */
+    [[nodiscard]] const float* songVoiceDb() const noexcept { return songKnown ? voicePeaks.data() : nullptr; }
     [[nodiscard]] const float* tonality() const noexcept { return tonal.data(); }
     [[nodiscard]] const float* floorDb() const noexcept { return floor.data(); }
     /** 0..1 per bin: how clearly the bin carries programme rather than background (see analyse()). */
@@ -84,7 +101,11 @@ public:
     [[nodiscard]] double sibilance() const noexcept { return sibilanceValue; }
     [[nodiscard]] double hfLevelDb() const noexcept { return hfLevel; }
     [[nodiscard]] double hfReferenceDb() const noexcept { return hfRef; }
+    /** The same below a full-scale sine, whatever the FFT size. */
+    [[nodiscard]] double hfReferenceDbFs() const noexcept { return hfRef - totalScale; }
     [[nodiscard]] double brightnessDb() const noexcept { return brightness; }
+    /** Level of the whole frame (40 Hz to 20 kHz) below a full-scale sine, dB. */
+    [[nodiscard]] double programmeDb() const noexcept { return programme; }
     [[nodiscard]] int peakCount() const noexcept { return numPeaks; }
     [[nodiscard]] const float* erbNumber() const noexcept { return erbNum.data(); }
     /** log2(f / 1 kHz) of every bin (precomputed). */
@@ -94,24 +115,10 @@ public:
 private:
     void findPeaks() noexcept;
     void computeExcess (double detail) noexcept;
-    void computeWideExcess() noexcept;
-    /** One scale of the long-term bump detector: averages of the signed deviations of the peak envelope from
-        its surroundings inner..outer grid steps away on both sides, and how much programme they rest on. */
-    struct BumpScale
-    {
-        int inner = 4, outer = 12;
-        std::vector<float> both, left, right, seen, coverage, bump;
-    };
-    void frameEnvelope (int numEnvelopePeaks) noexcept;
-    void updateBumps (BumpScale& scale) noexcept;
-    /** The note profile: average level of the partials at every frequency, over different notes at different
-        times. A resonance of the body of an instrument (or of the room) that lifts one note after another has no
-        neighbours to be compared with inside a frame - below a fundamental there is nothing - but stands out in the
-        profile. Each frame's partials enter relative to the frame's own offset from the profile (the median over
-        its partials), so that loud and quiet notes count alike and one lifted partial does not hide itself, and
-        is averaged as power: the attack of a note counts, its long decay hardly does. */
-    void updateNotes() noexcept;
-    void noteBumps (int inner, int outer, std::vector<float>& bump) noexcept;
+    void updateLongTerm() noexcept;
+    void applySong() noexcept;
+    /** Grid values (from gridZ0 on, 0.25 ERB apart) to the bins; 0 beyond the grid. */
+    void toBins (const std::vector<float>& grid, std::vector<float>& out) const noexcept;
 
     Config cfg;
     int bins = 0, numPeaks = 0;
@@ -124,23 +131,30 @@ private:
     std::vector<float> peakLevel, peakErb, peakWeight, peakQuality;
     int numBands = 0;
     double fluxMean = 0.0, transientValue = 0.0, sibilanceValue = 0.0;
-    double hfLevel = -120.0, hfRef = -120.0, brightness = 0.0, framesSeen = 0.0;
+    double hfLevel = -120.0, hfRef = -120.0, brightness = 0.0, programme = -200.0, framesSeen = 0.0;
     int kLow = 1, kHigh = 1, kHfLo = 1, kHfHi = 1, kSibLo = 1, kSibHi = 1, kRefLo = 1, kRefHi = 1;
-    // Wide-scale envelope (0.25 ERB grid) and its regression prefix sums.
-    static constexpr double kGridStepErb = 0.25;
+    // Long-term evidence on a 0.25 ERB grid: following the programme, and learning the whole song.
     int gridSize = 0;
     double gridZ0 = 0.0;
-    std::vector<float> gridEnv, gridWeight, gridNear, gridTonal; // envelope, trust as surroundings, trust as centre, tonality
-    BumpScale narrowScale, wideScale;
-    std::vector<float> notePower, noteLevel, noteSeen, noteNarrow, noteWide, noteOffsets;
-    float noteMemory = 1.0f, noteTrust = 1.0f; // updates
+    FrameEnvelope envelope;
+    LongTermEvidence recent, songSame, songAny;
+    std::vector<float> gridNarrow, gridWide, peakPresence;
     float melodicWeight = 1.0f;
-    float bumpMemory = 1.0f;            // updates
+    double memoryS = 2.5;               // seconds of programme that `recent` remembers
     double bumpRate = 45.0;             // updates per second
     int bumpEvery = 1, bumpCounter = 0; // the long-term averages take one frame of every bumpEvery
     const simd::Kernels* simdKernels = &simd::portableKernels();
     std::vector<float> excessWide, excessWidePers, excessStatic, excessStaticPers;
-    std::vector<double> gS0, gS1, gS2, gT0, gT1, gKind;
-    std::vector<int> envPeaks;
+    // Song: learned here, or known from the start.
+    bool learningSong = false, songKnown = false;
+    static constexpr int kFloorSteps = 64;            // histogram of levels: 2 dB steps from -160 dBFS per Hz up
+    std::vector<int> floorHistogram;                  // gridSize x kFloorSteps
+    std::vector<int> gridBin;                         // bin at each grid point
+    std::vector<float> knownNarrow, knownWide, knownNarrowAny, knownWideAny, knownNoteNarrow, knownNoteWide, knownVoice; // per grid point
+    std::vector<float> knownFloor;                    // per bin, FFT power scale in dB
+    double knownHfLevel = -200.0, densityDb = 0.0;    // densityDb: from a level of this analysis to dBFS per Hz
+    double totalScale = 0.0;                          // sum of |X|^2 of a full-scale sine, dB
+    float appliedMelodic = -1.0f;
+    std::vector<float> voicePeaks;                    // knownVoice per bin
 };
 } // namespace spectrair

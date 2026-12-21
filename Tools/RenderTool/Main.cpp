@@ -1,8 +1,12 @@
 // spectrair_render - offline renderer driven by the Python research harness.
 //
 //   spectrair_render --in in.wav --out out.wav [--sc sidechain.wav] [--set key=value ...]
-//                    [--telemetry tel.npy] [--curves curves.npy] [--block N]
+//                    [--telemetry tel.npy] [--curves curves.npy] [--block N] [--song learn.wav]
 //
+// --song learns the song profile from another file first (same settings) and processes with it; --song-dump writes
+// it: 4 analyses (linked, low, first, second) x 7 curves (narrow, wide, narrow any, wide any, notes narrow, notes
+// wide, voice), then the background, one row of 169 points (ERB 1 to 43) each, then a row that starts with the
+// single values. --song-load uses such a file instead of learning.
 // --telemetry writes one row per STFT frame (columns listed in the sidecar <telemetry>.json together
 // with the settings, the latency and the DSP version); --curves writes, per frame, the applied
 // reduction and lift of channel 0 (2 x numBins columns), for analysis of what the engine did.
@@ -13,7 +17,9 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <fstream>
+#include <iterator>
 #include <functional>
 #include <map>
 #include <sstream>
@@ -26,7 +32,7 @@ namespace
 {
 struct Options
 {
-    std::string in, out, sc, telemetry, curves, probe;
+    std::string in, out, sc, telemetry, curves, probe, song, songDump, songLoad;
     double probeHz = 0.0;
     std::vector<std::pair<std::string, std::string>> sets;
     int block = 512;
@@ -37,7 +43,7 @@ void usage()
     std::fprintf (stderr,
                   "spectrair_render (DSP %s)\n"
                   "usage: spectrair_render --in in.wav --out out.wav [--sc sidechain.wav] [--set key=value ...]\n"
-                  "                        [--telemetry tel.npy] [--curves curves.npy] [--block N]\n",
+                  "                        [--telemetry tel.npy] [--curves curves.npy] [--block N] [--song learn.wav]\n",
                   DspInfo::versionString());
 }
 
@@ -52,6 +58,9 @@ bool parse (int argc, char** argv, Options& o)
         else if (a == "--sc") o.sc = next();
         else if (a == "--telemetry") o.telemetry = next();
         else if (a == "--curves") o.curves = next();
+        else if (a == "--song") o.song = next();
+        else if (a == "--song-dump") o.songDump = next();
+        else if (a == "--song-load") o.songLoad = next();
         else if (a == "--probe") { o.probeHz = std::atof (next().c_str()); o.probe = next(); }
         else if (a == "--block") o.block = std::max (1, std::atoi (next().c_str()));
         else if (a == "--set")
@@ -162,6 +171,16 @@ bool apply (EngineSettings& s, const std::string& key, const std::string& value,
     error = "unknown setting " + key + "=" + value;
     return false;
 }
+/** The profile as rows of 169 values, in the order documented above. */
+template <typename Function>
+void overCurves (SongProfile& p, Function&& f)
+{
+    for (auto& part : p.parts)
+        for (auto* c : { &part.narrow, &part.wide, &part.narrowAny, &part.wideAny, &part.noteNarrow, &part.noteWide, &part.voice })
+            f (*c);
+    f (p.floor);
+}
+constexpr int kSongRows = 4 * 7 + 2;
 } // namespace
 
 int main (int argc, char** argv)
@@ -183,6 +202,54 @@ int main (int argc, char** argv)
     SpectrairEngine engine;
     engine.prepare (in.sampleRate, o.block, nCh, s.quality, s.limiter);
     engine.setSettings (s);
+    if (! o.song.empty())
+    {
+        tools::AudioData learn;
+        if (! tools::readWav (o.song, learn, error)) { std::fprintf (stderr, "%s\n", error.c_str()); return 1; }
+        SpectrairEngine listener;
+        const int channels = std::min (learn.numChannels(), SpectrairEngine::kMaxChannels);
+        listener.prepare (learn.sampleRate, o.block, channels, s.quality);
+        listener.setSettings (s);
+        listener.startSong();
+        std::vector<float*> p ((std::size_t) channels);
+        for (int start = 0; start < learn.numSamples(); start += o.block)
+        {
+            for (int c = 0; c < channels; ++c)
+                p[(std::size_t) c] = learn.channels[(std::size_t) c].data() + start;
+            listener.process (p.data(), channels, std::min (o.block, learn.numSamples() - start));
+        }
+        SongProfile profile;
+        listener.captureSong (profile);
+        std::printf ("song: %.1f s of programme, voice %.2f, HF %.1f dB, cutoff %.0f Hz\n", profile.seconds, profile.voice, profile.hfLevelDb, profile.cutoffHz);
+        if (! o.songDump.empty())
+        {
+            std::vector<float> rows;
+            overCurves (profile, [&rows] (const SongProfile::Curve& c) { rows.insert (rows.end(), c.begin(), c.end()); });
+            SongProfile::Curve values {};
+            values[0] = (float) profile.seconds; values[1] = (float) profile.hfLevelDb; values[2] = (float) profile.voice;
+            values[3] = (float) profile.cutoffHz; values[4] = (float) profile.stereoMode;
+            rows.insert (rows.end(), values.begin(), values.end());
+            if (! tools::writeNpyFloat32 (o.songDump, rows, kSongRows, SongProfile::kPoints, error)) { std::fprintf (stderr, "%s\n", error.c_str()); return 1; }
+        }
+        engine.useSong (&profile);
+        engine.reset(); // as if playback started now
+    }
+    if (! o.songLoad.empty())
+    {
+        // Written by --song-dump: little-endian float32 rows after the header of an .npy file (version 1).
+        std::ifstream f (o.songLoad, std::ios::binary);
+        std::vector<char> bytes ((std::istreambuf_iterator<char> (f)), {});
+        const std::size_t need = (std::size_t) kSongRows * SongProfile::kPoints * sizeof (float);
+        if (bytes.size() < need + 10) { std::fprintf (stderr, "not a song profile: %s\n", o.songLoad.c_str()); return 1; }
+        std::vector<float> rows (need / sizeof (float));
+        std::memcpy (rows.data(), bytes.data() + (bytes.size() - need), need);
+        SongProfile profile;
+        std::size_t at = 0;
+        overCurves (profile, [&] (SongProfile::Curve& c) { std::copy_n (rows.begin() + (std::ptrdiff_t) at, SongProfile::kPoints, c.begin()); at += SongProfile::kPoints; });
+        profile.seconds = rows[at]; profile.hfLevelDb = rows[at + 1]; profile.voice = rows[at + 2]; profile.cutoffHz = rows[at + 3]; profile.stereoMode = (int) rows[at + 4];
+        engine.useSong (&profile);
+        engine.reset();
+    }
     out.sampleRate = in.sampleRate;
     out.channels.assign ((std::size_t) nCh, std::vector<float> ((std::size_t) nS, 0.0f));
     for (int c = 0; c < nCh; ++c)

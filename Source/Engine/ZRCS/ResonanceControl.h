@@ -93,6 +93,8 @@ public:
         const EvidenceWeights weights (s);
         const double masked = audible != nullptr ? clamp01 (s.audibleOnly) : 0.0;
         const double voice = clamp01 (formants.voice);
+        const float* songVoice = a.songVoiceDb();
+        const double unproven = 0.6 * (1.0 - clamp01 (s.selectivity));
         const float* xi = a.instantExcessDb();
         const float* xp = a.persistentExcessDb();
         const float* xs = a.staticExcessDb();
@@ -126,15 +128,22 @@ public:
             // steeper cut costs them less for the same effect (measured on 24 sung and 10 spoken recordings).
             // Either scale may confirm; the narrow evidence still has to pass the threshold.
             const double fixedPeak = s.fixedConfirmation ? smoothstep (std::max (xs[k], xw[k]), 3.0, 7.0) : 0.0;
+            // On voices the confirmation doubles the cut. A song that is known judges better than the last seconds: its
+            // average over many vowels and notes tells what stays (cut three times as deep) from what was only the
+            // formant of a held note (from full strength down to nothing as Selectivity rises, a third at 50 %).
+            // Six singers never used for tuning, profile from their other songs: 40 % more cut at an added resonance on
+            // sung notes for about the same change of the clean voice.
+            const double stays = songVoice != nullptr ? smoothstep (songVoice[k], 4.0, 8.0) : fixedPeak;
+            const double strength = songVoice != nullptr ? unproven + (3.0 - unproven) * stays : 1.0 + fixedPeak;
             if (confirmed != nullptr)
-                confirmed[k] = (float) fixedPeak;
+                confirmed[k] = (float) (fixedPeak + voice * (stays - fixedPeak));
             const double th = std::max (0.5, (th0 + 1.1 * voice - s.tiltDbPerOct * lf[k]) * (1.0 - 0.5 * (1.0 - voice) * fixedPeak) - bandOffset[k]);
             const double over = evidence - th;
             double r;
             if (over <= -0.5 * knee) r = 0.0;
             else if (over >= 0.5 * knee) r = over;
             else r = (over + 0.5 * knee) * (over + 0.5 * knee) / (2.0 * knee);
-            r *= depth * bandDepth[k] * (1.0 + voice * fixedPeak);
+            r *= depth * bandDepth[k] * (1.0 + voice * (strength - 1.0));
             if (s.detection == DetectionMode::Hard)
                 r *= smoothstep (L[k] - fsDb, -48.0, -36.0); // fixed absolute threshold, like a dynamic EQ
             // Never process background: presence combines an absolute gate and, for noise-like bins,
