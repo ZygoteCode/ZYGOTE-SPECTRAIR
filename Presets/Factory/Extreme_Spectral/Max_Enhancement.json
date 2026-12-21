@@ -9,8 +9,15 @@
   "intensity": "Extreme",
   "limitations": "Deliberately extreme",
   "notes": "Air and harmonics are withheld where the engine reduces resonances and on sibilant frames. Creative mode ignores the spectral budget.",
+  "tags": [
+    "creative",
+    "air",
+    "presence",
+    "harmonics",
+    "extreme"
+  ],
   "author": "ZygoteCode",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "parameters": {
     "mode": "Creative Spectral",
     "depth": 0.0,

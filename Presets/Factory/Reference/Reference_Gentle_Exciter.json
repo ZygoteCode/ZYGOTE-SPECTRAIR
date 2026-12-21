@@ -9,8 +9,13 @@
   "intensity": "Moderate",
   "limitations": "Settings are a starting point: every source is different.",
   "notes": "Air and harmonics are withheld where the engine reduces resonances and on sibilant frames.",
+  "tags": [
+    "voice",
+    "harmonics",
+    "moderate"
+  ],
   "author": "ZygoteCode",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "parameters": {
     "mode": "Spectral Enhance",
     "depth": 0.0,
@@ -24,6 +29,7 @@
     "transientProtection": 0.55,
     "budget": 0.6,
     "density": 0.3,
-    "excitation": 0.4
+    "excitation": 0.4,
+    "timbre": 0.4
   }
 }

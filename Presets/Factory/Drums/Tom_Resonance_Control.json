@@ -8,9 +8,16 @@
   "intendedResult": "Controls long tom resonances.",
   "intensity": "Moderate",
   "limitations": "Settings are a starting point: every source is different.",
-  "notes": "Start from here, then set Depth by ear while comparing with Gain Match on. For bass and low-mid resonances use the Ultra quality mode: Balanced and High Quality cannot separate the harmonics of low notes. Short rings that follow each hit are reduced only lightly; lower Selectivity for a faster reaction.",
+  "notes": "Start from here, then set Depth by ear while comparing with Gain Match on. The engine recognises a ring over two or three hits: give it a bar before judging.",
+  "tags": [
+    "drums",
+    "resonance",
+    "mud",
+    "steady",
+    "moderate"
+  ],
   "author": "ZygoteCode",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "parameters": {
     "mode": "Instrument",
     "depth": 0.55,
@@ -21,7 +28,7 @@
     "release": 200,
     "maxCut": 9,
     "character": 0.4,
-    "transientProtection": 0.85,
+    "transientProtection": 0.6,
     "budget": 0.6,
     "lowHz": 60,
     "highHz": 600

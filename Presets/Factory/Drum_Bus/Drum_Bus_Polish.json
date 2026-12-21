@@ -8,13 +8,19 @@
   "intendedResult": "Gentle resonance control and air on the drum bus.",
   "intensity": "Moderate",
   "limitations": "Settings are a starting point: every source is different.",
-  "notes": "Start from here, then set Depth by ear while comparing with Gain Match on. Short rings that follow each hit are reduced only lightly; lower Selectivity for a faster reaction. Air and harmonics are withheld where the engine reduces resonances and on sibilant frames.",
+  "notes": "Start from here, then set Depth by ear while comparing with Gain Match on. The engine recognises a ring over two or three hits: give it a bar before judging. Air and harmonics are withheld where the engine reduces resonances and on sibilant frames.",
+  "tags": [
+    "drums",
+    "resonance",
+    "air",
+    "moderate"
+  ],
   "author": "ZygoteCode",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "parameters": {
     "mode": "Mix Bus",
-    "depth": 0.35,
-    "sensitivity": 0.5,
+    "depth": 0.25,
+    "sensitivity": 0.3,
     "detail": 0.45,
     "selectivity": 0.7,
     "attack": 12,

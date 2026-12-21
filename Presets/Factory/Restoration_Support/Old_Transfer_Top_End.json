@@ -1,0 +1,37 @@
+{
+  "schema": "zygote-spectrair-preset",
+  "schemaVersion": 1,
+  "name": "Old Transfer Top End",
+  "category": "Restoration Support",
+  "description": "Opens band-limited tape and radio recordings: restored band, a little air, gentle control.",
+  "intendedSource": "recordings that need corrective support before restoration tools",
+  "intendedResult": "Opens band-limited tape and radio recordings: restored band, a little air, gentle control.",
+  "intensity": "Moderate",
+  "limitations": "Works from a cutoff of 4 kHz upwards: telephone and acoustic recordings end below it",
+  "notes": "Start from here, then set Depth by ear while comparing with Gain Match on. The display page AIR & RESTORE shows the detected end of the recording's band. Air and harmonics are withheld where the engine reduces resonances and on sibilant frames.",
+  "tags": [
+    "repair",
+    "resonance",
+    "air",
+    "restore",
+    "moderate"
+  ],
+  "author": "ZygoteCode",
+  "version": "1.1.0",
+  "parameters": {
+    "mode": "Hybrid Intelligence",
+    "depth": 0.35,
+    "sensitivity": 0.5,
+    "detail": 0.5,
+    "selectivity": 0.55,
+    "attack": 8,
+    "release": 130,
+    "maxCut": 10,
+    "character": 0.6,
+    "transientProtection": 0.55,
+    "budget": 0.6,
+    "restore": 0.55,
+    "highAir": 0.2,
+    "timbre": 0.6
+  }
+}

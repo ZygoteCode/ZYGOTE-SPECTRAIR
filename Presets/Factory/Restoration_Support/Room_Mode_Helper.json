@@ -8,11 +8,18 @@
   "intendedResult": "Reduces steady room modes.",
   "intensity": "Strong",
   "limitations": "Cannot remove reverberation",
-  "notes": "Start from here, then set Depth by ear while comparing with Gain Match on. For bass and low-mid resonances use the Ultra quality mode: Balanced and High Quality cannot separate the harmonics of low notes.",
+  "notes": "Start from here, then set Depth by ear while comparing with Gain Match on.",
+  "tags": [
+    "repair",
+    "resonance",
+    "mud",
+    "steady",
+    "strong"
+  ],
   "author": "ZygoteCode",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "parameters": {
-    "mode": "Spectral Control",
+    "mode": "Hybrid Intelligence",
     "depth": 0.7,
     "sensitivity": 0.5,
     "detail": 0.5,

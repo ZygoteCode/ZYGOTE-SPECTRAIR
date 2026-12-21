@@ -9,12 +9,18 @@
   "intensity": "Moderate",
   "limitations": "Cymbals are noise-like: the engine reacts mainly to persistent peaks",
   "notes": "Start from here, then set Depth by ear while comparing with Gain Match on.",
+  "tags": [
+    "drums",
+    "resonance",
+    "harshness",
+    "moderate"
+  ],
   "author": "ZygoteCode",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "parameters": {
     "mode": "Instrument",
-    "depth": 0.5,
-    "sensitivity": 0.5,
+    "depth": 0.9,
+    "sensitivity": 0.57,
     "detail": 0.45,
     "selectivity": 0.7,
     "attack": 12,

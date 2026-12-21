@@ -842,3 +842,50 @@ TEST_CASE ("Silence rests, sound resumes, and the output stays silent in between
     CHECK (cut (0) < -2.0);
     CHECK (cut (sound + pause) < cut (0) + 0.5);
 }
+
+TEST_CASE ("The note profile finds a body resonance across the notes of a melody", "[engine][resonance][notes]")
+{
+    // Plucked notes, one every 0.3 s; a +10 dB resonance of the body at 165 Hz lifts the note that falls on it.
+    // Inside a frame there is nothing below a fundamental to compare it with: only the other notes tell.
+    const double fs = 48000.0;
+    const int n = (int) (8.0 * fs), start = (int) (3.0 * fs), step = (int) (0.3 * fs);
+    const double notes[] = { 98.0, 110.0, 130.8, 146.8, 164.8, 196.0, 220.0, 261.6, 329.6, 392.0 };
+    std::mt19937 rng (5);
+    std::vector<float> clean ((std::size_t) n, 0.0f);
+    for (int at = 0; at < n; at += step)
+    {
+        const double f0 = notes[rng() % 10];
+        for (int i = 0; i < 3 * step && at + i < n; ++i)
+        {
+            const double t = i / fs, attack = std::min (1.0, t / 0.004) * std::min (1.0, (3 * step - i) / (0.02 * fs));
+            double v = 0.0;
+            for (int h = 1; h <= 20; ++h)
+                v += std::pow ((double) h, -1.5) * std::sin (kTwoPi * f0 * h * t + h) * std::exp (-t / 0.8 * (1.0 + 0.03 * h));
+            clean[(std::size_t) (at + i)] += (float) (0.12 * attack * v);
+        }
+    }
+    const auto boomy = withResonance (clean, 165.0, 10.0, 10.0, fs);
+    EngineSettings s;
+    s.mode = ProcessingMode::Instrument;
+    s.depth = 0.6; s.lowHz = 60.0; s.characterPreservation = 0.4; s.midAir = s.highAir = s.harmonicDensity = 0.0;
+    auto cut = [&] (const std::vector<float>& x) {
+        SpectrairEngine e;
+        const auto y = run (x, fs, s, 512, 1, nullptr, &e)[0];
+        const std::vector<float> aligned (y.begin() + e.latencySamples(), y.end()), ref (x.begin(), x.end() - e.latencySamples());
+        return levelAt (aligned, start, 164.8, fs) - levelAt (ref, start, 164.8, fs);
+    };
+    s.selectivity = 0.8;
+    const double withProfile = cut (boomy), onClean = cut (clean);
+    s.noteProfile = false;
+    const double without = cut (boomy);
+    s.noteProfile = true;
+    s.selectivity = 0.5;
+    const double atDefault = cut (boomy);
+    s.noteProfile = false;
+    const double defaultWithout = cut (boomy);
+    INFO ("cut at 165 Hz: note profile " << withProfile << " dB (clean " << onClean << "), without it " << without << " dB; Selectivity 50 %: " << atDefault << " dB");
+    CHECK (withProfile < -1.5);
+    CHECK (withProfile < without - 1.0);
+    CHECK (onClean > withProfile + 1.0);
+    CHECK (atDefault == defaultWithout); // joins above 50 % only
+}

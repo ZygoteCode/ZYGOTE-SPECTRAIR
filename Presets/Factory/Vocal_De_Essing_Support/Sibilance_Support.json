@@ -9,8 +9,14 @@
   "intensity": "Moderate",
   "limitations": "Not a full de-esser: pair with a dedicated de-esser for extreme sibilance",
   "notes": "Start from here, then set Depth by ear while comparing with Gain Match on.",
+  "tags": [
+    "voice",
+    "resonance",
+    "de-ess",
+    "moderate"
+  ],
   "author": "ZygoteCode",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "parameters": {
     "mode": "Vocal Integrity",
     "depth": 0.35,

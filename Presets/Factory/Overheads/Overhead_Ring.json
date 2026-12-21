@@ -9,8 +9,14 @@
   "intensity": "Moderate",
   "limitations": "Settings are a starting point: every source is different.",
   "notes": "Start from here, then set Depth by ear while comparing with Gain Match on.",
+  "tags": [
+    "drums",
+    "resonance",
+    "steady",
+    "moderate"
+  ],
   "author": "ZygoteCode",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "parameters": {
     "mode": "Instrument",
     "depth": 0.5,
@@ -23,7 +29,7 @@
     "character": 0.4,
     "transientProtection": 0.85,
     "budget": 0.6,
-    "lowHz": 100,
-    "highHz": 1500
+    "lowHz": 300,
+    "highHz": 2000
   }
 }

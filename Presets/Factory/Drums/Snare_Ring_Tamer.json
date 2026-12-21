@@ -8,13 +8,19 @@
   "intendedResult": "Targets the steady ring of a snare.",
   "intensity": "Strong",
   "limitations": "Settings are a starting point: every source is different.",
-  "notes": "Start from here, then set Depth by ear while comparing with Gain Match on. Short rings that follow each hit are reduced only lightly; lower Selectivity for a faster reaction.",
+  "notes": "Start from here, then set Depth by ear while comparing with Gain Match on. The engine recognises a ring over two or three hits: give it a bar before judging.",
+  "tags": [
+    "drums",
+    "resonance",
+    "steady",
+    "strong"
+  ],
   "author": "ZygoteCode",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "parameters": {
     "mode": "Instrument",
-    "depth": 0.65,
-    "sensitivity": 0.5,
+    "depth": 0.9,
+    "sensitivity": 0.64,
     "detail": 0.45,
     "selectivity": 0.85,
     "attack": 12,
@@ -23,7 +29,7 @@
     "character": 0.4,
     "transientProtection": 0.85,
     "budget": 0.6,
-    "lowHz": 150,
-    "highHz": 1200
+    "lowHz": 300,
+    "highHz": 1500
   }
 }

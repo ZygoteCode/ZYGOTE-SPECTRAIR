@@ -9,12 +9,18 @@
   "intensity": "Strong",
   "limitations": "Moving peaks are left alone by design",
   "notes": "Start from here, then set Depth by ear while comparing with Gain Match on.",
+  "tags": [
+    "voice",
+    "resonance",
+    "steady",
+    "strong"
+  ],
   "author": "ZygoteCode",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "parameters": {
     "mode": "Vocal Integrity",
-    "depth": 0.7,
-    "sensitivity": 0.5,
+    "depth": 0.9,
+    "sensitivity": 0.78,
     "detail": 0.9,
     "selectivity": 0.85,
     "attack": 6,

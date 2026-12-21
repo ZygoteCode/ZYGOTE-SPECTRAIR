@@ -9,8 +9,15 @@
   "intensity": "Moderate",
   "limitations": "Settings are a starting point: every source is different.",
   "notes": "Start from here, then set Depth by ear while comparing with Gain Match on.",
+  "tags": [
+    "voice",
+    "speech",
+    "resonance",
+    "de-ess",
+    "moderate"
+  ],
   "author": "ZygoteCode",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "parameters": {
     "mode": "Vocal Integrity",
     "depth": 0.45,

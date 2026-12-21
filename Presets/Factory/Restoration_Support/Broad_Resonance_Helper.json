@@ -1,0 +1,36 @@
+{
+  "schema": "zygote-spectrair-preset",
+  "schemaVersion": 1,
+  "name": "Broad Resonance Helper",
+  "category": "Restoration Support",
+  "description": "Wide, steady resonances of rooms and boxes.",
+  "intendedSource": "recordings that need corrective support before restoration tools",
+  "intendedResult": "Wide, steady resonances of rooms and boxes.",
+  "intensity": "Strong",
+  "limitations": "Cannot remove reverberation",
+  "notes": "Start from here, then set Depth by ear while comparing with Gain Match on.",
+  "tags": [
+    "repair",
+    "resonance",
+    "wide",
+    "steady",
+    "strong"
+  ],
+  "author": "ZygoteCode",
+  "version": "1.1.0",
+  "parameters": {
+    "mode": "Hybrid Intelligence",
+    "depth": 0.7,
+    "sensitivity": 0.5,
+    "detail": 0.0,
+    "selectivity": 0.9,
+    "attack": 8,
+    "release": 130,
+    "maxCut": 10,
+    "character": 0.6,
+    "transientProtection": 0.55,
+    "budget": 0.6,
+    "lowHz": 80,
+    "highHz": 5000
+  }
+}

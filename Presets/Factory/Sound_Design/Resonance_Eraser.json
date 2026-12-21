@@ -9,8 +9,13 @@
   "intensity": "Extreme",
   "limitations": "Deliberately extreme",
   "notes": "Start from here, then set Depth by ear while comparing with Gain Match on. Creative mode ignores the spectral budget.",
+  "tags": [
+    "creative",
+    "resonance",
+    "extreme"
+  ],
   "author": "ZygoteCode",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "parameters": {
     "mode": "Creative Spectral",
     "depth": 1.0,
@@ -22,6 +27,7 @@
     "maxCut": 24,
     "character": 0.45,
     "transientProtection": 0.55,
-    "budget": 1.0
+    "budget": 1.0,
+    "audible": 0.0
   }
 }

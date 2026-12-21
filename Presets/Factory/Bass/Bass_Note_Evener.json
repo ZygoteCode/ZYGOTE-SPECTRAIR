@@ -8,9 +8,15 @@
   "intendedResult": "Controls resonant notes that jump out of a bass line.",
   "intensity": "Moderate",
   "limitations": "Settings are a starting point: every source is different.",
-  "notes": "Start from here, then set Depth by ear while comparing with Gain Match on. For bass and low-mid resonances use the Ultra quality mode: Balanced and High Quality cannot separate the harmonics of low notes.",
+  "notes": "Start from here, then set Depth by ear while comparing with Gain Match on.",
+  "tags": [
+    "bass",
+    "resonance",
+    "mud",
+    "moderate"
+  ],
   "author": "ZygoteCode",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "parameters": {
     "mode": "Instrument",
     "depth": 0.55,

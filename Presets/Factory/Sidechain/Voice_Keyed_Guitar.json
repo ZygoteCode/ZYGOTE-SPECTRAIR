@@ -9,8 +9,14 @@
   "intensity": "Moderate",
   "limitations": "Needs the vocal routed to the sidechain input",
   "notes": "Start from here, then set Depth by ear while comparing with Gain Match on. Route the sidechain signal to the plug-in's sidechain input.",
+  "tags": [
+    "bus",
+    "resonance",
+    "sidechain",
+    "moderate"
+  ],
   "author": "ZygoteCode",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "parameters": {
     "mode": "Instrument",
     "depth": 0.5,

@@ -1,0 +1,38 @@
+{
+  "schema": "zygote-spectrair-preset",
+  "schemaVersion": 1,
+  "name": "Wide Air",
+  "category": "Mix Bus",
+  "description": "Air on the sides only: openness and width, the centre stays as it is.",
+  "intendedSource": "group buses and full mixes",
+  "intendedResult": "Air on the sides only: openness and width, the centre stays as it is.",
+  "intensity": "Moderate",
+  "limitations": "Settings are a starting point: every source is different.",
+  "notes": "Start from here, then set Depth by ear while comparing with Gain Match on. Air and harmonics are withheld where the engine reduces resonances and on sibilant frames.",
+  "tags": [
+    "bus",
+    "mix",
+    "air",
+    "mid/side",
+    "moderate"
+  ],
+  "author": "ZygoteCode",
+  "version": "1.1.0",
+  "parameters": {
+    "mode": "Mix Bus",
+    "depth": 0.15,
+    "sensitivity": 0.45,
+    "detail": 0.4,
+    "selectivity": 0.7,
+    "attack": 15,
+    "release": 200,
+    "maxCut": 4,
+    "ceiling": 3.0,
+    "character": 0.6,
+    "transientProtection": 0.7,
+    "budget": 0.35,
+    "stereoMode": "Mid/Side",
+    "msAir": 1.0,
+    "highAir": 0.55
+  }
+}

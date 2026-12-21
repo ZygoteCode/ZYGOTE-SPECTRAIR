@@ -3,14 +3,20 @@
   "schemaVersion": 1,
   "name": "Drum Ring Control",
   "category": "Drums",
-  "description": "Controls drum ring while keeping the attack.",
+  "description": "Controls drum ring while keeping the attack and the body.",
   "intendedSource": "drum tracks and percussion",
-  "intendedResult": "Controls drum ring while keeping the attack.",
+  "intendedResult": "Controls drum ring while keeping the attack and the body.",
   "intensity": "Moderate",
-  "limitations": "Settings are a starting point: every source is different.",
-  "notes": "Start from here, then set Depth by ear while comparing with Gain Match on. Short rings that follow each hit are reduced only lightly; lower Selectivity for a faster reaction.",
+  "limitations": "Rings below 300 Hz are left alone, with the body of the drums: lower Low Limit to reach them",
+  "notes": "Start from here, then set Depth by ear while comparing with Gain Match on. The engine recognises a ring over two or three hits: give it a bar before judging.",
+  "tags": [
+    "drums",
+    "resonance",
+    "steady",
+    "moderate"
+  ],
   "author": "ZygoteCode",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "parameters": {
     "mode": "Instrument",
     "depth": 0.5,
@@ -22,6 +28,7 @@
     "maxCut": 9,
     "character": 0.4,
     "transientProtection": 0.85,
-    "budget": 0.6
+    "budget": 0.6,
+    "lowHz": 300
   }
 }

@@ -139,7 +139,7 @@ def build_cases(extra):
     for name, x in load_voices():
         add(f"real voice {name} clean", x, {"mode": "vocal"},
             lambda y, x=x: (lambda d: {"median": float(np.median(d)), "worst": worst(d)})(band_change(x, y)))
-        for hz in (1500, 3000):
+        for hz in (400, 700, 1500, 3000):
             r = S.add_resonance(x, FS, hz, 10, 12)
             # Extra cut caused by the resonance: change at it, and the worst band elsewhere.
             add(f"real voice {name} +10 dB Q12 {hz}", r, {"mode": "vocal"},

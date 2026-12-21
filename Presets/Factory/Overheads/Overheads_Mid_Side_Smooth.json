@@ -3,18 +3,24 @@
   "schemaVersion": 1,
   "name": "Overheads Mid/Side Smooth",
   "category": "Overheads",
-  "description": "Mid/side processing of overheads.",
+  "description": "Mid/side processing of overheads, more on the sides than in the middle.",
   "intendedSource": "drum tracks and percussion",
-  "intendedResult": "Mid/side processing of overheads.",
+  "intendedResult": "Mid/side processing of overheads, more on the sides than in the middle.",
   "intensity": "Moderate",
   "limitations": "Settings are a starting point: every source is different.",
   "notes": "Start from here, then set Depth by ear while comparing with Gain Match on.",
+  "tags": [
+    "drums",
+    "resonance",
+    "mid/side",
+    "moderate"
+  ],
   "author": "ZygoteCode",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "parameters": {
     "mode": "Instrument",
-    "depth": 0.45,
-    "sensitivity": 0.5,
+    "depth": 0.9,
+    "sensitivity": 0.71,
     "detail": 0.45,
     "selectivity": 0.7,
     "attack": 12,
@@ -23,7 +29,9 @@
     "character": 0.4,
     "transientProtection": 0.85,
     "budget": 0.6,
+    "lowHz": 400,
     "stereoMode": "Mid/Side",
-    "link": 0.6
+    "link": 0.6,
+    "msDepth": 0.3
   }
 }

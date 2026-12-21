@@ -119,7 +119,7 @@ private:
     /** One piece of audio (numChannels, run <= the block size) through the main path, in place; `monitored` receives
         the second version when something else than the output is being heard. */
     void mainPath (float* const* piece, int numChannels, int run, const float* sidechain) noexcept;
-    void runLowBandAnalysis (int numChannels, bool keyed, double drive, double detail, double persistTau) noexcept;
+    void runLowBandAnalysis (int numChannels, bool keyed, double drive, double detail, double persistTau, double melodic) noexcept;
     void blendLowBand (float* reduction) const noexcept;
 
     double fs = 48000.0;

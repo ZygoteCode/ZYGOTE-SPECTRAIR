@@ -19,6 +19,7 @@ constexpr int kMinNeighbours = 2;
 // window side lobes, not partials.
 constexpr double kFloorRiseDbPerS = 1.0;
 constexpr double kBumpTauS = 2.5; // memory of the long-term bump detector, in seconds of programme
+constexpr double kNoteMemoryS = 2.0, kNoteTrustS = 0.15; // note profile: seconds of partials at one frequency
 } // namespace
 
 void SpectralAnalyzer::prepare (const Config& c)
@@ -75,7 +76,7 @@ void SpectralAnalyzer::prepare (const Config& c)
 
     gridZ0 = std::max (1.0, (double) erbNum[1]);
     gridSize = std::max (1, (int) std::floor (((double) erbNum[(std::size_t) bins - 1] - gridZ0) / kGridStepErb) + 1);
-    for (auto* v : { &gridEnv, &gridWeight })
+    for (auto* v : { &gridEnv, &gridWeight, &gridNear })
         v->assign ((std::size_t) gridSize, 0.0f);
     narrowScale.inner = 4;  narrowScale.outer = 12; // 1-3 ERB: fixed resonances of any width up to ~2 ERB
     wideScale.inner = 8;    wideScale.outer = 24;   // 2-6 ERB: wide resonances (opt-in through Detail)
@@ -85,6 +86,11 @@ void SpectralAnalyzer::prepare (const Config& c)
     // Overlapping frames say nearly the same: about 45 comparisons per second are enough for a 2.5 s memory.
     bumpEvery = std::max (1, (int) (frameRate / 45.0));
     bumpMemory = (float) (kBumpTauS * frameRate / bumpEvery);
+    for (auto* v : { &notePower, &noteLevel, &noteSeen, &noteNarrow, &noteWide })
+        v->assign ((std::size_t) gridSize, 0.0f);
+    noteOffsets.assign ((std::size_t) bins, 0.0f);
+    noteMemory = (float) (kNoteMemoryS * frameRate / bumpEvery);
+    noteTrust = (float) (kNoteTrustS * frameRate / bumpEvery);
     for (auto* v : { &gS0, &gS1, &gS2, &gT0, &gT1 })
         v->assign ((std::size_t) gridSize + 1, 0.0);
     excessWide.assign ((std::size_t) bins, 0.0f);
@@ -112,6 +118,8 @@ void SpectralAnalyzer::reset() noexcept
     std::fill (floor.begin(), floor.end(), -120.0f);
     std::fill (bandDb.begin(), bandDb.end(), -120.0f);
     std::fill (prevBandDb.begin(), prevBandDb.end(), -120.0f);
+    for (auto* v : { &notePower, &noteLevel, &noteSeen, &noteNarrow, &noteWide })
+        std::fill (v->begin(), v->end(), 0.0f);
     numPeaks = 0;
     bumpCounter = 0;
     fluxMean = 0.0;
@@ -258,8 +266,17 @@ void SpectralAnalyzer::computeWideExcess() noexcept
         }
         updateBumps (narrowScale);
         updateBumps (wideScale);
+        if (melodicWeight > 0.0f)
+        {
+            updateNotes();
+            noteBumps (narrowScale.inner, narrowScale.outer, noteNarrow);
+            noteBumps (wideScale.inner, wideScale.outer, noteWide);
+        }
     }
-    auto toBins = [this] (const std::vector<float>& grid, std::vector<float>& out) {
+    auto toBins = [this] (const std::vector<float>& frames, const std::vector<float>& notes, std::vector<float>& out) {
+        for (int g = 0; g < gridSize; ++g) // the stronger of the two kinds of evidence
+            gridEnv[(std::size_t) g] = std::max (frames[(std::size_t) g], melodicWeight * notes[(std::size_t) g]);
+        const auto& grid = gridEnv;
         for (int k = 0; k < bins; ++k)
         {
             const double pos = ((double) erbNum[(std::size_t) k] - gridZ0) / kGridStepErb;
@@ -274,8 +291,98 @@ void SpectralAnalyzer::computeWideExcess() noexcept
             out[(std::size_t) k] = (float) ((1.0 - t) * grid[(std::size_t) i0] + t * grid[(std::size_t) i1]);
         }
     };
-    toBins (narrowScale.bump, excessStatic);
-    toBins (wideScale.bump, excessWide);
+    toBins (narrowScale.bump, noteNarrow, excessStatic);
+    toBins (wideScale.bump, noteWide, excessWide);
+}
+
+void SpectralAnalyzer::updateNotes() noexcept
+{
+    // Tonal, reliable peaks that carry programme.
+    int n = 0;
+    double mean = 0.0;
+    for (int i = 0; i < numPeaks; ++i)
+    {
+        const std::size_t k = (std::size_t) peaks[(std::size_t) i];
+        if (peakQuality[(std::size_t) i] < 0.5f || presenceValue[k] < 0.5f || tonal[k] < 0.6f)
+            continue;
+        envPeaks[(std::size_t) n++] = i;
+        mean += peakLevel[(std::size_t) i];
+    }
+    if (n < 3)
+        return;
+    auto gridOf = [this] (int i) { return ((double) peakErb[(std::size_t) i] - gridZ0) / kGridStepErb; };
+    // The frame's offset from the profile, where the profile is known already.
+    int known = 0;
+    for (int j = 0; j < n; ++j)
+    {
+        const int g = std::clamp ((int) std::lround (gridOf (envPeaks[(std::size_t) j])), 0, gridSize - 1);
+        if (noteSeen[(std::size_t) g] > 0.2f * noteTrust)
+            noteOffsets[(std::size_t) known++] = peakLevel[(std::size_t) envPeaks[(std::size_t) j]] - noteLevel[(std::size_t) g];
+    }
+    double offset = mean / n; // the first frames, and notes that share nothing with the profile so far
+    if (known >= 3)
+    {
+        const auto middle = noteOffsets.begin() + known / 2;
+        std::nth_element (noteOffsets.begin(), middle, noteOffsets.begin() + known);
+        offset = *middle;
+    }
+    for (int j = 0; j < n; ++j)
+    {
+        const int i = envPeaks[(std::size_t) j];
+        const double at = gridOf (i);
+        for (int g = std::max (0, (int) std::ceil (at - 2.0)), last = std::min (gridSize - 1, (int) std::floor (at + 2.0)); g <= last; ++g)
+        {
+            const float w = (float) (1.0 - smoothstep (std::abs (g - at) * kGridStepErb, 0.15, 0.5));
+            if (w <= 0.0f)
+                continue;
+            float& seen = noteSeen[(std::size_t) g];
+            seen = std::min (seen + w, noteMemory);
+            // Averaged as power: the attack of a note counts, its long decay hardly does.
+            float& average = notePower[(std::size_t) g];
+            average += w / std::max (seen, w) * (fastExp2 (0.33219281f * (float) (peakLevel[(std::size_t) i] - offset)) - average);
+            noteLevel[(std::size_t) g] = fastPowerToDb (average);
+        }
+    }
+}
+
+void SpectralAnalyzer::noteBumps (int inner, int outer, std::vector<float>& bump) noexcept
+{
+    // Height above the line through the profile on both sides, `inner` to `outer` grid steps away; shape: above the
+    // average of BOTH sides by comparable amounts (a slope or an edge is not).
+    gS0[0] = gS1[0] = gS2[0] = gT0[0] = gT1[0] = 0.0;
+    for (int g = 0; g < gridSize; ++g)
+    {
+        const double w = smoothstep (noteSeen[(std::size_t) g], 0.3 * noteTrust, noteTrust), x = g, y = noteLevel[(std::size_t) g];
+        gS0[(std::size_t) g + 1] = gS0[(std::size_t) g] + w;
+        gS1[(std::size_t) g + 1] = gS1[(std::size_t) g] + w * x;
+        gS2[(std::size_t) g + 1] = gS2[(std::size_t) g] + w * x * x;
+        gT0[(std::size_t) g + 1] = gT0[(std::size_t) g] + w * y;
+        gT1[(std::size_t) g + 1] = gT1[(std::size_t) g] + w * x * y;
+    }
+    for (int g = 0; g < gridSize; ++g)
+    {
+        float& out = bump[(std::size_t) g];
+        out = 0.0f;
+        const double trust = smoothstep (noteSeen[(std::size_t) g], 0.3 * noteTrust, noteTrust);
+        const int l0 = std::max (0, g - outer), l1 = std::max (0, g - inner + 1), r0 = std::min (gridSize, g + inner), r1 = std::min (gridSize, g + outer + 1);
+        auto sum = [&] (const std::vector<double>& v, int a, int b) { return v[(std::size_t) b] - v[(std::size_t) a]; };
+        const double sl = sum (gS0, l0, l1), sr = sum (gS0, r0, r1);
+        if (trust <= 0.0 || sl < 2.0 || sr < 2.0)
+            continue;
+        const double s0 = sl + sr, s1 = sum (gS1, l0, l1) + sum (gS1, r0, r1), s2 = sum (gS2, l0, l1) + sum (gS2, r0, r1);
+        const double t0 = sum (gT0, l0, l1) + sum (gT0, r0, r1), t1 = sum (gT1, l0, l1) + sum (gT1, r0, r1);
+        const double det = s0 * s2 - s1 * s1;
+        if (det <= 1.0e-9 * std::max (1.0, s0 * s2))
+            continue;
+        const double slope = (s0 * t1 - s1 * t0) / det, here = noteLevel[(std::size_t) g];
+        const double height = here - ((t0 - slope * s1) / s0 + slope * g);
+        const double left = here - sum (gT0, l0, l1) / sl, right = here - sum (gT0, r0, r1) / sr;
+        const double hi = std::max (left, right), lo = std::min (left, right);
+        if (height <= 0.0 || hi <= 1.0e-3)
+            continue;
+        // As in updateBumps: 12-24 dB above everything around is a component of its own, not a resonance.
+        out = (float) (height * smoothstep (lo / hi, 0.1, 0.4) * trust * (1.0 - smoothstep (hi, 12.0, 24.0)));
+    }
 }
 
 void SpectralAnalyzer::frameEnvelope (int nP) noexcept
@@ -310,6 +417,9 @@ void SpectralAnalyzer::frameEnvelope (int nP) noexcept
         gridEnv[(std::size_t) g] = (float) env;
         // Grid points far from any peak only interpolate: they count less in the baseline fit.
         gridWeight[(std::size_t) g] = (dist <= 1.0) ? 1.0f : (dist <= 2.0 ? 0.25f : 0.0f);
+        // The centre of a comparison is only as good as the peak that measures it: between two partials the
+        // envelope is a guess, and counting those moments hid resonances from voices whose partials are far apart.
+        gridNear[(std::size_t) g] = (float) (1.0 - smoothstep (dist, 0.15, 0.5));
     }
 }
 
@@ -318,7 +428,7 @@ void SpectralAnalyzer::updateBumps (BumpScale& scale) noexcept
     for (int g = 0; g < gridSize; ++g)
     {
         const std::size_t i = (std::size_t) g;
-        const float centre = gridWeight[i];
+        const float centre = gridNear[i];
         if (centre <= 0.0f)
             continue; // no programme here in this frame: everything holds
         const int l0 = std::max (0, g - scale.outer), l1 = std::max (0, g - scale.inner + 1);
@@ -374,8 +484,9 @@ void SpectralAnalyzer::updateBumps (BumpScale& scale) noexcept
     }
 }
 
-void SpectralAnalyzer::analyse (const float* framePower, double detail, double persistenceTauS, bool eventGated) noexcept
+void SpectralAnalyzer::analyse (const float* framePower, double detail, double persistenceTauS, bool eventGated, double melodic) noexcept
 {
+    melodicWeight = (float) clamp01 (melodic);
     SPECTRAIR_SCOPE ("analyse (all)");
     framesSeen += 1.0;
     // Band levels of the unsmoothed spectrum (for flux), and time-smoothed level per bin.

@@ -1,0 +1,40 @@
+{
+  "schema": "zygote-spectrair-preset",
+  "schemaVersion": 1,
+  "name": "Keep the Body",
+  "category": "Vocal - Natural Clarity",
+  "description": "Resonance control everywhere except the body of the voice: a band around 200 Hz switches the cut off there.",
+  "intendedSource": "lead or backing vocals (sung or spoken), close-miked",
+  "intendedResult": "Resonance control everywhere except the body of the voice: a band around 200 Hz switches the cut off there.",
+  "intensity": "Moderate",
+  "limitations": "Settings are a starting point: every source is different.",
+  "notes": "Start from here, then set Depth by ear while comparing with Gain Match on. The bands are on the BANDS page and in the display: drag a node to your own problem frequency.",
+  "tags": [
+    "voice",
+    "resonance",
+    "bands",
+    "moderate"
+  ],
+  "author": "ZygoteCode",
+  "version": "1.1.0",
+  "parameters": {
+    "mode": "Vocal Integrity",
+    "depth": 0.45,
+    "sensitivity": 0.5,
+    "detail": 0.55,
+    "selectivity": 0.5,
+    "attack": 6,
+    "release": 110,
+    "maxCut": 10,
+    "lowHz": 80,
+    "highHz": 16000,
+    "character": 0.7,
+    "sibilanceProtection": 0.75,
+    "transientProtection": 0.5,
+    "budget": 0.55,
+    "band1On": true,
+    "band1Hz": 200,
+    "band1Depth": 0.0,
+    "band1Width": 1.8
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "schema": "zygote-spectrair-preset",
+  "schemaVersion": 1,
+  "name": "Lossy File Top End",
+  "category": "Restoration Support",
+  "description": "Generates new content above the cutoff of MP3 and AAC files.",
+  "intendedSource": "recordings that need corrective support before restoration tools",
+  "intendedResult": "Generates new content above the cutoff of MP3 and AAC files.",
+  "intensity": "Moderate",
+  "limitations": "It invents a plausible top end: it cannot bring back what the encoder removed",
+  "notes": "The display page AIR & RESTORE shows the detected end of the recording's band.",
+  "tags": [
+    "repair",
+    "restore",
+    "moderate"
+  ],
+  "author": "ZygoteCode",
+  "version": "1.1.0",
+  "parameters": {
+    "mode": "Spectral Enhance",
+    "depth": 0.0,
+    "sensitivity": 0.5,
+    "detail": 0.5,
+    "selectivity": 0.55,
+    "attack": 8,
+    "release": 130,
+    "maxCut": 10,
+    "character": 0.6,
+    "transientProtection": 0.55,
+    "budget": 0.6,
+    "restore": 0.7
+  }
+}

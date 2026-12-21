@@ -100,5 +100,6 @@ struct EngineSettings
     bool formantProtection = true; // research switch: tracked-formant protection (Vocal Integrity, Hybrid)
     bool wideDetection = true;     // research switch: wide-scale (multi-scale) resonance evidence
     bool eventPersistence = true;  // research switch: persistence advances with programme presence (holds in gaps)
+    bool noteProfile = true;       // long-term comparison of different notes (body and room resonances)
 };
 } // namespace spectrair

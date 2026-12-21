@@ -9,12 +9,19 @@
   "intensity": "Moderate",
   "limitations": "Settings are a starting point: every source is different.",
   "notes": "Start from here, then set Depth by ear while comparing with Gain Match on.",
+  "tags": [
+    "bus",
+    "mix",
+    "resonance",
+    "mid/side",
+    "moderate"
+  ],
   "author": "ZygoteCode",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "parameters": {
     "mode": "Mix Bus",
-    "depth": 0.3,
-    "sensitivity": 0.45,
+    "depth": 0.9,
+    "sensitivity": 0.59,
     "detail": 0.4,
     "selectivity": 0.7,
     "attack": 15,
@@ -25,6 +32,7 @@
     "transientProtection": 0.7,
     "budget": 0.35,
     "stereoMode": "Mid/Side",
-    "link": 0.5
+    "link": 0.5,
+    "msDepth": 0.7
   }
 }

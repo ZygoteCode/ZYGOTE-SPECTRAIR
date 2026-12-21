@@ -115,6 +115,7 @@ bool apply (EngineSettings& s, const std::string& key, const std::string& value,
         { "listenband", [] (EngineSettings& e, double x) { e.listenBand = (int) x; } },
         { "limiter", [] (EngineSettings& e, double x) { e.limiter = (LimiterMode) (int) x; } },
         { "limiterceiling", [] (EngineSettings& e, double x) { e.limiterCeilingDb = x; } },
+        { "notes", [] (EngineSettings& e, double x) { e.noteProfile = x > 0.5; } },
         { "eventpersist", [] (EngineSettings& e, double x) { e.eventPersistence = x > 0.5; } },
     };
     if (auto it = numeric.find (key); it != numeric.end()) { it->second (s, v); return true; }

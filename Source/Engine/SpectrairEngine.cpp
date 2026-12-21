@@ -426,14 +426,20 @@ void SpectrairEngine::analyseFrame (const std::complex<float>* const* spectra, i
     const double detail = clamp01 (s.detail);
     const double persistTau = 0.15 + 1.05 * clamp01 (s.selectivity);
     const bool keyed = s.sidechain == SidechainMode::Key && haveSidechain;
-    analyzerLinked.analyse (keyed ? powerSidechain.data() : powerLinked.data(), detail, persistTau, s.eventPersistence);
+    // The note profile finds the resonances of instruments and rooms. The average formants of a voice look the same,
+    // so it withdraws with the voice confidence where voices are expected (Vocal Integrity: always); and a note that
+    // a tune keeps coming back to looks a little like one, so it joins only when Selectivity asks for resonances
+    // that stay (from 50 %, fully at 75 %).
+    const double melodic = (s.mode == ProcessingMode::VocalIntegrity || ! s.noteProfile) ? 0.0
+                               : (formantMode ? 1.0 - clamp01 (formants.confidence()) : 1.0) * smoothstep (s.selectivity, 0.5, 0.75);
+    analyzerLinked.analyse (keyed ? powerSidechain.data() : powerLinked.data(), detail, persistTau, s.eventPersistence, melodic);
     const bool perChannel = link < 0.999 && numChannels > 1 && ! keyed;
     if (perChannel)
         for (int c = 0; c < numChannels; ++c)
-            analyzerOwn[(std::size_t) c].analyse (powerOwn[(std::size_t) c].data(), detail, persistTau, s.eventPersistence);
+            analyzerOwn[(std::size_t) c].analyse (powerOwn[(std::size_t) c].data(), detail, persistTau, s.eventPersistence, melodic);
     const bool unmask = s.sidechain == SidechainMode::Unmask && haveSidechain;
     if (unmask)
-        analyzerSidechain.analyse (powerSidechain.data(), detail, persistTau, s.eventPersistence);
+        analyzerSidechain.analyse (powerSidechain.data(), detail, persistTau, s.eventPersistence, melodic);
     {
         SPECTRAIR_SCOPE ("restore: detector");
         restorer.analyse (powerLinked.data()); // always: the detected cutoff is shown even when Restore is off
@@ -447,7 +453,7 @@ void SpectrairEngine::analyseFrame (const std::complex<float>* const* spectra, i
         if (formantMode)
             trackFormants (numChannels, keyed, drive);
         SPECTRAIR_SCOPE ("low band (all)");
-        runLowBandAnalysis (numChannels, keyed, drive, detail, persistTau);
+        runLowBandAnalysis (numChannels, keyed, drive, detail, persistTau, melodic);
     }
     FormantProtection protection {};
     if (formantMode)
@@ -615,7 +621,7 @@ void SpectrairEngine::trackFormants (int numChannels, bool keyed, double drive) 
         formantMaskLow[(std::size_t) k] = formants.protectionAt (k * dfLow);
 }
 
-void SpectrairEngine::runLowBandAnalysis (int numChannels, bool keyed, double drive, double detail, double persistTau) noexcept
+void SpectrairEngine::runLowBandAnalysis (int numChannels, bool keyed, double drive, double detail, double persistTau, double melodic) noexcept
 {
     const int nl = lowFft.size();
     const int nLow = analyzerLow.numBins();
@@ -640,7 +646,7 @@ void SpectrairEngine::runLowBandAnalysis (int numChannels, bool keyed, double dr
     else
         for (int c = 0; c < numChannels; ++c)
             accumulate (lowRing[(std::size_t) c]);
-    analyzerLow.analyse (lowPower.data(), detail, persistTau, settings.eventPersistence);
+    analyzerLow.analyse (lowPower.data(), detail, persistTau, settings.eventPersistence, melodic);
     FormantProtection protection {};
     if (formantMode)
         protection = { formantMaskLow.data(), formants.confidence() };

@@ -58,8 +58,10 @@ public:
     void prepare (const Config& c);
     void reset() noexcept;
 
-    /** power: numBins values |X(k)|^2 of the current frame (FFT scale). detail 0..1, persistenceTauS. */
-    void analyse (const float* power, double detail, double persistenceTauS, bool eventGated = true) noexcept;
+    /** power: numBins values |X(k)|^2 of the current frame (FFT scale). detail 0..1, persistenceTauS. melodic:
+        0..1 weight of the note profile (see updateNotes) in the long-term evidence; 0 for voices, whose average
+        formants would pass for resonances. */
+    void analyse (const float* power, double detail, double persistenceTauS, bool eventGated = true, double melodic = 1.0) noexcept;
 
     [[nodiscard]] int numBins() const noexcept { return bins; }
     [[nodiscard]] const float* levelDb() const noexcept { return level.data(); }
@@ -99,6 +101,14 @@ private:
     };
     void frameEnvelope (int numEnvelopePeaks) noexcept;
     void updateBumps (BumpScale& scale) noexcept;
+    /** The note profile: average level of the partials at every frequency, over different notes at different
+        times. A resonance of the body of an instrument (or of the room) that lifts one note after another has no
+        neighbours to be compared with inside a frame - below a fundamental there is nothing - but stands out in the
+        profile. Each frame's partials enter relative to the frame's own offset from the profile (the median over
+        its partials), so that loud and quiet notes count alike and one lifted partial does not hide itself, and
+        is averaged as power: the attack of a note counts, its long decay hardly does. */
+    void updateNotes() noexcept;
+    void noteBumps (int inner, int outer, std::vector<float>& bump) noexcept;
 
     Config cfg;
     int bins = 0, numPeaks = 0;
@@ -117,8 +127,11 @@ private:
     static constexpr double kGridStepErb = 0.25;
     int gridSize = 0;
     double gridZ0 = 0.0;
-    std::vector<float> gridEnv, gridWeight;
+    std::vector<float> gridEnv, gridWeight, gridNear; // envelope, trust as surroundings, trust as centre
     BumpScale narrowScale, wideScale;
+    std::vector<float> notePower, noteLevel, noteSeen, noteNarrow, noteWide, noteOffsets;
+    float noteMemory = 1.0f, noteTrust = 1.0f; // updates
+    float melodicWeight = 1.0f;
     float bumpMemory = 1.0f;            // frames
     int bumpEvery = 1, bumpCounter = 0; // the long-term averages take one frame of every bumpEvery
     const simd::Kernels* simdKernels = &simd::portableKernels();

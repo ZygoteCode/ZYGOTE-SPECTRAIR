@@ -1,0 +1,38 @@
+{
+  "schema": "zygote-spectrair-preset",
+  "schemaVersion": 1,
+  "name": "Even Glow",
+  "category": "Creative Air",
+  "description": "Only even harmonics: an octave shimmer without edge.",
+  "intendedSource": "sound design material and creative processing",
+  "intendedResult": "Only even harmonics: an octave shimmer without edge.",
+  "intensity": "Strong",
+  "limitations": "Stylised",
+  "notes": "Start from here, then set Depth by ear while comparing with Gain Match on. Air and harmonics are withheld where the engine reduces resonances and on sibilant frames. Creative mode ignores the spectral budget.",
+  "tags": [
+    "creative",
+    "resonance",
+    "air",
+    "harmonics",
+    "strong"
+  ],
+  "author": "ZygoteCode",
+  "version": "1.1.0",
+  "parameters": {
+    "mode": "Creative Spectral",
+    "depth": 0.2,
+    "sensitivity": 0.5,
+    "detail": 0.5,
+    "selectivity": 0.55,
+    "attack": 8,
+    "release": 130,
+    "maxCut": 10,
+    "character": 0.45,
+    "transientProtection": 0.55,
+    "budget": 1.0,
+    "density": 0.8,
+    "excitation": 0.5,
+    "timbre": 1.0,
+    "highAir": 0.3
+  }
+}

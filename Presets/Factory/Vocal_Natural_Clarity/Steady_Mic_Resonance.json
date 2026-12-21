@@ -9,8 +9,14 @@
   "intensity": "Moderate",
   "limitations": "Moving resonances are left to the lower-selectivity presets",
   "notes": "Start from here, then set Depth by ear while comparing with Gain Match on.",
+  "tags": [
+    "voice",
+    "resonance",
+    "steady",
+    "moderate"
+  ],
   "author": "ZygoteCode",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "parameters": {
     "mode": "Vocal Integrity",
     "depth": 0.45,

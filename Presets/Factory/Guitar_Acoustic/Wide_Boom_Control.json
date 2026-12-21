@@ -1,0 +1,37 @@
+{
+  "schema": "zygote-spectrair-preset",
+  "schemaVersion": 1,
+  "name": "Wide Boom Control",
+  "category": "Guitar - Acoustic",
+  "description": "Finds broad body booms that narrow detection misses.",
+  "intendedSource": "electric or acoustic guitar tracks",
+  "intendedResult": "Finds broad body booms that narrow detection misses.",
+  "intensity": "Strong",
+  "limitations": "Broad detection can thin the sound: compare at matched loudness",
+  "notes": "Start from here, then set Depth by ear while comparing with Gain Match on.",
+  "tags": [
+    "guitar",
+    "resonance",
+    "mud",
+    "wide",
+    "steady",
+    "strong"
+  ],
+  "author": "ZygoteCode",
+  "version": "1.1.0",
+  "parameters": {
+    "mode": "Instrument",
+    "depth": 0.9,
+    "sensitivity": 0.85,
+    "detail": 0.1,
+    "selectivity": 0.8,
+    "attack": 8,
+    "release": 130,
+    "maxCut": 10,
+    "character": 0.45,
+    "transientProtection": 0.55,
+    "budget": 0.6,
+    "lowHz": 70,
+    "highHz": 600
+  }
+}

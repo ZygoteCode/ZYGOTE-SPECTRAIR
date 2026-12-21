@@ -9,8 +9,13 @@
   "intensity": "Strong",
   "limitations": "Very resonant sweeps are moving targets: selectivity is kept low on purpose",
   "notes": "Start from here, then set Depth by ear while comparing with Gain Match on.",
+  "tags": [
+    "synth",
+    "resonance",
+    "strong"
+  ],
   "author": "ZygoteCode",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "parameters": {
     "mode": "Instrument",
     "depth": 0.7,

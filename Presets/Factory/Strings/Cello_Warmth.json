@@ -8,13 +8,19 @@
   "intendedResult": "Controls boxy cello resonances, keeps the warmth.",
   "intensity": "Moderate",
   "limitations": "Settings are a starting point: every source is different.",
-  "notes": "Start from here, then set Depth by ear while comparing with Gain Match on. For bass and low-mid resonances use the Ultra quality mode: Balanced and High Quality cannot separate the harmonics of low notes.",
+  "notes": "Start from here, then set Depth by ear while comparing with Gain Match on.",
+  "tags": [
+    "orchestral",
+    "resonance",
+    "mud",
+    "moderate"
+  ],
   "author": "ZygoteCode",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "parameters": {
     "mode": "Instrument",
-    "depth": 0.45,
-    "sensitivity": 0.5,
+    "depth": 0.9,
+    "sensitivity": 0.71,
     "detail": 0.5,
     "selectivity": 0.55,
     "attack": 8,

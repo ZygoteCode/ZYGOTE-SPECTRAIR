@@ -1,0 +1,41 @@
+{
+  "schema": "zygote-spectrair-preset",
+  "schemaVersion": 1,
+  "name": "Bass Boom Focus",
+  "category": "Bass",
+  "description": "A sensitive band around 220 Hz for the boomy notes, little elsewhere.",
+  "intendedSource": "bass guitar or synth bass",
+  "intendedResult": "A sensitive band around 220 Hz for the boomy notes, little elsewhere.",
+  "intensity": "Strong",
+  "limitations": "Settings are a starting point: every source is different.",
+  "notes": "Start from here, then set Depth by ear while comparing with Gain Match on. The bands are on the BANDS page and in the display: drag a node to your own problem frequency.",
+  "tags": [
+    "bass",
+    "resonance",
+    "mud",
+    "bands",
+    "strong"
+  ],
+  "author": "ZygoteCode",
+  "version": "1.1.0",
+  "parameters": {
+    "mode": "Instrument",
+    "depth": 0.5,
+    "sensitivity": 0.4,
+    "detail": 0.5,
+    "selectivity": 0.55,
+    "attack": 8,
+    "release": 130,
+    "maxCut": 10,
+    "character": 0.45,
+    "transientProtection": 0.55,
+    "budget": 0.6,
+    "lowHz": 80,
+    "highHz": 800,
+    "band1On": true,
+    "band1Hz": 220,
+    "band1Sens": 4,
+    "band1Width": 1.2,
+    "band1Depth": 1.4
+  }
+}

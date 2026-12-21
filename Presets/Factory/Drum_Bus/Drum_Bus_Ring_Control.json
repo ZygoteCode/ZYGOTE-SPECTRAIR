@@ -8,9 +8,15 @@
   "intendedResult": "Controls ring on the drum bus.",
   "intensity": "Moderate",
   "limitations": "Settings are a starting point: every source is different.",
-  "notes": "Start from here, then set Depth by ear while comparing with Gain Match on. Short rings that follow each hit are reduced only lightly; lower Selectivity for a faster reaction.",
+  "notes": "Start from here, then set Depth by ear while comparing with Gain Match on. The engine recognises a ring over two or three hits: give it a bar before judging.",
+  "tags": [
+    "drums",
+    "resonance",
+    "steady",
+    "moderate"
+  ],
   "author": "ZygoteCode",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "parameters": {
     "mode": "Mix Bus",
     "depth": 0.4,
@@ -22,6 +28,7 @@
     "maxCut": 6,
     "character": 0.4,
     "transientProtection": 0.85,
-    "budget": 0.45
+    "budget": 0.45,
+    "lowHz": 300
   }
 }
