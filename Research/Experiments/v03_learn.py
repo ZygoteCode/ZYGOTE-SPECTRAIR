@@ -71,6 +71,9 @@ def main():
             rows = []
             for it, l in zip(items, learned):
                 p = l[kind]
+                if not p["valid"]:
+                    rows.append(None) # LEARN offers no such proposal for this recording
+                    continue
                 settings = {"mode": mode, "midair": 0, "highair": 0, "density": 0} | {k: p[k] for k in keys}
                 rows.append(V.measure([(it[0], it[1], it[2], it[4])], settings, pool)[0])
             results[kind] = rows
@@ -82,9 +85,17 @@ def main():
                 continue
             print(f"  {part} / {group} ({len(idx)})")
             for kind in KINDS:
-                r = [results[kind][i] for i in idx]
+                have = [i for i in idx if results[kind][i] is not None]
+                if not have:
+                    print(f"    {kind:8s} offered for none")
+                    continue
+                r = [results[kind][i] for i in have]
+                # Against the settings LEARN started from, on the same recordings.
+                base = [results["current"][i] for i in have]
                 print(f"    {kind:8s} {np.mean([q['harm'] for q in r]):6.2f} {np.mean([q['low'] for q in r]):6.2f} | {np.mean([np.mean(q['net']) for q in r]):6.2f}"
-                      f"   (learned: removed {np.mean([learned[i][kind]['removed'] for i in idx]):.3f}, collateral {np.mean([learned[i][kind]['collateral'] for i in idx]):.3f})")
+                      f"   offered for {len(have)} of {len(idx)}"
+                      + ("" if kind == "current" else f"; on those: started at {np.mean([q['harm'] for q in base]):.2f} {np.mean([q['low'] for q in base]):.2f} | {np.mean([np.mean(q['net']) for q in base]):.2f}")
+                      + f"   (on the first recording: removed {np.mean([learned[i][kind]['removed'] for i in have]):.3f}, collateral {np.mean([learned[i][kind]['collateral'] for i in have]):.3f})")
 
 
 if __name__ == "__main__":

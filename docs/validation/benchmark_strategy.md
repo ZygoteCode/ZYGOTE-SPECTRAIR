@@ -83,6 +83,23 @@ stesse manopole si confronta **a parità di danno** sulle voci pulite (si alza D
 Ogni preset sul materiale della sua famiglia, pulito e con una risonanza di +10 dB nel suo campo: taglio, peggiore banda pulita, loudness.
 La taratura cerca il bersaglio della sua intensità e **non** forza i casi che il motore non può rilevare.
 
+### 2.10 Prontezza (v0.3, `v03_song_profile.py`, `v03_zero_latency.py`)
+- **Prima nota**: quota del taglio a regime nei primi 100, 250, 500 ms dall'inizio della riproduzione, con e senza profilo del brano.
+- **Punto d'avvio**: lo stesso passaggio suonato dall'inizio e da 5 s prima; differenza dei tagli applicati, media e massima.
+- **Note dopo una pausa** (Zero Latency): cambiamento alla risonanza nei primi 10, 30, 60 ms di ogni nota contro quello a regime, e contro Balanced.
+- **Quota persa**: parte del taglio di Balanced che Zero Latency non fa, sulle voci mai usate con una risonanza aggiunta; tempi allineati
+  (centro del frame per i modi STFT, metà rampa per Zero Latency). Il renderer va usato con blocchi pari al passo, altrimenti registra un frame
+  su due.
+- Il costo si misura insieme: danno e presa sulle voci, rumore bianco e rosa.
+
+### 2.11 Riferimento (v0.3, `v03_reference.py`)
+Distanza dal bilanciamento: terzi d'ottava 100 Hz–10 kHz lisciati a un'ottava (senza, contano le note), livelli allineati, valore efficace. Casi con
+risposta nota (stesso brano con un EQ noto), altri brani, materiale inadatto; loudness prima e dopo; fruscio nelle pause.
+
+### 2.12 LEARN (v0.3, `v03_learn.py`)
+Impara su una registrazione, giudica su **un'altra** della stessa persona con danno e presa del §2.8, contro le impostazioni di partenza sugli stessi file;
+si contano solo le proposte offerte. Limite dichiarato: le misure sono della stessa famiglia di quelle con cui LEARN sceglie.
+
 ## 3. Test d'ascolto (11.6) — protocollo, non ancora eseguiti
 - **ABX** per l'udibilità (artefatti, differenze a parità di livello), almeno 16 prove per condizione,
   significatività con test binomiale.
@@ -95,7 +112,7 @@ La taratura cerca il bersaglio della sua intensità e **non** forza i casi che i
 
 ## 4. Confronto con i concorrenti (11.7) — politica
 Solo con demo o licenze legalmente disponibili, stessi segnali e livelli, impostazioni, versione, frequenza,
-buffer e latenza documentati; nessun tentativo di replicare algoritmi non pubblici. **Non eseguito nella v0.1 né nella v0.2**
+buffer e latenza documentati; nessun tentativo di replicare algoritmi non pubblici. **Non eseguito nella v0.1, v0.2 e v0.3**
 (nessuna licenza disponibile in questo ambiente): tutte le affermazioni comparative restano ipotesi.
 
 ## 5. Riproducibilità

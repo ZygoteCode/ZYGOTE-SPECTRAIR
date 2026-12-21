@@ -1,9 +1,9 @@
-# Formulazione matematica del DSP (Z-SPECTRA v0.2)
+# Formulazione matematica del DSP (Z-SPECTRA v0.3)
 
 Ogni comportamento del motore è descritto qui da una procedura verificabile, con il riferimento al codice e,
 dove una costante è stata scelta per misura, il numero misurato. $S(x; a, b)$ è lo *smoothstep* di Hermite
-(0 sotto $a$, 1 sopra $b$, $C^1$ in mezzo). Livelli in dB, potenze lineari. *(v0.2)* segna le parti nuove o
-cambiate rispetto alla v0.1.
+(0 sotto $a$, 1 sopra $b$, $C^1$ in mezzo). Livelli in dB, potenze lineari. *(v0.2)* e *(v0.3)* segnano le parti nuove o
+cambiate nella versione indicata.
 
 ## 1. STFT e ricostruzione (`DSP/Analysis/StftProcessor.*`)
 
@@ -143,6 +143,75 @@ $F(k)=c_v\max_i\big(1-S(|f-F_i|;h_i,2h_i)\big)$, $h_i=\max(\tfrac{B_i}2,\tfrac{\
 $S(\bar\tau_{100..2000};0{,}35,0{,}6)$, per 0,3 se i candidati sono meno di due, mediata su 60 ms.
 **Quanto la sorgente è una voce**, $v$: 1 in Vocal Integrity, $c_v$ mediata su 2 s in Hybrid, 0 negli altri modi.
 
+### 3.8 Profilo del brano *(v0.3, `SongProfile`, `LongTermEvidence`)*
+Le medie di lungo periodo della v0.2 dimenticano dopo 2,5 s (10 s per una voce) e ripartono da zero a ogni avvio: una risonanza fissa è
+riconosciuta dopo circa un secondo, e un bounce che parte altrove taglia in modo diverso. Il profilo è la stessa evidenza **senza oblio**,
+mediata su tutta la canzone, su una griglia che non dipende da frequenza di campionamento né da qualità: numeri ERB da 1 a 43 a passi di
+0,25 (169 punti). Per l'analisi collegata, la banda bassa e ciascun canale contiene le gobbe strette e larghe (§3.4; simile contro simile, e
+anche toni fra rumore), quelle del confronto fra note (§3.5) e, per le voci, l'altezza $h(z)$ della media dei livelli delle parziali
+sopra la retta dei vicini a 0,75–1,5 ERB su entrambi i lati; poi il fondo (5° percentile del livello di ogni regione), il livello medio
+2–16 kHz, la quota di voce, il taglio di banda e lo spettro medio (§3.9).
+
+Quando un profilo è in uso, a ogni ripartenza l'evidenza persistente $X_p$ parte dalle gobbe strette del brano, $X_s$ e $X_w$ sono quelle del
+brano (senza smussatura nel tempo), e fondo, riferimento HF e quota di voce partono dai suoi valori. Imparare non cambia il suono.
+
+**Sulle voci il brano giudica meglio degli ultimi secondi**: dopo molte vocali le formanti di una nota tenuta si mediano, una risonanza no. Con
+$\varphi_v=S(h;4,8\,\mathrm{dB})$ il fattore $1+v\varphi$ del §4 diventa
+$$1+v(\eta-1),\qquad\eta=u+(3-u)\,\varphi_v,\quad u=0{,}6\,(1-\mathrm{sel}),$$
+cioè il taglio triplica dove il picco resta in tutta la canzone e scende fino a un terzo (Selectivity 50 %) dove è solo la formante di una
+nota tenuta. Usata come *quantità* di taglio la stessa evidenza arrivava a −3 dB di danno; come *giudice* no.
+
+| Prima nota: taglio dei primi 100 ms rispetto a quello a regime | v0.2 | con il profilo |
+|---|---|---|
+| tono con altezza che scivola, 3,2 kHz | 1 % | 124 % |
+| pizzicata, 165 Hz, Selectivity 75 % | 0 % | 79 % |
+| rumore rosa, 3 kHz | 11 % | 166 % |
+| voce sintetica, 3,5 kHz | 5 % | 82 % |
+| pizzicata, 900 Hz | 0 % | 16 % |
+| linea di basso, 220 Hz | 0 % | 5 % |
+
+Le ultime due restano affidate all'evidenza che la singola nota raccoglie: la gobba del brano a quella frequenza non passa la soglia di default.
+Lo stesso passaggio suonato da due punti d'avvio diversi differisce in media di 0,9–2,2 dB nei primi 100 ms (prima 2,0–3,6) e di 0,04–0,12 dB
+dopo 1–2 s, 0,54 per la voce sintetica (prima 0,1–2,6). Dodici cantanti di VocalSet, profilo imparato da **altre** loro registrazioni con la stessa
+risonanza (danno: banda peggiore della registrazione pulita; presa netta: cambiamento a una risonanza aggiunta di +10 dB meno quello della pulita, media
+400–6000 Hz): canto dritto, presa −0,56 → −0,77 dB con meno danno (−2,06 → −1,67); vibrato −0,44 → −0,67 (−1,21 → −1,09); parlato −0,72 → −0,79
+(−0,70 → −0,55).
+
+### 3.9 Riferimento *(v0.3, ZRM: `SpectrumAverage`, `ToneMatch`)*
+**Spettro medio** in sesti d'ottava da 20 Hz a 20 kHz, densità in dBFS/Hz: potenze $|X|^2$ di frame da 8192 punti (Hann), sommate sui canali; lo
+stesso codice misura il file di riferimento e il brano mentre viene imparato (differenza 0,17 dB, test). Contano i frame con loudness pesata K
+sopra −70 dB e sopra la media meno 30 dB; il gradino della soglia (1 dB) conta in parte, così una frazione di dB non sposta interi gruppi
+di frame. Con 10 dB, come per la loudness, l'EQ del riferimento cambiava quali frame deboli contavano (respiri, consonanti, ricchi
+di acuti): uno shelf di +4 dB si leggeva +7. I frame esclusi danno il livello delle **pause** $P(b)$.
+
+**Curva**, calcolata una volta e poi ferma. Con $S$ lo spettro del brano e $R$ quello del riferimento, sulle bande che entrambi contengono
+(entro 60 dB dalla loro banda più forte e sotto un eventuale passa-basso):
+$$\Delta(b)=R(b)-S(b)-\overline{(R-S)}_{100\,\mathrm{Hz}-10\,\mathrm{kHz}},$$
+oltre gli estremi l'ultimo valore, che svanisce in un'ottava; poi una gaussiana larga mezz'ottava a metà altezza. Limiti: dove servirebbe un
+aumento di oltre 12 dB nulla (contato: il riferimento non si adatta); aumenti moltiplicati per $S(S(b)-P(b);9,15)$ (il brano deve sporgere dalle
+sue pause) e per $1-S(\max(X_s,X_w);2,5)$ (non sulle risonanze fisse); portata morbida
+$$G(b)=\mathrm{Amount}\cdot r\tanh\frac{\Delta(b)}r,\qquad r=\mathrm{Range}\big(1-\tfrac13(1-S(f;70,140))\big).$$
+**Filtri** *(sull'uscita, in ogni modo)*: 29 campane a fase minima a $25\cdot2^{j/3}$ Hz, larghe mezz'ottava; ciascuna prende $G$ al proprio centro diviso
+per una costante di progetto (quanto si sommano le gonne quando tutte chiedono lo stesso, circa 2,2). Nessun adattamento: con campane a mezza ottava una
+gobba larga un'ottava arrivava al 62 %, con queste l'errore è 0,3 dB RMS. Un guadagno a banda larga mantiene la potenza pesata K del brano. Rampe di 2 s.
+
+Distanza dal bilanciamento del riferimento (terzi d'ottava lisciati a un'ottava, 100 Hz–10 kHz, livelli allineati), RMS: rumore rosa contro una
+copia inclinata 1,77 → 0,31 dB; voci contro lo stesso brano con un EQ noto 1,8 → 0,5–0,9 dB; contro un altro brano 1,6–2,6 → 1,2–1,5 dB. Loudness
+invariata entro 0,03 dB. È un EQ statico: il fruscio nelle pause sale quanto la voce in quella banda.
+
+### 3.10 LEARN *(v0.3, ZLS: `SettingsSearch`)*
+Otto secondi di programma, poi **ogni candidato è un passaggio completo del motore** sul pezzo catturato, due volte: com'è, e con quattro
+risonanze note (sonde, +8 dB, Q 10) messe dove non risuona nulla, una per quarto di 400 Hz–8 kHz. Dove il pezzo risuona lo dice il suo profilo:
+$J(k)=(1-v)\max(X_s,X_w)+v\,h\,S(h;3,5)$. Misure prese dai soli tagli $C(k,t)$:
+- *tolto*: metà la presa alle sonde $\big(\overline{C_{sonda}}-\overline{C_{pulito}}\big)/8$ (media delle quattro, fra 0 e 1), metà la media di $\min(C,J)/J$ dove $J\ge3$ (solo le sonde se il pezzo non ha risonanze confermate);
+- *collaterale*: taglio medio pesato con l'energia dove $J<1{,}5$, in dB;
+- *sfarfallio*: variazione media del taglio da un frame al successivo dove agisce.
+
+64 candidati di Halton su intervalli musicali (Depth 0,15–1; Sensitivity 0,2–0,9; Selectivity 0,15–0,85; Detail 0,25–0,85; Release 60–400 ms; Character
+0,2–0,8), poi otto attorno a ciascuna scelta. *Naturale*: il più tolto con collaterale ≤ 0,25 dB; *leggera*: il più delicato che toglie almeno il 60 %
+di quella; *decisa*: il più tolto entro 0,6 dB, solo se è almeno 2 punti in più. Sfarfallio ≤ 0,3 dB. Le regole della v0.2 (§11) propongono ancora
+De-Ess e aria. Stesso ingresso, stesse proposte; non si misura mai la somiglianza con l'ingresso, e sceglie l'utente.
+
 ## 4. ZRCE / ZRCS — riduzione (`Engine/ZRCS/ResonanceControl.h`)
 
 **Evidenza** *(v0.2)*: $s=\max\big((1-\mathrm{sel})X_i+\mathrm{sel}\,X_p,\;\mathrm{sel}\,X_s,\;(1-S(\mathrm{Detail};0,0{,}5))\,X_w\big)$.
@@ -279,20 +348,44 @@ Un picco riceve una campana da 0,35 dB e la tiene fino a 0,1 dB. Il fattore 0,8 
 Aria: campana a 5 kHz con Q 0,83 e shelf a 10,6 kHz con Q 0,9. Le armoniche arrivano 37 campioni dopo, in parallelo: sono frequenze nuove
 e non creano filtri a pettine.
 
-**Il costo è il tempo**: nessun campione è trattenuto, ma il taglio arriva dopo il suono. Una parziale che sale di 12 dB è tagliata a metà dopo
-51 ms (20 ms in Balanced, rispetto all'audio allineato).
+**Il costo è il tempo**: nessun campione è trattenuto, ma il taglio arriva dopo il suono. Nella v0.2 una parziale che sale di 12 dB era tagliata a
+metà dopo 51 ms (20 ms in Balanced, rispetto all'audio allineato): metà finestra (21 ms), attesa del frame e lisciamento dei livelli (40 ms).
+
+**Ciò che è noto resta nei filtri** *(v0.3)*. Fra due note resta il taglio che il passato giustifica da solo, $r_n(k)$: la formula del §4 con
+evidenza $\max(X_p,\mathrm{lungo\;periodo})$ (la nota successiva supererà i vicini di quanto hanno fatto in media le ultime), senza presenza
+né transienti, con l'udibilità media di quel posto (circa un secondo di programma). Con Transient Protection al 100 % non resta nulla: gli attacchi
+sono protetti del tutto ($r_n$ è moltiplicato per $1-\mathrm{tp}^2$).
+
+**Un'analisi corta fa da ponte** *(v0.3)*. 1024 punti, finestra di Hann che sale su 7/8 e scende sull'ultimo 1/8 (baricentro 6 ms nel passato), livelli
+che salgono in 5 ms, ogni 256 campioni; la sua evidenza istantanea conta dove il vicinato è chiaramente tonale (tonalità 0,45–0,65) o dove il
+picco sporge di 5–8 dB, quella persistente viene dall'analisi lunga. Entra solo finché quella è indietro: $b=p_{corta}\,S(\max(\Delta_{regione},\Delta_{parziale}-2);1,4\,\mathrm{dB})$, con
+$\Delta$ il livello dell'analisi corta meno quello che la lunga riporta ancora e $p_{corta}$ la sua presenza. Sotto 350 Hz non entra (le parziali si confondono), pieno da 700. Il bersaglio:
+$$r=\max\big(r_{lunga},\;b\,w(f)\,r_{corta},\;\max(b,1-p_{lunga})\,(1-\mathrm{tp}^2)\,r_n\big).$$
+Mentre un suono continua, $b=0$ e $p=1$: tutto resta come nella v0.2. Con un profilo del brano le campane partono già impostate prima del primo
+campione. Una finestra asimmetrica anche per l'analisi lunga accorciava il ritardo di 6 ms ma toglieva il 12 % del taglio sulle voci vere: scartata.
+Frame ogni 256 campioni, analisi lunga ogni 512 (subito a un attacco); l'attacco conta mezza rampa delle campane.
+
+| Note dopo una pausa di 1,2 s, risonanza a 3 kHz | 0–10 ms | 10–30 ms | 30–60 ms | a regime |
+|---|---|---|---|---|
+| v0.2 | −0,17 | −0,58 | −2,47 | −3,54 |
+| v0.3 | −1,78 | −2,28 | −3,15 | −3,55 |
+
+Una parziale che sale di 20 dB a 3 kHz: −4,8 dB dopo 20 ms (−6,4 dopo 150), prima nulla fino a 25 ms. Sulle voci mai usate, la quota del taglio di Balanced che manca scende
+da 7,5–12,3 % a 5,1–8,1 %. Rumore bianco e rosa: nessun taglio, come prima.
 
 ## 10. CPU adattiva e SIMD *(v0.2)*
 
 - **Eco** analizza un frame sì e uno no; un aumento di 6 dB in una di quattro bande (40–300–2000–7000–18000 Hz) fa analizzare subito.
-- **Silenzio**: sotto −120 dBFS per 1 s e con tutti i guadagni a 0 dB non si analizza né si applica nulla.
+- **Silenzio**: sotto −120 dBFS per 1 s e con tutti i guadagni a 0 dB non si analizza né si applica nulla. *(v0.3)* In Zero Latency l'analisi
+  riposa anche quando nei filtri restano i tagli in attesa della nota successiva. Il rumore di fondo stimato non scende sotto −110 dBFS nel
+  silenzio digitale: prima il fruscio che veniva dopo passava per programma per minuti.
 - Il **generatore** riposa a guadagno zero; la decisione è presa al frame, quindi il risultato non dipende dal blocco dell'host.
 - I **canali collegati** smussano una curva sola.
 - **Kernel vettoriali** (`DSP/Simd`): FFT, FIR, saturatore ADAA, pesi dei vicini, diffusione gaussiana, smussature, livelli, applicazione dei
   guadagni. Due tabelle, AVX2 + FMA e portabile, scelte all'avvio; ogni kernel è confrontato con la versione portabile dai test. I filtri
   ricorsivi elaborano due canali per volta (SSE2).
 
-## 11. Learn *(v0.2, `Engine/LearnCollector.h`)*
+## 11. Regole di Learn *(v0.2, `Engine/LearnCollector.h`; nella v0.3 solo De-Ess e aria, §3.10)*
 
 Otto secondi di programma (le pause non contano), poi regole fisse: soglia = 95° percentile dell'evidenza + 0,5 dB, da cui Sensitivity;
 Depth $=\mathrm{clamp}(0{,}25+0{,}05\,(\text{mediana dei massimi}-\text{soglia});0{,}25;0{,}75)$; Mid e High Air solo se la brillantezza $B$ è sotto −18 dB (fino al 40 e

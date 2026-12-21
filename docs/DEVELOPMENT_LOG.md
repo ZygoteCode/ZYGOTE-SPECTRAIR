@@ -212,3 +212,51 @@ Ogni confronto con la v0.1 è misurato oggi, sugli stessi segnali, con il render
 42. *Quel test mescolava centro e fianchi* della risonanza in una banda ERB da 670 Hz e confrontava modi diversi. Rifatto: tutto in Hybrid, centro e lati
     separati, per frame (concatenare i segmenti aggiungeva clic più forti dell'aria di una vocale). In serie l'aria restituisce 1,4 dei 2,0 dB
     tolti; coordinata 0,0, con la stessa aria attorno.
+
+## 2026-12-21 · v0.3 · Profilo del brano
+43. *Medie della canzone sugli ultimi 2,5 s*: il profilo imparato era deciso dalla fine del brano. Ora tutto il programma pesa allo stesso modo.
+44. *Sulle voci, l'evidenza della canzone usata come quantità di taglio*: più danno (fino a −3 dB nella banda peggiore). Usata come **giudice** (quanto
+    un picco resta in tutta la canzone decide la forza del taglio) prende di più con meno danno, anche sui cantanti mai usati.
+45. *Provato e scartato*: confronto fra note anche con la Selectivity di default quando il brano è noto: più danno che presa (chitarra larga −0,92 → −1,74,
+    synth −0,46 → −1,64). Resta legato a Selectivity.
+46. *Scoperta*: quasi tutti i cantanti di VocalSet hanno gobbe a 7 e 11 kHz, cioè la catena di ripresa: parte del "danno" misurato sul canto è un taglio giusto.
+47. *Errore della v0.2 trovato scrivendo i test*: nel silenzio digitale il rumore di fondo stimato scendeva a −200 dB e per minuti il fruscio passava per
+    programma (e prendeva l'aria). Ora si ferma a −110 dBFS.
+
+## 2026-12-21 · v0.3 · Zero Latency più rapido
+48. *Finestra asimmetrica per l'analisi principale*: 6 ms in meno di ritardo, ma sulle voci vere il taglio medio scendeva del 12 % (picchi meno
+    separati). Scartata: la lunga decide **quanto**, una corta solo **quando** (ponte finché la lunga è indietro).
+49. *Errore di misura*: con blocchi da 512 e frame ogni 256 il renderer registrava un frame su due; l'asse dei tempi era sbagliato di un fattore 2 e la prima
+    misura diceva "ritardo 0 ms, metà del taglio perso". Ora blocchi da 256.
+50. *Frame più fitti da soli non accorciano nulla* (28 contro 27 ms): l'attacco discreto copriva già l'86 % in un frame. Ora l'attacco conta mezza rampa.
+51. *Il taglio noto fra due note era troppo timido* (−0,5 contro −3,5 dB a regime) perché calcolato con Selectivity × evidenza persistente. La nota successiva
+    supera i vicini di quanto hanno fatto in media le ultime: con l'evidenza persistente intera, −1,8 dB nei primi 10 ms.
+52. *L'analisi corta scartava anche i toni*: in 1024 punti un tono armonico ha tonalità 0,6. Aggiunta la regola dell'eccesso netto (5–8 dB).
+53. *Costo*: il ponte ricalcolava i tagli quasi a ogni frame sul rumore (0,67 % di CPU). Ora solo dove l'analisi corta vede un picco suo (0,16 %).
+
+## 2026-12-21 · v0.3 · Brano di riferimento
+54. *Banco di 19 campane a mezza ottava e lisciatura larga*: un EQ di un'ottava arrivava al 62 %. Ora 29 campane a un terzo d'ottava.
+55. *Fondo preso dal profilo del brano* (5° percentile) per la regola "niente aumenti sul fruscio": su un programma stazionario coincide col livello medio
+    e non si aumentava mai nulla. Ora il livello di ciò che il gate esclude (le pause).
+56. *Gate a gradini di 1 dB*: una frazione di dB spostava interi gruppi di frame, fino a 10 dB d'errore nelle bande deboli. Il gradino della soglia ora conta in
+    parte.
+57. *Regola del passa-basso di un codec* (15 dB in un terzo d'ottava): scattava su una nota mancante di una voce. Ora tutto, per un'ottava, deve restare
+    20 dB più basso.
+58. *Gate relativo di 10 dB, come per la loudness*: l'EQ del riferimento cambiava quali respiri e consonanti contavano, e uno shelf di +4 dB si leggeva
+    +7. Con 30 dB, stesso brano con EQ noto: 1,79 → 0,52 dB (prima 1,13).
+59. *Metro del test*: i terzi d'ottava di una voce contengono le note; il bilanciamento si misura sui livelli lisciati a un'ottava.
+
+## 2026-12-21 · v0.3 · LEARN, plug-in
+60. *Tre proposte per soli limiti di taglio collaterale*: dove la rimozione satura, la leggera e la decisa erano la stessa. Ora la leggera è la più delicata che
+    toglie almeno il 60 % della naturale, la decisa solo se toglie chiaramente di più.
+61. *Errore di misura*: nella validazione la riga "firm" comprendeva le persone per cui quella proposta non esiste, misurate con le impostazioni di default.
+    Ora si contano solo quelle offerte, con il punto di partenza sugli stessi file.
+62. *A/B della v0.2*: l'editor teneva una **copia** degli slot e le due impostazioni si perdevano chiudendo la finestra, al contrario di quanto diceva il changelog.
+    Il primo test passava anche con l'errore, perché usava gli slot del processore; riscritto premendo il pulsante dell'editor.
+
+## 2026-12-21 · v0.3 · Validazione (`Research/Reports/VALIDATION_v0.3.md`)
+Zero Latency e regressione contro il renderer costruito dal tag v0.2.0; in Balanced nessuno degli 86 casi cambia di 0,05 dB.
+63. *Il messaggio del commit di Zero Latency* diceva "danno invariato entro 0,06 dB" sulle voci: era sbagliato. Il rapporto misura +0,02–0,21 dB nella banda
+    peggiore (al più 0,08 fra 200 e 3000 Hz) insieme a una presa più alta del 4–40 %.
+64. *Misura della CPU con il computer occupato*: la prima diceva 5,6 % per Balanced (stamattina 3,9). Altri programmi lavoravano; non si potevano fermare. Rifatta
+    tenendo il migliore di 15–45 passaggi: 3,9 %, come nella v0.2.

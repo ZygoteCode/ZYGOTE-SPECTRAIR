@@ -6,12 +6,12 @@ peaks that stick out of their neighbourhood and reduces them dynamically, lifts 
 where the source lacks them, adds band-limited harmonics, and keeps the three from fighting each
 other under a single spectral budget.
 
-![ZYGOTE SPECTRAIR user interface](docs/images/spectrair_ui_v0.2.png)
+![ZYGOTE SPECTRAIR user interface](docs/images/spectrair_ui_v0.3.png)
 
-> **Status: v0.2.0.** The engine is verified by 71 automated test cases and by objective
+> **Status: v0.3.0.** The engine is verified by 94 automated test cases and by objective
 > measurements on labelled synthetic material, spoken and sung excerpts of VocalSet and read speech of
-> PTDB-TUG ([validation report](Research/Reports/VALIDATION_v0.2.md), with v0.1 measured on the same
-> signals).
+> PTDB-TUG (validation reports of [v0.3](Research/Reports/VALIDATION_v0.3.md) and
+> [v0.2](Research/Reports/VALIDATION_v0.2.md), each against the version before on the same signals).
 > It has **not** been validated with listening tests, tested in a wide range of DAWs, or benchmarked
 > against other products. Feedback is welcome.
 
@@ -61,9 +61,16 @@ to lift, to add harmonics, or to leave it alone:
   from its input, so it adds harmonics without changing the frequencies that are already there.
 - **Restore.** Finds where the band of a lossy file or an old recording ends and generates new content
   above it, following the slope of the recording.
+- **It learns the whole song.** LEARN SONG while the song plays once, or from its file: fixed resonances are
+  then cut from the first note, wherever playback starts, and two bounces are bit-identical. On voices a
+  whole song tells a resonance from the formant of a held note. Saved with the session.
+- **It moves towards a reference you like.** Load a recording: its average tonal balance is compared with the
+  song's, once, and a fixed curve (amount and range up to you) brings the output closer. It never follows
+  the notes.
+- **LEARN tries dozens of settings on your audio.** Eight seconds are captured, every candidate runs through
+  the real engine in the background, and up to three are proposed: light, natural, firm. You choose.
 - **Six quality modes**, from Ultra to **Zero Latency** (0 samples: filters driven by the analysis,
-  for playing live and for the stage).
-- **Learn** listens for eight seconds and proposes settings by fixed, documented rules.
+  for playing live and for the stage). Resonances it has already heard wait in the filters for the next note.
 - **Honest comparison tools:** gain match at equal loudness (BS.1770), LUFS and true-peak-limited
   output, A/B with **morphing**, Delta, Reduction Only, Enhancement Only.
 - **271 factory presets** with search, tags, audition and compare; tuned by measurement, not by ear.
@@ -83,6 +90,8 @@ its latency compensated.
 |---|---|
 | **ZAPE** — analysis | smoothed spectrum, peaks with a soft quality, leave-one-out excess over neighbouring peaks, persistence that advances with the programme, long-term bumps and note profile, 8192-point low-band analysis, formant tracking (LPC), tonality, presence against the noise floor, onsets, sibilance |
 | **ZRCE / ZRCS** — resonance control | evidence, threshold with a soft or hard knee, confirmation of fixed resonances (with rules of its own for voices), bands, tilt, depth, protections, audibility weight, tilted Max Cut |
+| **ZRM** — reference match | long-term spectra of song and reference (gated), one correction curve computed once, fixed bells a third of an octave apart on the output |
+| **ZLS** — LEARN search | runs the engine over captured audio with 64 to 88 candidate settings and probe resonances; proposes three |
 | **ZTCE** — time and frequency control | 0.25 ERB frequency smoothing, attack and release that are faster in the highs and slower in the lows, slew limits; in Zero Latency, twelve state-variable bells that follow the curve |
 | **ZHRE** — harmonic reconstruction | dynamic spectral lift (Mid Air, High Air), band-limited harmonic generator, band restoration |
 | **ZAPEI** — adaptive enhancement intelligence | less lift on bright sources and loud HF, none on sibilants or noise |
@@ -92,15 +101,37 @@ its latency compensated.
 The full description, with every formula and constant, is in
 [docs/mathematics/dsp_formulation.md](docs/mathematics/dsp_formulation.md) (Italian).
 
-## Measured results (v0.2.0)
+## Measured results
 
-From [Research/Reports/VALIDATION_v0.2.md](Research/Reports/VALIDATION_v0.2.md): 48 kHz, Balanced
-quality, outputs aligned by the reported latency, every number produced by the production DSP through
-the offline renderer; v0.1 is measured on the same signals with the renderer built from its tag.
-Synthetic material is labelled and seeded: it shows what the engine does to known signals and does not
-replace listening tests.
+Every number comes from the production DSP through the offline renderer, on signals of the reports
+([v0.3](Research/Reports/VALIDATION_v0.3.md), [v0.2](Research/Reports/VALIDATION_v0.2.md)): 48 kHz, outputs aligned
+by the reported latency. Synthetic material is labelled and seeded: it shows what the engine does to known
+signals and does not replace listening tests.
 
-### Resonance control
+### New in v0.3.0
+
+![Song & Reference page](docs/images/spectrair_song_v0.3.png)
+
+| | Before (v0.2) | v0.3 |
+|---|---|---|
+| **Song profile**: cut in the first 100 ms after playback starts, share of the settled cut (gliding tone / pink noise / synthetic voice) | 1 / 11 / 5 % | 124 / 166 / 82 % |
+| the same passage, playback started at two points: mean difference of the cut in the first 100 ms | 2.0–3.6 dB | 0.9–2.2 dB |
+| sung straight tones, profile from other songs of the same singer: net cut of a resonance / change of the untouched voice, worst band | −0.56 / −2.06 dB | −0.77 / −1.67 dB |
+| **Zero Latency**: a note after a pause, known resonance at 3 kHz, first 10 ms (settled −3.55 dB) | −0.17 dB | −1.78 dB |
+| Zero Latency, share of Balanced's cut missed on voices never used for tuning | 7.5–12.3 % | 5.1–8.1 % |
+| **Reference match** at 100 %, voice against the same song with a known EQ: distance from its balance | 1.78–1.80 dB | 0.49–0.87 dB |
+| **LEARN**, light proposal, read speech, learned on one recording and judged on another: net cut / change of the untouched voice (worst band) | −0.64 / −0.28 dB | −1.48 / −0.86 dB |
+
+- The profile helps resonances that are always there. Where one shows only on some notes, the start of such a note still
+  gets its cut after about half a second.
+- Zero Latency catches 4–40 % more on voices for up to 0.21 dB more change in their worst band.
+- Matching another song of the same singer: 1.61–2.58 → 1.16–1.52 dB of distance. It is a fixed equaliser: hiss in the
+  same band rises as much as the voice does.
+- On singing the light LEARN proposal removes 15–20 % more with less change between 200 Hz and 3 kHz; what
+  changes more are the bumps near 7 and 11 kHz that almost all VocalSet recordings carry.
+- In Balanced nothing changes: the 86 regression cases move by less than 0.05 dB from v0.2.0.
+
+### v0.2.0: resonance control
 
 Change of level at the resonance, default settings (Depth 50 %) unless noted. *Clean*: the worst band
 of the same signal without the resonance.
@@ -120,7 +151,7 @@ of the same signal without the resonance.
 | weak resonance masked by a loud band | −0.31 | 0.00 | 0.00 |
 | the same weak resonance on its own | −1.36 | −3.68 | −4.02 |
 
-### Real voices (Vocal Integrity, default)
+### v0.2.0: real voices (Vocal Integrity, default)
 
 44 recordings of 20 people, half of whom were never used to tune the detector. *Untouched*: worst ERB band of the
 original recording, 150 Hz–16 kHz. *Vowels*: the same, 200 Hz–3 kHz only. *Net cut*: change at an added +10 dB Q12
@@ -147,7 +178,7 @@ VocalSet: Wilkins, Seetharaman, Wahl, Pardo, ISMIR 2018 (Zenodo 1442513), CC BY 
 Wohlmayr, Petrik, Pernkopf, Interspeech 2011, ODbL 1.0. Local copies, for measurement only; not
 distributed.
 
-### Harmonics, restoration, artefacts
+### v0.2.0: harmonics, restoration, artefacts
 
 - **Aliasing** (sine at amplitude 0.5, Density and Excitation 100 %, 20 Hz–20 kHz): −78 to −88 dB from
   3.5 to 15 kHz. **Correction:** the v0.1 page gave less than −104 dB at 1, 3.5, 6 and 12 kHz. At 1, 6 and
@@ -171,25 +202,25 @@ distributed.
 ### Latency and CPU
 
 Exact and reported to the host (tested in every mode at 44.1, 48 and 96 kHz). One core of the
-development machine (AMD Zen 2), stereo, 48 kHz, best of three passes
-([PERF_v0.2.md](Research/Reports/PERF_v0.2.md)); v0.1 in brackets.
+development machine (AMD Zen 2), stereo, 48 kHz, the fastest of 15 to 45 passes
+([PERF_v0.3.md](Research/Reports/PERF_v0.3.md)); v0.2 in brackets. The worst case now also runs the reference match.
 
 | Quality | Latency at 48 kHz | Typical load | Worst case, every module |
 |---|---|---|---|
-| Eco | 1060 samples (22 ms) | 2.1 % (5.3) | 4.6 % (7.6) |
-| Low Latency | 292 samples (6 ms) | 4.5 % (6.0) | 8.5 % (9.1) |
-| Balanced | 2116 samples (44 ms) | 3.9 % (7.9) | 8.7 % (13.1) |
-| High Quality | 2116 samples (44 ms) | 5.4 % (11.1) | 13.6 % (20.5) |
-| Ultra | 4164 samples (87 ms) | 5.8 % (13.6) | 14.9 % (32.7) |
-| Zero Latency | 0 samples (0 ms) | 3.6 % | 10.4 % |
+| Eco | 1060 samples (22 ms) | 2.2 % (2.1) | 5.8 % (4.6) |
+| Low Latency | 292 samples (6 ms) | 4.7 % (4.5) | 9.9 % (8.5) |
+| Balanced | 2116 samples (44 ms) | 3.9 % (3.9) | 10.0 % (8.7) |
+| High Quality | 2116 samples (44 ms) | 5.7 % (5.4) | 15.4 % (13.6) |
+| Ultra | 4164 samples (87 ms) | 6.1 % (5.8) | 16.6 % (14.9) |
+| Zero Latency | 0 samples (0 ms) | 5.1 % (3.6) | 13.6 % (10.4) |
 
 At 88.2/96 kHz the FFT doubles (same milliseconds), at 176.4/192 kHz it quadruples. The true-peak limiter
-adds 1.8 ms. *Zero Latency* buffers nothing: its cuts arrive about 50 ms after a resonance starts (20 ms
-in Balanced), and there is no lookahead on transients.
+adds 1.8 ms. *Zero Latency* buffers nothing: what it has already heard waits in the filters, a strong new
+resonance is cut within about 20 ms (50 in v0.2), weaker ones a little later; transients pass.
 
 ## Installation (Windows)
 
-1. Download `ZYGOTE-SPECTRAIR-v0.2.0-windows-x64-VST3.zip` from the
+1. Download `ZYGOTE-SPECTRAIR-v0.3.0-windows-x64-VST3.zip` from the
    [Releases](https://github.com/ZygoteCode/ZYGOTE-SPECTRAIR/releases) page and check it against
    `SHA256SUMS.txt`.
 2. Copy the whole **`ZYGOTE SPECTRAIR.vst3`** folder to `C:\Program Files\Common Files\VST3\`
@@ -197,14 +228,15 @@ in Balanced), and there is no lookahead on transients.
 3. Rescan plug-ins in your host. The plug-in appears as **ZYGOTE SPECTRAIR** by **ZygoteCode**, category
    Fx | EQ. An optional stereo sidechain input is available.
 
-A standalone application is in `ZYGOTE-SPECTRAIR-v0.2.0-windows-x64-Standalone.zip`. The binaries are
+A standalone application is in `ZYGOTE-SPECTRAIR-v0.3.0-windows-x64-Standalone.zip`. The binaries are
 not code-signed.
 
 ## Quick start
 
 1. Click the preset name, type what you are working on ("vocal harsh", "snare ring"), and walk through
    the results with the arrow keys. **COMPARE AS B** puts a preset next to what you had.
-2. Or press **LEARN** (INTELLIGENCE page) during a loud part, then **APPLY**.
+2. Or press **LEARN** (INTELLIGENCE page) during a typical part: after eight seconds and a short search it offers
+   **LIGHT**, **NATURAL** and, when it removes clearly more, **FIRM**; click one (one undo step).
 3. Turn on **Gain Match** (OUTPUT & MONITOR page) so that comparisons are not biased by loudness, and set
    **Depth** by ear.
 4. Listen to **Delta** or **Reduction Only** to hear exactly what is removed.
@@ -212,6 +244,8 @@ not code-signed.
    frequency to add a band there.
 6. Add **Mid Air** / **High Air** or **Harmonic Density** if the source needs it. If it gets too bright,
    lower the **Spectral Budget**.
+7. For a finished song, open **SONG & REFERENCE**: **LEARN SONG** and play it once (or **FROM FILE**); from then on the
+   first notes are cut too. If you like the balance of another recording, **LOAD REFERENCE**.
 
 ## Operating modes
 
@@ -242,7 +276,12 @@ that band removes).
 **AIR & RESTORE:** Excitation, Timbre (odd ↔ even harmonics), Ceiling, Dynamic, Restore, Restore From /
 Auto.
 
-**INTELLIGENCE:** Character, Transients, Sibilance, Audible Only, Amount, LEARN.
+**INTELLIGENCE:** Character, Transients, Sibilance, Audible Only, Amount; LEARN with its three proposals (tooltips show the
+values).
+
+**SONG & REFERENCE:** LEARN SONG, FROM FILE (WAV, AIFF, FLAC, OGG, MP3; or drop it on the left half of the window),
+Use, CLEAR; LOAD REFERENCE (or drop it on the right half), Match Amount, Match Range, CLEAR. The dashed line in the
+display is the match. Both live in the session, not in presets or A/B.
 
 **SIDECHAIN & STEREO:** Sidechain Off / Key / Unmask with amount and filters, L/R or M/S, Stereo Link,
 Adaptive link, M/S Depth and M/S Air (Mid ↔ Side balance of cuts and air).
@@ -264,7 +303,7 @@ The user manual is in [docs/USER_MANUAL.md](docs/USER_MANUAL.md) (Italian).
 
 ## Presets
 
-![Preset browser](docs/images/spectrair_browser_v0.2.png)
+![Preset browser](docs/images/spectrair_browser_v0.3.png)
 
 271 factory presets in 36 categories: vocal styles from Natural Clarity to De-Essing Support, drums,
 overheads, cymbals, percussion, bass, guitars, piano, strings, brass, synth, buses, mastering, sound
@@ -287,7 +326,7 @@ them yet.** User presets are saved to `Documents\ZYGOTE SPECTRAIR`.
 | Channels | mono or stereo in/out (same count), optional stereo sidechain |
 | Sample rates | 44.1–192 kHz (FFT size scales with the rate) |
 | Latency | 0 to 4164 samples at 48 kHz depending on quality, + 88 with the true-peak limiter; reported to the host |
-| Parameters | 91, automatable; session state with defaults for parameters missing from older sessions |
+| Parameters | 94, automatable; session state with defaults for parameters missing from older sessions, plus the song profile and the reference |
 | DSP | own real FFT (radix-4, AVX2 + FMA when the CPU has them, portable otherwise), STFT with weighted overlap-add, 4× oversampled ADAA harmonic generator, state-variable filter bank |
 | Real-time safety | no allocation, lock or I/O on the audio thread; denormals flushed |
 
@@ -310,28 +349,30 @@ and `...\Standalone\ZYGOTE SPECTRAIR.exe`.
 
 ## Testing and measurement
 
-- `.\scripts\build.ps1` runs all 71 test cases (`ctest`): FFT against a double-precision reference on
+- `.\scripts\build.ps1` runs all 94 test cases (`ctest`): FFT against a double-precision reference on
   both instruction sets, every vectorised kernel against its portable version, STFT reconstruction, exact
   latency per mode and sample rate, resonance selectivity, level independence, Max Cut, low band, wide
   resonances, note profile, masking, formant tracking, restoration, block-size invariance and zero
   allocations, harmonic generator (aliasing, timbre, orthogonality to its input), budget, bands, loudness
   and limiter, monitor modes that add up to the output, filter-bank fit and sidebands, A/B and morphing,
-  preset browser, Learn, plug-in state, bypass, bus layouts, all factory presets, and loading the built
+  preset browser, LEARN, the song profile (first notes, repeatable bounces, session), the reference match, Zero
+  Latency onsets, plug-in state, bypass, bus layouts, all factory presets, and loading the built
   VST3 through JUCE's VST3 host code.
 - Offline renderer `build\release\Tools\spectrair_render.exe` (`--in`, `--out`, `--sc`,
-  `--set key=value`, `--telemetry`, `--curves`) and the Python harness in `Research/Python`
+  `--set key=value`, `--telemetry`, `--curves`, `--song`, `--reference`, `--learn`) and the Python harness in `Research/Python`
   (signals, metrics, ERB-band evaluation) reproduce every number in the reports:
   `Research/Experiments/v02_validation.py` writes the validation, preset and CPU reports,
   `v02_regression.py` compares two versions of the engine in ten seconds, `v02_voices.py` measures harm and
-  catch on real speech and singing (tuning and held-out people apart), `v02_presets.py --tune` tunes
-  the presets, `spectrair_perf --profile` times the parts of the engine.
+  catch on real speech and singing (tuning and held-out people apart), `v03_validation.py` writes the v0.3
+  report from `v03_song_profile.py`, `v03_zero_latency.py`, `v03_reference.py` and `v03_learn.py`,
+  `v02_presets.py --tune` tunes the presets, `spectrair_perf --profile` times the parts of the engine.
 - Datasets are optional local copies: `SPECTRAIR_VOCALSET`, `SPECTRAIR_PTDB`.
 
 ## Project structure
 
 ```
 Source/DSP/          FFT, STFT, SIMD kernels, filters, metering, limiter, scales, fast math
-Source/Engine/       Z-SPECTRA: ZAPE, ZRCS, ZTCE, ZHRE, ZSB and the engine
+Source/Engine/       Z-SPECTRA: ZAPE, ZRCS, ZTCE, ZHRE, ZSB, ZRM, ZLS and the engine
 Source/Parameters/   parameter layout and conversion to engine settings
 Source/Plugin/       JUCE processor and editor
 Source/UI/           look and feel, controls, spectral display, preset bar
@@ -349,7 +390,9 @@ The engineering documentation is in Italian:
 
 - research: [competitive analysis](docs/research/competitive_analysis.md),
   [scientific literature](docs/research/scientific_literature.md),
-  [techniques for v0.2](<docs/research/reports/Tecniche DSP per SPECTRAIR seconda versione.md>),
+  [techniques for v0.2](<docs/research/reports/Tecniche DSP per SPECTRAIR seconda versione.md>), notes for v0.3
+  ([reference matching](<docs/research/research_notes/Riferimento e rilevazione rapida terza versione/reference_matching.md>),
+  [fast detection and settings search](<docs/research/research_notes/Riferimento e rilevazione rapida terza versione/fast_detection_and_search.md>)),
   [user pain points](docs/research/user_pain_points.md);
 - [architecture](docs/architecture/z_spectra_architecture.md),
   [technical roadmap](docs/architecture/technical_roadmap.md),
@@ -369,8 +412,13 @@ The engineering documentation is in Italian:
 - Selectivity above 50 % looks for rings and compares the notes of a melody. There it can take the tone of a snare
   for a ring (use Low Limit, as the ring presets do) and a note that a tune keeps coming back to for a resonance
   (−1.97 dB in the worst of 30 clean lines at Depth 60 %).
-- Zero Latency has no lookahead: the cuts follow the signal, and transients pass untouched. Low Latency
+- Zero Latency has no lookahead: new cuts follow the signal, and transients pass untouched. Low Latency
   has a frequency resolution of about 187 Hz above 2.5 kHz.
+- The song profile describes the song it was learned from: learn it again after a big change of the arrangement or the
+  microphone.
+- The reference match was measured with voices and noise, not with full mixes. Choose a reference of the same kind;
+  bands that would need more than 12 dB are left alone.
+- LEARN's proposals were judged with the measures it was built on, on other recordings than the ones it learned from.
 - Restore invents plausible content from the octave below the cutoff (from 4 kHz upwards); it cannot
   bring back what was lost.
 - The thresholds of the perceptual indicators come from noise reduction, loudspeaker and codec research.

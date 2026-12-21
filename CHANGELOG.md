@@ -4,6 +4,62 @@ All notable changes to ZYGOTE SPECTRAIR are documented here. Versions follow
 [Semantic Versioning](https://semver.org/); while the major version is 0 the software is in initial
 development and parameters or presets may still change.
 
+## [0.3.0] — 2026-12-21
+
+Four things that make the plug-in act sooner and more consistently: a profile of the whole song, a faster Zero Latency,
+a LEARN that tries settings on your audio, and a match with a reference recording. Sessions of v0.2 open and sound the
+same (Zero Latency cuts earlier). Numbers: [VALIDATION_v0.3.md](Research/Reports/VALIDATION_v0.3.md).
+
+### Added
+- **Song profile** (page SONG & REFERENCE): LEARN SONG while the song plays once, or learn it from its file (WAV, AIFF,
+  FLAC, OGG, MP3; also dropped on the left half of the window). Its fixed resonances, background, HF level, share of
+  voice and tonal balance are averaged over the whole song and saved in the session; **Use** switches it on.
+  - The first notes are cut too: in the first 100 ms after playback starts 124 % (gliding tone), 166 % (pink noise) and
+    82 % (synthetic voice) of the settled cut, against 1–11 % before. Resonances that show only on some notes still
+    need about half a second on each.
+  - Wherever playback starts, the cuts differ by 0.9–2.2 dB in the first 100 ms (before: 2.0–3.6 dB), and every playback
+    starts from the same state: two bounces are bit-identical.
+  - On voices it tells what stays from the formant of a held note. Twelve singers, profile from other songs of
+    theirs, resonance added: net cut on straight tones −0.56 → −0.77 dB with less change of the untouched voice
+    (−2.06 → −1.67 dB), vibrato −0.44 → −0.67, speech −0.72 → −0.79.
+- **Reference match**: LOAD REFERENCE (or drop a file on the right half of the window), **Match Amount** and **Match
+  Range**. Song and reference are measured with the same gated long-term spectrum, one correction curve is computed once
+  and held, and 29 fixed bells apply it to the output at unchanged loudness. It never follows the notes. Differences above
+  12 dB are left alone and reported; nothing is boosted where the song barely stands above its pauses or on its
+  fixed resonances. Drawn as a dashed line in the display. Voice against the same song with a known EQ: distance from
+  its balance 1.8 → 0.5–0.9 dB at 100 %.
+- **LEARN tries dozens of settings**: eight seconds are captured (pauses left out), then every candidate runs through the
+  real engine in the background, with and without four added probe resonances. Up to three proposals: **LIGHT**,
+  **NATURAL**, **FIRM** (only when it removes clearly more), each with what it removes and what it touches elsewhere;
+  their values are in the tooltips; one click applies one as one undo step. De-Ess and air still come from the rules of
+  v0.2. On read speech, learned on one recording and judged on another, the light proposal removes twice as much of an
+  added resonance.
+- **Zero Latency reacts sooner**: what past notes have shown about a place stays in the filters between notes, and a
+  short second analysis (1024 samples) reports strong new resonances until the long one has caught up. A note after a
+  pause: −1.78 instead of −0.17 dB at a 3 kHz resonance in its first 10 ms; a partial that rises by 20 dB is cut by more
+  than 4 dB after 20 ms (before: nothing until 25 ms). With a song profile the filters are in place before the first
+  sample. On voices never used for tuning it misses 5.1–8.1 % of Balanced's cut (before 7.5–12.3 %).
+- Three parameters: Use Song Profile, Match Amount, Match Range (94 in all); like quality and limiter they are not part of
+  presets and A/B.
+- Offline renderer: `--song`, `--song-dump`, `--song-load`, `--reference`, `--match`, `--match-dump`, `--learn`.
+- Research: notes on reference matching and on fast detection and settings search; experiments
+  `v03_song_profile.py`, `v03_zero_latency.py`, `v03_reference.py`, `v03_learn.py` and the report `v03_validation.py`.
+
+### Changed
+- Zero Latency analyses in steps of 256 samples (the long analysis still every 512) and needs 5.1 % of a core instead of
+  3.6 % in the typical case. On voices its net cut grows by 4–40 % and its change of an untouched recording by up to 0.21 dB
+  in the worst band.
+- LEARN offers proposals instead of one suggestion; Depth and Sensitivity now come from the search.
+
+### Fixed
+- The A/B settings were lost when the plug-in window was closed, although the v0.2 notes said they were kept: the
+  window used a copy of them.
+- After digital silence the noise floor estimate fell to −200 dB, and for minutes hiss passed for programme and was
+  given air.
+
+### Corrected claims
+- v0.2 "A/B settings survive closing the window": they did not (fixed above).
+
 ## [0.2.0] — 2026-12-21
 
 Bass, wide resonances, rings and body resonances; tracked formants; a masking model; bands in the display;

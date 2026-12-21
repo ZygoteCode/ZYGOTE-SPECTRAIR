@@ -1,0 +1,332 @@
+{
+ "tone +12 dB Q15 3k, default": {
+  "at": -4.224119905185603
+ },
+ "tone +12 dB Q15 3k, strong": {
+  "at": -8.784274787398232
+ },
+ "tone clean, strong": {
+  "worst": -4.5624105666774994e-06
+ },
+ "tone +8 dB Q3 5k, Detail 0": {
+  "at": -5.928259272966159
+ },
+ "pink +12 dB Q15 3k, default": {
+  "at": -2.3274053338510576,
+  "elsewhere": -0.0032101133250428404
+ },
+ "pink +12 dB Q15 3k, strong": {
+  "at": -4.4490587622366995,
+  "elsewhere": -0.009670409306341554
+ },
+ "pink clean, strong": {
+  "worst": -0.009669255176383729
+ },
+ "synthetic voice clean, vocal": {
+  "median": -0.008371774343344462,
+  "worst": -0.39343120610299565
+ },
+ "synthetic voice clean, hybrid": {
+  "median": -0.015133023771523924,
+  "worst": -1.1109659704553891
+ },
+ "synthetic voice +10 dB Q12 1300, default": {
+  "at": -0.16102903643420774,
+  "elsewhere": -0.538893950372966
+ },
+ "synthetic voice +10 dB Q12 1300, strong": {
+  "at": -0.5517670154641294,
+  "elsewhere": -1.298835429664262
+ },
+ "synthetic voice +10 dB Q12 2000, default": {
+  "at": -0.2986511284977027,
+  "elsewhere": -0.5422897065643042
+ },
+ "synthetic voice +10 dB Q12 2000, strong": {
+  "at": -0.9192258790802548,
+  "elsewhere": -1.2957763573633372
+ },
+ "synthetic voice +10 dB Q12 3500, default": {
+  "at": -2.9382546342728695,
+  "elsewhere": -0.5365472009195074
+ },
+ "synthetic voice +10 dB Q12 3500, strong": {
+  "at": -4.336357117850225,
+  "elsewhere": -0.9811778972792311
+ },
+ "real voice spoken female1 clean": {
+  "median": -0.04737740835517101,
+  "worst": -0.3118557659886134
+ },
+ "real voice spoken female1 +10 dB Q12 400": {
+  "at": -0.27170029733779444,
+  "elsewhere": -0.31156966495838034
+ },
+ "real voice spoken female1 +10 dB Q12 700": {
+  "at": -0.608323269081481,
+  "elsewhere": -0.3117125457619965
+ },
+ "real voice spoken female1 +10 dB Q12 1500": {
+  "at": -0.32835116772782413,
+  "elsewhere": -0.3117961040562687
+ },
+ "real voice spoken female1 +10 dB Q12 3000": {
+  "at": -1.5691029931839005,
+  "elsewhere": -0.3046670727105756
+ },
+ "real voice sung female1 clean": {
+  "median": -0.07390500531507938,
+  "worst": -1.519289413784494
+ },
+ "real voice sung female1 +10 dB Q12 400": {
+  "at": -0.007818095399517944,
+  "elsewhere": -1.5160395313286095
+ },
+ "real voice sung female1 +10 dB Q12 700": {
+  "at": -1.1672190591763183,
+  "elsewhere": -1.5188765452700856
+ },
+ "real voice sung female1 +10 dB Q12 1500": {
+  "at": -0.2980207789858298,
+  "elsewhere": -1.5174079509570704
+ },
+ "real voice sung female1 +10 dB Q12 3000": {
+  "at": -2.786993859659063,
+  "elsewhere": -1.4711198548343112
+ },
+ "real voice spoken female4 clean": {
+  "median": -0.06628261294400684,
+  "worst": -0.8554492913503946
+ },
+ "real voice spoken female4 +10 dB Q12 400": {
+  "at": -0.21969457173210216,
+  "elsewhere": -0.8542788702856612
+ },
+ "real voice spoken female4 +10 dB Q12 700": {
+  "at": -0.5506833803883779,
+  "elsewhere": -0.8579906958462207
+ },
+ "real voice spoken female4 +10 dB Q12 1500": {
+  "at": -1.1362126313999923,
+  "elsewhere": -0.8562540620531411
+ },
+ "real voice spoken female4 +10 dB Q12 3000": {
+  "at": -3.118541333378751,
+  "elsewhere": -0.7377178364581027
+ },
+ "real voice sung female4 clean": {
+  "median": -0.10659835783525184,
+  "worst": -1.6908859614012703
+ },
+ "real voice sung female4 +10 dB Q12 400": {
+  "at": -0.005077589203445143,
+  "elsewhere": -1.6901861529920215
+ },
+ "real voice sung female4 +10 dB Q12 700": {
+  "at": -0.021051768627135203,
+  "elsewhere": -1.6960798937148107
+ },
+ "real voice sung female4 +10 dB Q12 1500": {
+  "at": -0.203934596716973,
+  "elsewhere": -1.6896860856356692
+ },
+ "real voice sung female4 +10 dB Q12 3000": {
+  "at": -0.362484331154306,
+  "elsewhere": -1.6838098042105103
+ },
+ "real voice spoken female7 clean": {
+  "median": -0.01865019496105802,
+  "worst": -0.1883899443330801
+ },
+ "real voice spoken female7 +10 dB Q12 400": {
+  "at": -0.0007740907165381117,
+  "elsewhere": -0.18837409938589111
+ },
+ "real voice spoken female7 +10 dB Q12 700": {
+  "at": -0.17788206128039263,
+  "elsewhere": -0.1885836831321157
+ },
+ "real voice spoken female7 +10 dB Q12 1500": {
+  "at": -0.147816961606118,
+  "elsewhere": -0.18948036082927722
+ },
+ "real voice spoken female7 +10 dB Q12 3000": {
+  "at": -0.775171724210864,
+  "elsewhere": -0.16210412560571363
+ },
+ "real voice sung female7 clean": {
+  "median": -0.05086491354900868,
+  "worst": -1.8035614204920023
+ },
+ "real voice sung female7 +10 dB Q12 400": {
+  "at": -0.00010739886727151315,
+  "elsewhere": -1.8019084228120583
+ },
+ "real voice sung female7 +10 dB Q12 700": {
+  "at": -0.06135255195121303,
+  "elsewhere": -1.8050980454135086
+ },
+ "real voice sung female7 +10 dB Q12 1500": {
+  "at": -0.16331432935145074,
+  "elsewhere": -1.7993016310129475
+ },
+ "real voice sung female7 +10 dB Q12 3000": {
+  "at": -3.9871411552075706,
+  "elsewhere": -1.4032824355733293
+ },
+ "real voice spoken male2 clean": {
+  "median": -0.03057889044869988,
+  "worst": -0.7148445018704095
+ },
+ "real voice spoken male2 +10 dB Q12 400": {
+  "at": -1.5341095944582364,
+  "elsewhere": -0.24990163034972035
+ },
+ "real voice spoken male2 +10 dB Q12 700": {
+  "at": -0.24492097138644198,
+  "elsewhere": -0.7063852271569431
+ },
+ "real voice spoken male2 +10 dB Q12 1500": {
+  "at": -0.976875152054486,
+  "elsewhere": -0.6941338595848059
+ },
+ "real voice spoken male2 +10 dB Q12 3000": {
+  "at": -0.7395355995620498,
+  "elsewhere": -0.7131137560128344
+ },
+ "real voice sung male2 clean": {
+  "median": -0.07637882110700156,
+  "worst": -0.8169301447359736
+ },
+ "real voice sung male2 +10 dB Q12 400": {
+  "at": -0.5714259816253993,
+  "elsewhere": -0.8172360852717446
+ },
+ "real voice sung male2 +10 dB Q12 700": {
+  "at": -0.21878256839621102,
+  "elsewhere": -0.8172207992928477
+ },
+ "real voice sung male2 +10 dB Q12 1500": {
+  "at": -0.9023970026041965,
+  "elsewhere": -0.8149234074180924
+ },
+ "real voice sung male2 +10 dB Q12 3000": {
+  "at": -0.58884867286082,
+  "elsewhere": -0.781781558087181
+ },
+ "real voice spoken male5 clean": {
+  "median": -0.053041344249558975,
+  "worst": -0.587000990860707
+ },
+ "real voice spoken male5 +10 dB Q12 400": {
+  "at": -0.40553602691680624,
+  "elsewhere": -0.5869582070626098
+ },
+ "real voice spoken male5 +10 dB Q12 700": {
+  "at": -0.6752410836502563,
+  "elsewhere": -0.5869564857490692
+ },
+ "real voice spoken male5 +10 dB Q12 1500": {
+  "at": -1.4436881009338904,
+  "elsewhere": -0.5825650630608656
+ },
+ "real voice spoken male5 +10 dB Q12 3000": {
+  "at": -0.10776253359499677,
+  "elsewhere": -0.586878954147509
+ },
+ "real voice sung male5 clean": {
+  "median": -0.23039779872918054,
+  "worst": -2.313338354398004
+ },
+ "real voice sung male5 +10 dB Q12 400": {
+  "at": -0.026424857021588366,
+  "elsewhere": -2.313483721763597
+ },
+ "real voice sung male5 +10 dB Q12 700": {
+  "at": -0.31040933488643674,
+  "elsewhere": -2.313389202358878
+ },
+ "real voice sung male5 +10 dB Q12 1500": {
+  "at": -1.1646331313224891,
+  "elsewhere": -2.311632830240373
+ },
+ "real voice sung male5 +10 dB Q12 3000": {
+  "at": -0.6963677120706073,
+  "elsewhere": -2.295130793582068
+ },
+ "real voice spoken male9 clean": {
+  "median": -0.04066488525347012,
+  "worst": -0.9493700359872506
+ },
+ "real voice spoken male9 +10 dB Q12 400": {
+  "at": -0.3901456547405999,
+  "elsewhere": -0.9492104605872029
+ },
+ "real voice spoken male9 +10 dB Q12 700": {
+  "at": -0.2503843821024816,
+  "elsewhere": -0.9494302078895487
+ },
+ "real voice spoken male9 +10 dB Q12 1500": {
+  "at": -0.061664551705359116,
+  "elsewhere": -0.949388321421381
+ },
+ "real voice spoken male9 +10 dB Q12 3000": {
+  "at": -0.13717924022640915,
+  "elsewhere": -0.9487984522063115
+ },
+ "real voice sung male9 clean": {
+  "median": -0.10128994319248719,
+  "worst": -1.2781447568658377
+ },
+ "real voice sung male9 +10 dB Q12 400": {
+  "at": -0.0019089532283054211,
+  "elsewhere": -1.2783126521969637
+ },
+ "real voice sung male9 +10 dB Q12 700": {
+  "at": -0.1042642560380358,
+  "elsewhere": -1.2779859936973441
+ },
+ "real voice sung male9 +10 dB Q12 1500": {
+  "at": -0.31403523958602975,
+  "elsewhere": -1.278463867789477
+ },
+ "real voice sung male9 +10 dB Q12 3000": {
+  "at": -1.0039909754495504,
+  "elsewhere": -1.2776699184098321
+ },
+ "bass +9 dB Q8 220": {
+  "at": -3.585744846549204,
+  "165 Hz": -0.23161390356256106,
+  "275 Hz": -0.41179351971209854
+ },
+ "bass clean": {
+  "worst": -1.805370835938902e-06
+ },
+ "weak resonance 2.7k, masked by a loud band": {
+  "at": -9.003867663892606e-06
+ },
+ "weak resonance 2.7k, alone": {
+  "at": -3.6775146811637516
+ },
+ "drum ring 900": {
+  "at": -2.2317187806285226
+ },
+ "drums without ring": {
+  "worst": -2.6917374182657987
+ },
+ "drum loop clean, default": {
+  "worst": -0.08185264819513094
+ },
+ "tone with noise bursts, fundamental": {
+  "worst": -0.06943624372093637
+ },
+ "flute 880 clean": {
+  "worst": -1.8196192890229668e-06
+ },
+ "flute 660 with loud breath": {
+  "worst": -1.4951061451995429e-05
+ },
+ "sine 1 kHz": {
+  "worst": -1.4865290154375543e-06
+ }
+}
