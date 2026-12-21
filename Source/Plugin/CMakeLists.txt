@@ -21,6 +21,7 @@ target_sources(spectrair_plugin_shared INTERFACE
     "${SRC}/Parameters/ParameterLayout.cpp"
     "${SRC}/Presets/PresetManager.cpp"
     "${SRC}/UI/PresetBar.cpp"
+    "${SRC}/UI/PresetBrowser.cpp"
     "${SRC}/UI/ZygoteLookAndFeel.cpp"
     "${SRC}/UI/Controls.cpp"
     "${SRC}/UI/SpectrumDisplay.cpp"

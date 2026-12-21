@@ -5,6 +5,7 @@
 #include "Parameters/ParameterLayout.h"
 #include "Plugin/DisplayData.h"
 #include "Presets/PresetManager.h"
+#include "Presets/SettingsSlots.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -20,6 +21,9 @@ struct MeterState
     std::atomic<float> transient {}, sibilance {};
     std::atomic<int> latencySamples { 0 }, fftSize { 0 }, numChannels { 2 };
     std::atomic<bool> sidechainConnected { false };
+    /** LUFS of input (0) and output (1): momentary, short-term, integrated. */
+    std::atomic<float> momentary[2] { -120.0f, -120.0f }, shortTerm[2] { -120.0f, -120.0f }, integrated[2] { -120.0f, -120.0f };
+    std::atomic<float> limiterGainDb { 0.0f }, detectedCutoffHz { 0.0f }, voiceConfidence { 0.0f };
 
     static void raise (std::atomic<float>& a, float v) noexcept
     {
@@ -65,16 +69,32 @@ public:
     MeterState& getMeters() noexcept { return meters; }
     /** GUI thread: copies the newest spectrum frame if there is one. */
     bool readDisplay (DisplayFrame& out) noexcept { return display.read (out); }
+    /** Applies a changed quality mode or limiter, which need new buffers and change the latency (message
+        thread; called by a 10 Hz timer, public for tests). */
+    void updateSetup();
+    /** LEARN (message thread): listens to the next seconds of programme, then proposes settings. */
+    void startLearn (double seconds = 8.0);
+    void cancelLearn() { engine.learn().cancel(); }
+    [[nodiscard]] bool isLearning() { return engine.learn().running(); }
+    [[nodiscard]] double learnProgress() { return engine.learn().progress(); }
+    /** The proposal, valid once learning has finished; taking it ends the learning. */
+    [[nodiscard]] LearnSuggestion takeLearnSuggestion();
+    void applyLearnSuggestion (const LearnSuggestion& s);
+    /** Restarts the integrated loudness of both meters at the next block. */
+    void resetLoudness() noexcept { loudnessResetRequested.store (true); }
+
     /** Created on first use, on the message thread (reads preset files). */
     presets::PresetManager& getPresetManager();
+    /** The A/B settings: kept here so that they survive closing the window. */
+    presets::SettingsSlots& getSlots() noexcept { return slots; }
 
 protected:
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
 
 private:
-    void timerCallback() override;
+    void timerCallback() override { updateSetup(); }
     void publishDisplay() noexcept;
-    void applyQuality (QualityMode q);
+    void applyQuality (QualityMode q, LimiterMode limiter);
     void processBypassDelay (juce::AudioBuffer<float>& main, int numChannels, int numSamples) noexcept;
 
     juce::UndoManager undoManager { 30000, 30 };
@@ -87,10 +107,12 @@ private:
     DelayLine bypassDelay;
     juce::AudioParameterBool* bypassParameter = nullptr;
     std::unique_ptr<presets::PresetManager> presetManager;
+    presets::SettingsSlots slots { *this };
     double preparedRate = 0.0;
     int preparedBlock = 0, preparedChannels = 2;
     long long lastDisplayFrame = -1;
     float bypassMix = 0.0f; // 0 = processed, 1 = bypassed (click-free ramp)
     bool hostBypassedLastBlock = false;
+    std::atomic<bool> loudnessResetRequested { false };
 };
 } // namespace spectrair

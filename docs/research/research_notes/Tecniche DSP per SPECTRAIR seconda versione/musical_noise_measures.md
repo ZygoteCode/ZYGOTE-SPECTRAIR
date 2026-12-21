@@ -104,7 +104,6 @@ The values below were checked against the arXiv PDF, figures included — [PDF](
 
 ### Gaps
 - Exact A-weighting implementation (per-bin A-weight curve in dB added to 10*log10 power? any spectral power offset?) not stated in the rendered text; the dB conversion formula is described in words only.
-- Values of the baselines and of APS on the two tests are only in the figures, so they could not be read from the HTML.
 - No official code for Delta-kurt-PI was found in the paper.
 
 ## Q3. Other objective musical-noise / artefact measures and their limits

@@ -168,6 +168,17 @@ def build_cases(extra):
     add("drum ring 900", ringing, ds, lambda y: {"at": at(band_change(ringing, y), 900)}, stereo=True)
     add("drums without ring", dry, ds, lambda y: {"worst": worst(band_change(dry, y))}, stereo=True)
 
+    loop = S.drum_loop(8.0, FS, seed=2).audio
+    add("drum loop clean, default", loop, {"mode": "hybrid"}, lambda y: {"worst": worst(band_change(loop, y))}, stereo=True)
+
+    # A 180 Hz voice-like tone with a noise burst every 1.1 s: the noise fills the empty region below the
+    # fundamental for moments, which must not make the fundamental look like a bump.
+    bursts = S.harmonic_tone(180, 6.0, FS, slope_db_oct=-6, amp=0.12, vibrato_hz=5, vibrato_cents=7)
+    t = np.arange(len(bursts)) / FS
+    bursts = bursts + np.where(np.mod(t, 1.1) < 0.09, 0.08 * np.random.default_rng(7).uniform(-1, 1, len(t)), 0.0)
+    add("tone with noise bursts, fundamental", bursts, {"mode": "hybrid", "depth": 0.7, "sensitivity": 0.6},
+        lambda y: {"worst": worst(partial_change(bursts, y, [180.0, 360.0, 540.0]))})
+
     flute = S.harmonic_tone(880, 4.0, FS, slope_db_oct=-12, amp=0.3, vibrato_hz=5, vibrato_cents=15) + 10 ** (-50 / 20) * 0.3 * S.pink_noise(4.0, FS, seed=4)
     add("flute 880 clean", flute, {"mode": "hybrid"}, lambda y: {"worst": worst(partial_change(flute, y, [880.0 * k for k in range(1, 8)]))})
     breathy = S.harmonic_tone(660, 4.0, FS, slope_db_oct=-14, amp=0.3, vibrato_hz=5, vibrato_cents=15) + 10 ** (-36 / 20) * 0.3 * S.pink_noise(4.0, FS, seed=5)

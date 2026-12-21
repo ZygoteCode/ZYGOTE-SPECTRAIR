@@ -2,7 +2,7 @@
 // material (harmonic voice-like tone with a resonance, sibilant bursts), so the interface can be
 // reviewed without a host.
 //
-//   spectrair_ui_snapshot <out.png> [width height [page 0..4]]
+//   spectrair_ui_snapshot <out.png> [width height [page 0..5 [bands|history|browser|safe ...]]]
 
 #include "Plugin/PluginEditor.h"
 #include "Plugin/PluginProcessor.h"
@@ -13,13 +13,16 @@ int main (int argc, char** argv)
 {
     if (argc < 2)
     {
-        std::printf ("usage: spectrair_ui_snapshot <out.png> [width height [page]]\n");
+        std::printf ("usage: spectrair_ui_snapshot <out.png> [width height [page [bands|history|browser|safe ...]]]\n");
         return 2;
     }
     const juce::File out (juce::File::getCurrentWorkingDirectory().getChildFile (argv[1]));
     const int width = argc >= 4 ? std::atoi (argv[2]) : spectrair::SpectrairEditor::kWidth;
     const int height = argc >= 4 ? std::atoi (argv[3]) : spectrair::SpectrairEditor::kHeight;
     const int page = argc >= 5 ? std::atoi (argv[4]) : 0;
+    juce::StringArray options;
+    for (int i = 5; i < argc; ++i)
+        options.add (argv[i]);
 
     juce::ScopedJuceInitialiser_GUI juceInit;
     spectrair::SpectrairProcessor processor;
@@ -33,6 +36,20 @@ int main (int argc, char** argv)
     set (id::midAir, 0.45f);
     set (id::highAir, 0.5f);
     set (id::density, 0.35f);
+    if (options.contains ("bands"))
+    {
+        using P = spectrair::params::BandParameter;
+        auto band = [&set] (int b, float hz, float sens, float width) {
+            const auto at = [b] (P p) { return spectrair::params::bandId (b, p); };
+            set (at (P::On).toRawUTF8(), 1.0f);
+            set (at (P::Hz).toRawUTF8(), hz);
+            set (at (P::Sens).toRawUTF8(), sens);
+            set (at (P::Width).toRawUTF8(), width);
+        };
+        band (0, 220.0f, -5.0f, 1.2f);
+        band (3, 3200.0f, 6.0f, 0.8f);
+        band (5, 9000.0f, 3.0f, 0.6f);
+    }
     const double fs = 48000.0;
     const int block = 480;
     processor.setPlayConfigDetails (2, 2, fs, block);
@@ -44,6 +61,10 @@ int main (int argc, char** argv)
         return 1;
     editor->setSize (width, height);
     editor->showPage (page);
+    if (options.contains ("history")) editor->showHistory (true);
+    if (options.contains ("safe")) spectrair::ui::colours::setColourBlindSafe (true);
+    if (options.contains ("bands")) editor->selectBand (3);
+    if (options.contains ("browser")) editor->openPresetBrowser();
 
     // About 4 s: a 180 Hz harmonic tone (1/k) through a +10 dB resonance at 3.2 kHz, syllabic
     // envelope, sibilant noise bursts.

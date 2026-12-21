@@ -14,7 +14,7 @@ PresetBar::PresetBar (presets::PresetManager& m, juce::AudioProcessorValueTreeSt
     }
     prevButton.setTooltip ("Previous preset");
     nextButton.setTooltip ("Next preset");
-    nameButton.setTooltip ("Browse presets by category");
+    nameButton.setTooltip ("Browse, search and compare presets");
     favButton.setTooltip ("Add or remove the current preset from favourites");
     saveButton.setTooltip ("Save the current settings as a user preset");
     moreButton.setTooltip ("Rename, duplicate, delete, show the preset folder");
@@ -24,7 +24,7 @@ PresetBar::PresetBar (presets::PresetManager& m, juce::AudioProcessorValueTreeSt
 
     prevButton.onClick = [this] { if (manager.loadNext (-1)) snapshotValues(); update(); };
     nextButton.onClick = [this] { if (manager.loadNext (+1)) snapshotValues(); update(); };
-    nameButton.onClick = [this] { showPresetMenu(); };
+    nameButton.onClick = [this] { if (onBrowse) onBrowse(); else showPresetMenu(); };
     favButton.onClick = [this] {
         manager.toggleFavourite (manager.getCurrentIndex());
         update();
@@ -45,9 +45,10 @@ PresetBar::PresetBar (presets::PresetManager& m, juce::AudioProcessorValueTreeSt
 
 void PresetBar::snapshotValues()
 {
-    loadedValues.clear();
-    for (auto* p : state.processor.getParameters())
-        loadedValues.push_back (p->getValue());
+    loadedValues = manager.valuesOf (manager.getCurrentIndex());
+    if (loadedValues.empty()) // no such preset here (pasted settings, a deleted preset): what is set now
+        for (auto* p : state.processor.getParameters())
+            loadedValues.push_back (p->getValue());
 }
 
 bool PresetBar::valuesChanged() const
@@ -58,7 +59,7 @@ bool PresetBar::valuesChanged() const
     for (int i = 0; i < params.size(); ++i)
     {
         auto* ranged = dynamic_cast<juce::RangedAudioParameter*> (params[i]);
-        if (ranged != nullptr && ranged->getParameterID() == params::id::bypass)
+        if (ranged != nullptr && params::isExcludedFromPresets (ranged->getParameterID()))
             continue;
         if (std::abs (params[i]->getValue() - loadedValues[(size_t) i]) > 1.0e-4f)
             return true;

@@ -2,8 +2,14 @@
 
 namespace spectrair::ui
 {
-Knob::Knob (juce::AudioProcessorValueTreeState& state, const char* parameterId, const juce::String& name,
-            juce::Colour accent, const juce::String& tooltip)
+void Knob::refreshColours()
+{
+    slider.setColour (juce::Slider::rotarySliderFillColourId, accentSource);
+}
+
+Knob::Knob (juce::AudioProcessorValueTreeState& state, const juce::String& parameterId, const juce::String& name,
+            const juce::Colour& accent, const juce::String& tooltip)
+    : accentSource (accent)
 {
     label.setText (name.toUpperCase(), juce::dontSendNotification);
     label.setJustificationType (juce::Justification::centred);
@@ -38,7 +44,7 @@ void Knob::resized()
 }
 
 //==================================================================================================
-Toggle::Toggle (juce::AudioProcessorValueTreeState& state, const char* parameterId, const juce::String& text,
+Toggle::Toggle (juce::AudioProcessorValueTreeState& state, const juce::String& parameterId, const juce::String& text,
                 const juce::String& tooltip)
 {
     button.setButtonText (text);

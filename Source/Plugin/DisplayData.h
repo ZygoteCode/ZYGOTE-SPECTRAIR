@@ -9,8 +9,12 @@ namespace spectrair
 /** Spectrum display frame published by the audio thread for the GUI (log-spaced points, 20 Hz - 20 kHz). */
 struct DisplayFrame
 {
-    static constexpr int kPoints = 192;
+    static constexpr int kPoints = 384, kMarkers = 6;
     std::array<float, kPoints> inputDb {}, outputDb {}, reductionDb {}, enhanceDb {};
+    /** The strongest resonances being cut now: exact frequency and cut (dB), strongest first. */
+    struct Marker { float hz = 0.0f, cutDb = 0.0f; };
+    std::array<Marker, kMarkers> markers {};
+    int numMarkers = 0;
     float lowHz = 80.0f, highHz = 18000.0f;
     bool valid = false;
 

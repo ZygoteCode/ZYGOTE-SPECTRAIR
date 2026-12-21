@@ -3,13 +3,17 @@
 #include "DSP/Analysis/StftProcessor.h"
 #include "DSP/Core/DelayLine.h"
 #include "DSP/Core/Fft.h"
+#include "DSP/Dynamics/TruePeakLimiter.h"
 #include "DSP/Filtering/Biquad.h"
+#include "DSP/Metering/Loudness.h"
 #include "Engine/EngineSettings.h"
+#include "Engine/LearnCollector.h"
 #include "Engine/ZAPE/FormantTracker.h"
 #include "Engine/ZAPE/MaskingModel.h"
 #include "Engine/ZAPE/SpectralAnalyzer.h"
 #include "Engine/ZHRE/BandRestorer.h"
 #include "Engine/ZHRE/HarmonicExciter.h"
+#include "Engine/ZRCS/BandCurves.h"
 #include "Engine/ZTCE/GainSmoother.h"
 
 #include <array>
@@ -45,7 +49,7 @@ class SpectrairEngine final : private StftProcessor::Client
 public:
     static constexpr int kMaxChannels = 2;
 
-    void prepare (double sampleRate, int maxBlockSize, int numChannels, QualityMode quality);
+    void prepare (double sampleRate, int maxBlockSize, int numChannels, QualityMode quality, LimiterMode limiter = LimiterMode::Off);
     void reset() noexcept;
 
     /** Settings are copied on the audio thread before each block (quality changes need prepare()). */
@@ -56,6 +60,7 @@ public:
 
     [[nodiscard]] int latencySamples() const noexcept { return latency; }
     [[nodiscard]] QualityMode preparedQuality() const noexcept { return quality; }
+    [[nodiscard]] LimiterMode preparedLimiter() const noexcept { return limiterMode; }
     [[nodiscard]] int fftSize() const noexcept { return stft.fftSize(); }
     [[nodiscard]] int hopSize() const noexcept { return stft.hopSize(); }
     [[nodiscard]] const FrameTelemetry& telemetry() const noexcept { return tel; }
@@ -69,10 +74,21 @@ public:
     [[nodiscard]] int numBins() const noexcept { return stft.numBins(); }
     /** Diagnostics (research tools, tests): the linked analysis and the target reduction of channel 0. */
     [[nodiscard]] const SpectralAnalyzer& linkedAnalysis() const noexcept { return analyzerLinked; }
+    /** The long low-band analyser (below about 500-2500 Hz, by quality). */
+    [[nodiscard]] const SpectralAnalyzer& lowBandAnalysis() const noexcept { return analyzerLow; }
     [[nodiscard]] const float* targetReductionDb() const noexcept { return targetReduction[0].data(); }
     [[nodiscard]] const FormantTracker& formantTracker() const noexcept { return formants; }
     [[nodiscard]] const BandRestorer& bandRestorer() const noexcept { return restorer; }
     [[nodiscard]] double sampleRate() const noexcept { return fs; }
+
+    /** Loudness of the input (delayed like the output) and of the output, after the limiter. */
+    [[nodiscard]] const LoudnessMeter& inputLoudness() const noexcept { return meterIn; }
+    [[nodiscard]] const LoudnessMeter& outputLoudness() const noexcept { return meterOut; }
+    void resetLoudness() noexcept { meterIn.reset(); meterOut.reset(); }
+    /** Gain of the output limiter now (1: idle). */
+    [[nodiscard]] float limiterGain() const noexcept { return limiterMode == LimiterMode::TruePeak ? limiter.currentGain() : 1.0f; }
+    /** LEARN: start on any thread; collect runs on the audio thread; read the suggestion once finished(). */
+    [[nodiscard]] LearnCollector& learn() noexcept { return learnCollector; }
 
     /** FFT order and overlap of a quality mode at a sample rate (sizes scale with the rate). */
     static void qualityGeometry (QualityMode q, double sampleRate, int& fftOrder, int& overlap) noexcept;
@@ -117,6 +133,14 @@ private:
     std::vector<float> scMono;                      // filtered mono sidechain of the current block
     std::vector<std::vector<float>> dryBuffer;
     bool sidechainActive = false;
+
+    BandCurves curves, curvesLow;                    // user bands and tilted Max Cut, main and long analysis
+    std::array<KWeighting, 2> kDry, kWet;            // loudness-based gain match
+    LoudnessMeter meterIn, meterOut;
+    TruePeakLimiter limiter;
+    LimiterMode limiterMode = LimiterMode::Off;
+    LearnCollector learnCollector;
+    std::array<double, kMaxChannels> airChannel { 1.0, 1.0 }; // M/S balance of the generated harmonics
 
     // Frame-level coordination results.
     double lambdaR = 1.0, lambdaE = 1.0, exciterGainTarget = 0.0, exciterGain = 0.0, airScale = 0.0;

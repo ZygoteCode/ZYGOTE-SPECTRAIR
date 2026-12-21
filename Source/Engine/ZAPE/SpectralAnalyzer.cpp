@@ -17,6 +17,7 @@ constexpr int kMinNeighbours = 2;
 // between input levels and is a source of frame-to-frame flicker). Weaker peaks are valley noise or
 // window side lobes, not partials.
 constexpr double kFloorRiseDbPerS = 1.0;
+constexpr double kBumpTauS = 2.5; // memory of the long-term bump detector, in seconds of programme
 } // namespace
 
 void SpectralAnalyzer::prepare (const Config& c)
@@ -77,12 +78,14 @@ void SpectralAnalyzer::prepare (const Config& c)
 
     gridZ0 = std::max (1.0, (double) erbNum[1]);
     gridSize = std::max (1, (int) std::floor (((double) erbNum[(std::size_t) bins - 1] - gridZ0) / kGridStepErb) + 1);
-    for (auto* v : { &gridEnv, &gridWide, &gridStatic, &gridWeight, &gridLtas, &gridLtasWeight })
+    for (auto* v : { &gridEnv, &gridWeight })
         v->assign ((std::size_t) gridSize, 0.0f);
-    gridBin.assign ((std::size_t) gridSize, 0);
-    for (int g = 0; g < gridSize; ++g)
-        gridBin[(std::size_t) g] = std::clamp ((int) std::lround (erb::hzFromNumber (gridZ0 + g * kGridStepErb) / df), 0, bins - 1);
-    aLtas = onePoleCoefficient (2.5, frameRate);
+    narrowScale.inner = 4;  narrowScale.outer = 12; // 1-3 ERB: fixed resonances of any width up to ~2 ERB
+    wideScale.inner = 8;    wideScale.outer = 24;   // 2-6 ERB: wide resonances (opt-in through Detail)
+    for (auto* b : { &narrowScale, &wideScale })
+        for (auto* v : { &b->both, &b->left, &b->right, &b->seen, &b->coverage, &b->bump })
+            v->assign ((std::size_t) gridSize, 0.0f);
+    bumpMemory = (float) (kBumpTauS * frameRate);
     for (auto* v : { &gS0, &gS1, &gS2, &gT0, &gT1 })
         v->assign ((std::size_t) gridSize + 1, 0.0);
     excessWide.assign ((std::size_t) bins, 0.0f);
@@ -103,9 +106,9 @@ void SpectralAnalyzer::reset() noexcept
     std::fill (excessWidePers.begin(), excessWidePers.end(), 0.0f);
     std::fill (excessStatic.begin(), excessStatic.end(), 0.0f);
     std::fill (excessStaticPers.begin(), excessStaticPers.end(), 0.0f);
-    std::fill (gridLtas.begin(), gridLtas.end(), 0.0f);
-    std::fill (gridLtasWeight.begin(), gridLtasWeight.end(), 0.0f);
-    ltasStarted = false;
+    for (auto* b : { &narrowScale, &wideScale })
+        for (auto* v : { &b->both, &b->left, &b->right, &b->seen, &b->coverage, &b->bump })
+            std::fill (v->begin(), v->end(), 0.0f);
     std::fill (tonal.begin(), tonal.end(), 0.0f);
     std::fill (floor.begin(), floor.end(), -120.0f);
     std::fill (bandDb.begin(), bandDb.end(), -120.0f);
@@ -237,10 +240,10 @@ void SpectralAnalyzer::computeExcess (double detail) noexcept
 
 void SpectralAnalyzer::computeWideExcess() noexcept
 {
-    // Envelope of the reliable peaks, linear in dB between neighbouring peaks along the ERB axis. Only
-    // peaks within 30 dB of the strongest peak within +-3 ERB describe it: the noise floor between the
-    // sparse partials of a flute or a high voice must not turn every partial into a "bump" (the same
-    // level-similarity rule as the neighbour line of the instantaneous excess).
+    // Envelope of the reliable peaks, linear in dB between neighbouring peaks along the ERB axis. Only peaks
+    // that carry programme and lie within 30 dB of the strongest peak within +-3 ERB describe it: the noise
+    // floor between the sparse partials of a flute or a high voice must not turn every partial into a "bump"
+    // (the same level-similarity rule as the neighbour line of the instantaneous excess).
     int nP = 0, w0 = 0, w1 = 0;
     for (int i = 0; i < numPeaks; ++i)
     {
@@ -250,25 +253,26 @@ void SpectralAnalyzer::computeWideExcess() noexcept
         float strongest = peakLevel[(std::size_t) i];
         for (int j = w0; j < w1; ++j)
             strongest = std::max (strongest, peakLevel[(std::size_t) j]);
-        if (peakQuality[(std::size_t) i] >= 0.5f && peakLevel[(std::size_t) i] > strongest - 30.0f)
+        if (peakQuality[(std::size_t) i] >= 0.5f && peakLevel[(std::size_t) i] > strongest - 30.0f
+            && presenceValue[(std::size_t) peaks[(std::size_t) i]] >= 0.5f)
             envPeaks[(std::size_t) nP++] = i;
     }
     if (nP >= 3)
-        updateEnvelopeAverage (nP);
-    if (! ltasStarted)
-        return;
-    gS0[0] = gS1[0] = gS2[0] = gT0[0] = gT1[0] = 0.0;
-    for (int g = 0; g < gridSize; ++g)
     {
-        const double w = gridLtasWeight[(std::size_t) g], x = g, y = gridLtas[(std::size_t) g];
-        gS0[(std::size_t) g + 1] = gS0[(std::size_t) g] + w;
-        gS1[(std::size_t) g + 1] = gS1[(std::size_t) g] + w * x;
-        gS2[(std::size_t) g + 1] = gS2[(std::size_t) g] + w * x * x;
-        gT0[(std::size_t) g + 1] = gT0[(std::size_t) g] + w * y;
-        gT1[(std::size_t) g + 1] = gT1[(std::size_t) g] + w * x * y;
+        frameEnvelope (nP);
+        gS0[0] = gS1[0] = gS2[0] = gT0[0] = gT1[0] = 0.0;
+        for (int g = 0; g < gridSize; ++g)
+        {
+            const double w = gridWeight[(std::size_t) g], x = g, y = gridEnv[(std::size_t) g];
+            gS0[(std::size_t) g + 1] = gS0[(std::size_t) g] + w;
+            gS1[(std::size_t) g + 1] = gS1[(std::size_t) g] + w * x;
+            gS2[(std::size_t) g + 1] = gS2[(std::size_t) g] + w * x * x;
+            gT0[(std::size_t) g + 1] = gT0[(std::size_t) g] + w * y;
+            gT1[(std::size_t) g + 1] = gT1[(std::size_t) g] + w * x * y;
+        }
+        updateBumps (narrowScale);
+        updateBumps (wideScale);
     }
-    bumpsAtScale (4, 12, gridStatic);   // 1-3 ERB: fixed resonances of any width up to ~2 ERB
-    bumpsAtScale (8, 24, gridWide);     // 2-6 ERB: wide resonances (opt-in through Detail)
     auto toBins = [this] (const std::vector<float>& grid, std::vector<float>& out) {
         for (int k = 0; k < bins; ++k)
         {
@@ -284,50 +288,11 @@ void SpectralAnalyzer::computeWideExcess() noexcept
             out[(std::size_t) k] = (float) ((1.0 - t) * grid[(std::size_t) i0] + t * grid[(std::size_t) i1]);
         }
     };
-    toBins (gridStatic, excessStatic);
-    toBins (gridWide, excessWide);
+    toBins (narrowScale.bump, excessStatic);
+    toBins (wideScale.bump, excessWide);
 }
 
-void SpectralAnalyzer::bumpsAtScale (int inner, int outer, std::vector<float>& gridOut) noexcept
-{
-    for (int g = 0; g < gridSize; ++g)
-    {
-        gridOut[(std::size_t) g] = 0.0f;
-        const int l0 = std::max (0, g - outer), l1 = std::max (0, g - inner + 1);
-        const int r0 = std::min (gridSize, g + inner), r1 = std::min (gridSize, g + outer + 1);
-        const double sl = gS0[(std::size_t) l1] - gS0[(std::size_t) l0], sr = gS0[(std::size_t) r1] - gS0[(std::size_t) r0];
-        if (sl < 2.0 || sr < 2.0) // both sides must describe the surroundings
-            continue;
-        // Height: distance above the line fitted through both sides (centre excluded).
-        // Shape: the centre must also stand above the trend extrapolated from EACH side on its own, by
-        // comparable amounts. A resonance does on both sides; the knee before a steep roll-off does not,
-        // because the flat side's own trend runs through it (without this rule such a knee read as a
-        // 4.9 dB bump at 13.2 kHz on a synthetic voice). Tried for the 1-3 ERB scale and rejected: plain
-        // prominence over both sides, which found resonances on real voices hardly better (-1.32 against
-        // -1.23 dB) but cut clean voices more (worst band -1.67 against -1.08 dB).
-        auto fitLine = [&] (int a0, int a1, int b0, int b1, double& deviation) {
-            auto sum = [&] (const std::vector<double>& v) {
-                return (v[(std::size_t) a1] - v[(std::size_t) a0]) + (v[(std::size_t) b1] - v[(std::size_t) b0]);
-            };
-            const double s0 = sum (gS0), s1 = sum (gS1), s2 = sum (gS2), t0 = sum (gT0), t1 = sum (gT1);
-            const double det = s0 * s2 - s1 * s1;
-            if (s0 <= 0.0 || det <= 1.0e-9 * std::max (1.0, s0 * s2))
-                return false;
-            const double slope = (s0 * t1 - s1 * t0) / det;
-            deviation = gridLtas[(std::size_t) g] - ((t0 - slope * s1) / s0 + slope * g);
-            return true;
-        };
-        double devBoth = 0.0, devL = 0.0, devR = 0.0;
-        if (! fitLine (l0, l1, r0, r1, devBoth) || ! fitLine (l0, l1, l0, l0, devL) || ! fitLine (r0, r1, r0, r0, devR))
-            continue;
-        const double hi = std::max (devL, devR), lo = std::min (devL, devR);
-        const double symmetry = (hi > 1.0e-3) ? lo / hi : 0.0;
-        const double bump = devBoth * smoothstep (symmetry, 0.1, 0.4);
-        gridOut[(std::size_t) g] = (float) (std::max (0.0, bump) * clamp01 (gridLtasWeight[(std::size_t) g]));
-    }
-}
-
-void SpectralAnalyzer::updateEnvelopeAverage (int nP) noexcept
+void SpectralAnalyzer::frameEnvelope (int nP) noexcept
 {
     int p = 0;
     for (int g = 0; g < gridSize; ++g)
@@ -360,23 +325,67 @@ void SpectralAnalyzer::updateEnvelopeAverage (int nP) noexcept
         // Grid points far from any peak only interpolate: they count less in the baseline fit.
         gridWeight[(std::size_t) g] = (dist <= 1.0) ? 1.0f : (dist <= 2.0 ? 0.25f : 0.0f);
     }
-    // Long-term average of the envelope (dB), advancing with the programme present at each grid point
-    // and only where peaks support the envelope (flat extensions beyond the last peak must not dilute it);
-    // the coverage itself is averaged at the presence rate.
+}
+
+void SpectralAnalyzer::updateBumps (BumpScale& scale) noexcept
+{
     for (int g = 0; g < gridSize; ++g)
     {
-        const float act = presenceValue[(std::size_t) gridBin[(std::size_t) g]];
-        if (! ltasStarted)
+        const std::size_t i = (std::size_t) g;
+        const float centre = gridWeight[i];
+        if (centre <= 0.0f)
+            continue; // no programme here in this frame: everything holds
+        const int l0 = std::max (0, g - scale.outer), l1 = std::max (0, g - scale.inner + 1);
+        const int r0 = std::min (gridSize, g + scale.inner), r1 = std::min (gridSize, g + scale.outer + 1);
+        const double sl = gS0[(std::size_t) l1] - gS0[(std::size_t) l0], sr = gS0[(std::size_t) r1] - gS0[(std::size_t) r0];
+        // Height: distance above the line fitted through both sides (centre excluded), and above the trend
+        // extrapolated from each side on its own. All of this frame: the surroundings must be there at the
+        // same time as the centre. Averaging the envelope first and comparing afterwards mixed moments - after
+        // a few noise bursts the fundamental of a voice was compared with the noise that had filled the region
+        // below it, and cut by up to 2 dB.
+        auto fitLine = [&] (int a0, int a1, int b0, int b1, double& deviation) {
+            auto sum = [&] (const std::vector<double>& v) {
+                return (v[(std::size_t) a1] - v[(std::size_t) a0]) + (v[(std::size_t) b1] - v[(std::size_t) b0]);
+            };
+            const double s0 = sum (gS0), s1 = sum (gS1), s2 = sum (gS2), t0 = sum (gT0), t1 = sum (gT1);
+            const double det = s0 * s2 - s1 * s1;
+            if (s0 <= 0.0 || det <= 1.0e-9 * std::max (1.0, s0 * s2))
+                return false;
+            const double slope = (s0 * t1 - s1 * t0) / det;
+            deviation = gridEnv[i] - ((t0 - slope * s1) / s0 + slope * g);
+            return true;
+        };
+        double both = 0.0, left = 0.0, right = 0.0, joint = 0.0;
+        if (sl >= 2.0 && sr >= 2.0 && fitLine (l0, l1, r0, r1, both) && fitLine (l0, l1, l0, l0, left) && fitLine (r0, r1, r0, r0, right))
+            // Surroundings 12-24 dB away do not describe the envelope at the centre: a peak that tall is a
+            // component of its own (a note, a fundamental, the body of a drum), not a resonance of what
+            // surrounds it.
+            joint = 1.0 - smoothstep (std::max (std::abs (left), std::abs (right)), 12.0, 24.0);
+        // Signed deviations averaged over the frames that allow the comparison: a plain mean at first, then a
+        // memory of 2.5 s of programme. Moving peaks (formants, melodies) average out, fixed bumps stay.
+        // Taking the positive part per frame instead cut recurring formant regions by up to 2.8 dB.
+        const float w = centre * (float) joint;
+        if (w > 0.0f)
         {
-            gridLtas[(std::size_t) g] = gridEnv[(std::size_t) g];
-            gridLtasWeight[(std::size_t) g] = gridWeight[(std::size_t) g];
-            continue;
+            float& seen = scale.seen[i];
+            seen = std::min (seen + w, bumpMemory);
+            const float a = w / std::max (seen, w);
+            scale.both[i] += a * ((float) both - scale.both[i]);
+            scale.left[i] += a * ((float) left - scale.left[i]);
+            scale.right[i] += a * ((float) right - scale.right[i]);
         }
-        const float a = (1.0f - (float) aLtas) * act;
-        gridLtas[(std::size_t) g] += a * gridWeight[(std::size_t) g] * (gridEnv[(std::size_t) g] - gridLtas[(std::size_t) g]);
-        gridLtasWeight[(std::size_t) g] += a * (gridWeight[(std::size_t) g] - gridLtasWeight[(std::size_t) g]);
+        scale.coverage[i] += centre / bumpMemory * ((float) joint - scale.coverage[i]);
+        // Shape: a resonance stands above the trend of BOTH sides by comparable amounts; the knee before a
+        // steep roll-off does not, because the flat side's own trend runs through it (without this rule such a
+        // knee read as a 4.9 dB bump at 13.2 kHz on a synthetic voice).
+        const float hi = std::max (scale.left[i], scale.right[i]), lo = std::min (scale.left[i], scale.right[i]);
+        const double symmetry = hi > 1.0e-3f ? lo / hi : 0.0;
+        // Trust: a quarter of a second of comparable programme, and not less than about a fifth of the time in
+        // which the centre sounds (a noise burst now and then must not decide about a steady partial).
+        const double trust = smoothstep (scale.seen[i], 0.1 * bumpMemory / kBumpTauS, 0.4 * bumpMemory / kBumpTauS);
+        scale.bump[i] = (float) (std::max (0.0f, scale.both[i]) * smoothstep (symmetry, 0.1, 0.4) * trust
+                                 * smoothstep (scale.coverage[i], 0.1, 0.3));
     }
-    ltasStarted = true;
 }
 
 void SpectralAnalyzer::analyse (const float* framePower, double detail, double persistenceTauS, bool eventGated) noexcept

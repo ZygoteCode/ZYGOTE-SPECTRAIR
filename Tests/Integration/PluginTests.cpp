@@ -1,6 +1,8 @@
 // Plugin integration tests (JUCE side): parameters, state, latency, bypass, bus layouts, presets.
 #include "Parameters/ParameterLayout.h"
 #include "Plugin/PluginProcessor.h"
+#include "UI/PresetBrowser.h"
+#include "UI/SpectrumDisplay.h"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -27,13 +29,44 @@ juce::AudioBuffer<float> noise (int channels, int samples, int seed)
             b.setSample (c, i, 0.2f * (r.nextFloat() * 2.0f - 1.0f));
     return b;
 }
+
+float getParam (SpectrairProcessor& p, const juce::String& pid)
+{
+    auto* param = p.getValueTreeState().getParameter (pid);
+    REQUIRE (param != nullptr);
+    return param->convertFrom0to1 (param->getValue());
+}
+
+/** A 200 Hz harmonic tone whose partials near 3 kHz are lifted by up to 12 dB (Gaussian, 150 Hz wide). */
+void processResonantTone (SpectrairProcessor& p, double seconds, double fs = 48000.0)
+{
+    const int block = 480;
+    juce::AudioBuffer<float> b (2, block);
+    juce::MidiBuffer midi;
+    double t = 0.0;
+    for (int n = 0; n < (int) (seconds * fs / block); ++n)
+    {
+        for (int i = 0; i < block; ++i, t += 1.0 / fs)
+        {
+            double v = 0.0;
+            for (int k = 1; k <= 60; ++k)
+            {
+                const double d = (200.0 * k - 3000.0) / 150.0;
+                v += std::pow (10.0, 12.0 * std::exp (-0.5 * d * d) / 20.0) / k * std::sin (juce::MathConstants<double>::twoPi * 200.0 * k * t);
+            }
+            b.setSample (0, i, (float) (0.1 * v));
+            b.setSample (1, i, (float) (0.1 * v));
+        }
+        p.processBlock (b, midi);
+    }
+}
 } // namespace
 
 TEST_CASE ("The processor exposes every parameter with sensible defaults", "[plugin]")
 {
     juce::ScopedJuceInitialiser_GUI juce;
     SpectrairProcessor p;
-    CHECK (p.getParameters().size() == 37);
+    CHECK (p.getParameters().size() == 91); // 37 of v0.1, 12 new ones, 6 bands of 7
     CHECK (p.getBypassParameter() != nullptr);
     std::set<juce::String> ids;
     for (auto* param : p.getParameters())
@@ -186,4 +219,133 @@ TEST_CASE ("Every factory preset is valid, loads and processes audio safely", "[
     }
     CHECK (factory >= 250);
     CHECK (categories.size() >= 36);
+}
+
+TEST_CASE ("The true-peak limiter changes the reported latency, the soft clipper does not", "[plugin][limiter]")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    SpectrairProcessor p;
+    p.setPlayConfigDetails (2, 2, 48000.0, 512);
+    p.prepareToPlay (48000.0, 512);
+    const int normal = p.getLatencySamples();
+    setParam (p, params::id::limiter, 1.0f);
+    p.updateSetup();
+    CHECK (p.getLatencySamples() == normal);
+    setParam (p, params::id::limiter, 2.0f);
+    p.updateSetup();
+    CHECK (p.getLatencySamples() == normal + 78);
+    setParam (p, params::id::quality, 1.0f);
+    p.updateSetup();
+    CHECK (p.getLatencySamples() == SpectrairEngine::latencyFor (QualityMode::LowLatency, 48000.0) + 78);
+}
+
+TEST_CASE ("A/B slots keep both settings and the morph blends between them", "[plugin][ab]")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    SpectrairProcessor p;
+    auto& slots = p.getSlots();
+    CHECK_FALSE (slots.isReady());
+    setParam (p, params::id::depth, 0.2f);
+    setParam (p, params::id::quality, 1.0f);
+    slots.toggle(); // B starts as a copy of A
+    CHECK (slots.active() == 1);
+    CHECK (getParam (p, params::id::depth) == 0.2f);
+    setParam (p, params::id::depth, 0.8f);
+    setParam (p, params::id::restoreAuto, 0.0f);
+    setParam (p, params::id::quality, 3.0f);
+    slots.toggle();
+    CHECK (std::abs (getParam (p, params::id::depth) - 0.2f) < 1.0e-3f);
+    CHECK (getParam (p, params::id::restoreAuto) == 1.0f);
+    CHECK (juce::roundToInt (getParam (p, params::id::quality)) == 3); // not part of the comparison
+    slots.beginMorph();
+    slots.morph (0.5f);
+    CHECK (std::abs (getParam (p, params::id::depth) - 0.5f) < 1.0e-3f);
+    CHECK (getParam (p, params::id::restoreAuto) == 0.0f); // switches change half way
+    slots.morph (0.25f);
+    CHECK (std::abs (getParam (p, params::id::depth) - 0.35f) < 1.0e-3f);
+    CHECK (getParam (p, params::id::restoreAuto) == 1.0f);
+    // From a blend, A/B goes to the other end and the blend is not written into a slot.
+    slots.toggle();
+    CHECK (std::abs (getParam (p, params::id::depth) - 0.8f) < 1.0e-3f);
+    slots.toggle();
+    CHECK (std::abs (getParam (p, params::id::depth) - 0.2f) < 1.0e-3f);
+}
+
+TEST_CASE ("The preset browser searches, auditions, compares and goes back", "[plugin][presets][browser]")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    SpectrairProcessor p;
+    auto& manager = p.getPresetManager();
+    const auto& all = manager.getPresets();
+    REQUIRE (all.size() >= 250);
+    // Values computed without loading are the values that loading sets.
+    for (int i : { 0, 100, 200 })
+    {
+        const auto values = manager.valuesOf (i);
+        REQUIRE (values.size() == (size_t) p.getParameters().size());
+        REQUIRE (manager.load (i));
+        for (int k = 0; k < p.getParameters().size(); ++k)
+            CHECK (std::abs (p.getParameters()[k]->getValue() - values[(size_t) k]) < 1.0e-5f);
+    }
+    CHECK (presets::PresetManager::matches (all[0], all[0].name.toUpperCase()));
+    CHECK (presets::PresetManager::matches (all[0], all[0].category + " " + all[0].name));
+    CHECK_FALSE (presets::PresetManager::matches (all[0], all[0].name + " zzz"));
+
+    setParam (p, params::id::depth, 0.123f);
+    ui::PresetBrowser browser (manager, p.getSlots());
+    browser.setSize (900, 400);
+    browser.open();
+    CHECK (browser.shown().size() == all.size());
+    browser.setSearch ("vocal air");
+    CHECK (browser.shown().size() >= 3);
+    CHECK (browser.shown().size() < 80);
+    for (int i : browser.shown())
+        CHECK (presets::PresetManager::matches (all[(size_t) i], "vocal air"));
+    // Escape: back to the settings before the browser was opened.
+    manager.load (browser.shown().front());
+    CHECK (browser.keyPressed (juce::KeyPress (juce::KeyPress::escapeKey)));
+    CHECK (std::abs (getParam (p, params::id::depth) - 0.123f) < 1.0e-3f);
+    CHECK_FALSE (browser.isVisible());
+}
+
+TEST_CASE ("Learn proposes settings and applies them as one undo step", "[plugin][learn]")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    SpectrairProcessor p;
+    p.setPlayConfigDetails (2, 2, 48000.0, 480);
+    p.prepareToPlay (48000.0, 480);
+    p.startLearn (2.0);
+    CHECK (p.isLearning());
+    CHECK_FALSE (p.takeLearnSuggestion().valid);
+    processResonantTone (p, 2.6);
+    CHECK_FALSE (p.isLearning());
+    const auto s = p.takeLearnSuggestion();
+    REQUIRE (s.valid);
+    INFO ("background " << s.background << " dB, strongest " << s.strongest << " dB, depth " << s.depth << ", sensitivity " << s.sensitivity);
+    CHECK (s.strongest > 5.0);
+    CHECK (s.depth >= 0.25);
+    const float before = getParam (p, params::id::sensitivity);
+    p.applyLearnSuggestion (s);
+    CHECK (std::abs (getParam (p, params::id::depth) - (float) s.depth) < 1.0e-3f);
+    CHECK (std::abs (getParam (p, params::id::sensitivity) - (float) s.sensitivity) < 1.0e-3f);
+    CHECK (p.getUndoManager().undo());
+    CHECK (std::abs (getParam (p, params::id::sensitivity) - before) < 1.0e-3f);
+}
+
+TEST_CASE ("The display marks the resonance being cut and names its note", "[plugin][display]")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    SpectrairProcessor p;
+    p.setPlayConfigDetails (2, 2, 48000.0, 480);
+    p.prepareToPlay (48000.0, 480);
+    processResonantTone (p, 2.5);
+    DisplayFrame f;
+    REQUIRE (p.readDisplay (f));
+    REQUIRE (f.numMarkers >= 1);
+    INFO ("marker " << f.markers[0].hz << " Hz, " << f.markers[0].cutDb << " dB");
+    CHECK (std::abs (f.markers[0].hz - 3000.0f) < 6.0f);
+    CHECK (f.markers[0].cutDb > 2.0f);
+    CHECK (ui::SpectrumDisplay::noteName (440.0f) == "A4");
+    CHECK (ui::SpectrumDisplay::noteName (261.63f) == "C4");
+    CHECK (ui::SpectrumDisplay::noteName (3000.0f) == "F#7 +23");
 }

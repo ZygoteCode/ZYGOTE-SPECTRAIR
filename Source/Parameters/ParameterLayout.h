@@ -52,7 +52,25 @@ namespace id
     inline constexpr const char* monitor = "monitor";
     inline constexpr const char* drive = "drive";
     inline constexpr const char* bypass = "bypass";
+    // v0.2
+    inline constexpr const char* maxCutTilt = "maxCutTilt";
+    inline constexpr const char* audible = "audible";
+    inline constexpr const char* timbre = "timbre";
+    inline constexpr const char* restore = "restore";
+    inline constexpr const char* restoreAuto = "restoreAuto";
+    inline constexpr const char* restoreHz = "restoreHz";
+    inline constexpr const char* adaptiveLink = "adaptiveLink";
+    inline constexpr const char* msDepth = "msDepth";
+    inline constexpr const char* msAir = "msAir";
+    inline constexpr const char* listenBand = "listenBand";
+    inline constexpr const char* limiter = "limiter";
+    inline constexpr const char* limiterCeiling = "limiterCeiling";
 } // namespace id
+
+/** Parameters of the six user bands: "band1On", "band1Hz", "band1Sens", "band1Depth", "band1Width", "band1Attack",
+    "band1Release", ... band is 0-based. */
+enum class BandParameter { On, Hz, Sens, Depth, Width, Attack, Release };
+juce::String bandId (int band, BandParameter what);
 
 /** Version of the saved state (bumped when the meaning of a stored value changes). */
 inline constexpr int kStateVersion = 1;
@@ -73,6 +91,7 @@ public:
     explicit ParameterReader (juce::AudioProcessorValueTreeState& state);
     void read (EngineSettings& s) const noexcept;
     [[nodiscard]] QualityMode quality() const noexcept;
+    [[nodiscard]] LimiterMode limiter() const noexcept;
     [[nodiscard]] bool bypassed() const noexcept;
 
 private:
@@ -81,6 +100,8 @@ private:
     std::atomic<float>* depth, * sensitivity, * detail, * selectivity, * attack, * release, * maxCut, * lowHz, * highHz, * tilt,
         * detection, * deEss, * midAir, * highAir, * density, * excitation, * ceiling, * dynamicEnhance, * budget, * character,
         * transientProtection, * sibilanceProtection, * amount, * mode, * qualityP, * stereoMode, * link, * scMode, * scAmount,
-        * scHp, * scLp, * mix, * output, * gainMatch, * monitor, * drive, * bypass;
+        * scHp, * scLp, * mix, * output, * gainMatch, * monitor, * drive, * bypass, * maxCutTilt, * audible, * timbre, * restore,
+        * restoreAuto, * restoreHz, * adaptiveLink, * msDepth, * msAir, * listenBand, * limiterP, * limiterCeiling;
+    std::atomic<float>* bands[kNumBands][7];
 };
 } // namespace spectrair::params

@@ -20,24 +20,41 @@ namespace colours
     inline const juce::Colour accent       { 0xff62c6e4 }; // main accent (leveling)
     inline const juce::Colour leveler      { 0xff62c6e4 };
     inline const juce::Colour peak         { 0xfff0aa3c };
-    inline const juce::Colour sibilance    { 0xffad86f5 };
+    inline juce::Colour sibilance    { 0xffad86f5 };
     inline const juce::Colour plosive      { 0xffe8615a };
     inline const juce::Colour lift         { 0xff5fd394 };
     inline const juce::Colour articulation { 0xfff2d65e };
     inline const juce::Colour syllable     { 0xfff27fb2 }; // H: syllable-synchronous gain
     inline const juce::Colour distance     { 0xff8fb8ff }; // I: distance compensation
     // SPECTRAIR module colours (same family as the ZYGOTE COMP palette).
-    inline const juce::Colour reduction    { 0xffef6f5e }; // ZRCS resonance reduction
-    inline const juce::Colour enhance      { 0xff62c6e4 }; // ZHRE spectral air
-    inline const juce::Colour harmonics    { 0xfff2d65e }; // ZHRE harmonic generator
-    inline const juce::Colour budget       { 0xffad86f5 }; // ZSB / ZSCI intelligence
-    inline const juce::Colour protect      { 0xff5fd394 }; // protections
-    inline const juce::Colour sidechain    { 0xff8fb8ff }; // sidechain
+    inline juce::Colour reduction    { 0xffef6f5e }; // ZRCS resonance reduction
+    inline juce::Colour enhance      { 0xff62c6e4 }; // ZHRE spectral air
+    inline juce::Colour harmonics    { 0xfff2d65e }; // ZHRE harmonic generator
+    inline juce::Colour budget       { 0xffad86f5 }; // ZSB / ZSCI intelligence
+    inline juce::Colour protect      { 0xff5fd394 }; // protections
+    inline juce::Colour sidechain    { 0xff8fb8ff }; // sidechain
     inline const juce::Colour spectrumIn   { 0xff3c4652 }; // input spectrum fill
     inline const juce::Colour spectrumOut  { 0xffdfe5ec }; // output spectrum line
-    inline const juce::Colour meterLow     { 0xff4fbf8a };
-    inline const juce::Colour meterMid     { 0xffe2c24f };
-    inline const juce::Colour meterHigh    { 0xffe8615a };
+    inline juce::Colour meterLow     { 0xff4fbf8a };
+    inline juce::Colour meterMid     { 0xffe2c24f };
+    inline juce::Colour meterHigh    { 0xffe8615a };
+
+    /** Module colours: the ZYGOTE palette, or one that stays distinct with red-green and blue-yellow colour
+        blindness (Okabe and Ito 2008, brightened where needed for the dark background). Message thread only. */
+    inline void setColourBlindSafe (bool safe)
+    {
+        auto pick = [safe] (juce::uint32 normal, juce::uint32 okabeIto) { return juce::Colour (safe ? okabeIto : normal); };
+        reduction = pick (0xffef6f5e, 0xffe69f00);
+        enhance   = pick (0xff62c6e4, 0xff56b4e9);
+        harmonics = pick (0xfff2d65e, 0xfff0e442);
+        budget    = pick (0xffad86f5, 0xffcc79a7);
+        protect   = pick (0xff5fd394, 0xff1fbf95);
+        sidechain = pick (0xff8fb8ff, 0xff7aa7ff);
+        sibilance = pick (0xffad86f5, 0xffcc79a7);
+        meterLow  = pick (0xff4fbf8a, 0xff56b4e9);
+        meterMid  = pick (0xffe2c24f, 0xfff0e442);
+        meterHigh = pick (0xffe8615a, 0xffd55e00);
+    }
 } // namespace colours
 
 inline juce::Font font (float height, bool bold = false)

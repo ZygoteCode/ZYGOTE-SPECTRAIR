@@ -3,6 +3,7 @@
 #include "DSP/Core/MathUtils.h"
 #include "Engine/EngineSettings.h"
 #include "Engine/ZAPE/SpectralAnalyzer.h"
+#include "Engine/ZRCS/BandCurves.h"
 
 #include <algorithm>
 #include <cmath>
@@ -70,7 +71,7 @@ public:
     /** audible: 0..1 weight per bin from the masking model (nullptr: everything counts as audible).
         frame: the analyser whose frame descriptors (onset, sibilance, HF level) apply - the main analyser
         when a is the long low-band analyser, whose own descriptors cover only the low band. */
-    static void computeTargets (const SpectralAnalyzer& a, const EngineSettings& s, float* reductionDb,
+    static void computeTargets (const SpectralAnalyzer& a, const EngineSettings& s, const BandCurves& curves, float* reductionDb,
                                 const SpectralAnalyzer* frame = nullptr, FormantProtection formants = {},
                                 const float* audible = nullptr) noexcept
     {
@@ -96,6 +97,9 @@ public:
         const float* pres = a.presence();
         const float* lf = a.log2Frequency();
         const double fsDb = a.fullScaleDb();
+        const float* bandOffset = curves.thresholdOffsetDb();
+        const float* bandDepth = curves.depthScale();
+        const float* maxCut = curves.maxCutDb();
         for (int k = 0; k < n; ++k)
         {
             const double f = std::max (k * df, 1.0);
@@ -114,13 +118,13 @@ public:
             // clean voices, 5.2 dB with a +10 dB Q12 resonance added.
             // Either scale may confirm; the narrow evidence still has to pass the (lowered) threshold.
             const double fixedPeak = s.fixedConfirmation ? smoothstep (std::max (xs[k], xw[k]), 3.0, 7.0) : 0.0;
-            const double th = (th0 - s.tiltDbPerOct * lf[k]) * (1.0 - 0.5 * fixedPeak);
+            const double th = std::max (0.5, (th0 - s.tiltDbPerOct * lf[k]) * (1.0 - 0.5 * fixedPeak) - bandOffset[k]);
             const double over = evidence - th;
             double r;
             if (over <= -0.5 * knee) r = 0.0;
             else if (over >= 0.5 * knee) r = over;
             else r = (over + 0.5 * knee) * (over + 0.5 * knee) / (2.0 * knee);
-            r *= depth;
+            r *= depth * bandDepth[k];
             if (s.detection == DetectionMode::Hard)
                 r *= smoothstep (L[k] - fsDb, -48.0, -36.0); // fixed absolute threshold, like a dynamic EQ
             // Never process background: presence combines an absolute gate and, for noise-like bins,
@@ -141,7 +145,7 @@ public:
             // Sibilance-sensitive attenuation: broadband 4-11 kHz reduction on loud sibilant frames.
             const double sibBand = smoothstep (f, 3200.0, 4500.0) * (1.0 - smoothstep (f, 11000.0, 14000.0));
             r += 0.75 * sp * hfExcess * sibBand * range * clamp01 (s.amount);
-            reductionDb[k] = (float) std::min (r, s.maxCutDb);
+            reductionDb[k] = (float) std::min (r, (double) maxCut[k]);
         }
     }
 };

@@ -18,6 +18,8 @@ public:
 
     /** Called periodically by the editor: refreshes the name and the "modified" marker. */
     void update();
+    /** The name button opens the browser panel through this (without it: the category menu). */
+    std::function<void()> onBrowse;
 
 private:
     void showPresetMenu();

@@ -1,5 +1,7 @@
 #include "Plugin/PluginEditor.h"
 
+#include "UI/Preferences.h"
+
 namespace spectrair
 {
 using namespace ui;
@@ -18,10 +20,15 @@ void ActivityPanel::update()
     ease (lambdaE, meters.lambdaEnhance.load(), 0.3f);
     ease (transient, meters.transient.load(), 0.5f);
     ease (sibilance, meters.sibilance.load(), 0.5f);
-    for (int c = 0; c < 2; ++c)
+    ease (voice, meters.voiceConfidence.load(), 0.3f);
+    ease (limiterDb, meters.limiterGainDb.load(), 0.5f);
+    for (int i = 0; i < 2; ++i)
     {
-        inPeak[c] = juce::jmax (MeterState::take (meters.inputPeak[c]), inPeak[c] * 0.85f);
-        outPeak[c] = juce::jmax (MeterState::take (meters.outputPeak[c]), outPeak[c] * 0.85f);
+        lufs[i][0] = meters.momentary[i].load();
+        lufs[i][1] = meters.shortTerm[i].load();
+        lufs[i][2] = meters.integrated[i].load();
+        inPeak[i] = juce::jmax (MeterState::take (meters.inputPeak[i]), inPeak[i] * 0.85f);
+        outPeak[i] = juce::jmax (MeterState::take (meters.outputPeak[i]), outPeak[i] * 0.85f);
     }
     repaint();
 }
@@ -33,7 +40,7 @@ void ActivityPanel::paint (juce::Graphics& g)
     g.setFont (displayFont (12.0f));
     g.setColour (colours::textSecondary);
     g.drawText ("ENGINE ACTIVITY", r.removeFromTop (18), juce::Justification::centredLeft);
-    r.removeFromTop (6);
+    r.removeFromTop (4);
 
     auto bar = [&] (const juce::String& name, float value01, juce::Colour c, const juce::String& readout) {
         auto row = r.removeFromTop (34);
@@ -57,10 +64,10 @@ void ActivityPanel::paint (juce::Graphics& g)
     g.setColour (colours::textMuted);
     g.drawText ("scaling  reduction " + juce::String (juce::roundToInt (lambdaR * 100.0f)) + " %   air " + juce::String (juce::roundToInt (lambdaE * 100.0f)) + " %",
                 r.removeFromTop (16), juce::Justification::centredLeft);
-    r.removeFromTop (6);
+    r.removeFromTop (4);
 
     auto led = [&] (const juce::String& name, float v, juce::Colour c) {
-        auto row = r.removeFromTop (20);
+        auto row = r.removeFromTop (17);
         auto dot = row.removeFromLeft (14).toFloat().withSizeKeepingCentre (9.0f, 9.0f);
         g.setColour (colours::panelRaised);
         g.fillEllipse (dot);
@@ -71,10 +78,12 @@ void ActivityPanel::paint (juce::Graphics& g)
     };
     led ("Onset / transient", transient, colours::protect);
     led ("Sibilance", sibilance, colours::sibilance);
-    r.removeFromTop (8);
+    led ("Voice (formants tracked)", voice, colours::protect);
+    r.removeFromTop (6);
 
-    // Peak meters (in / out, two channels each).
-    auto meterArea = r.removeFromTop (juce::jmin (r.getHeight(), 70));
+    // Peak meters (in / out, two channels each) and loudness.
+    auto meterArea = r.removeFromLeft (76);
+    r.removeFromLeft (10);
     g.setFont (font (11.0f));
     auto drawMeter = [&] (juce::Rectangle<int> m, float peak) {
         const float db = juce::jlimit (-60.0f, 6.0f, gainToDb (peak));
@@ -94,6 +103,22 @@ void ActivityPanel::paint (juce::Graphics& g)
         drawMeter (inArea.withSizeKeepingCentre (26, inArea.getHeight()).removeFromLeft (12).translated (c * 14, 0), inPeak[c]);
         drawMeter (meterArea.withSizeKeepingCentre (26, meterArea.getHeight()).removeFromLeft (12).translated (c * 14, 0), outPeak[c]);
     }
+
+    auto rowText = [&] (const juce::String& name, const juce::String& a, const juce::String& b, juce::Colour c) {
+        auto row = r.removeFromTop (16);
+        g.setColour (colours::textMuted);
+        g.drawText (name, row.removeFromLeft (34), juce::Justification::centredLeft);
+        g.setColour (c);
+        g.drawText (a, row.removeFromLeft (row.getWidth() / 2), juce::Justification::centredRight);
+        g.drawText (b, row, juce::Justification::centredRight);
+    };
+    auto number = [] (float v) { return v <= -70.0f ? juce::String ("-") : juce::String (v, 1); };
+    rowText ("LUFS", "in", "out", colours::textMuted);
+    const char* rows[] = { "M", "S", "I" };
+    for (int i = 0; i < 3; ++i)
+        rowText (rows[i], number (lufs[0][i]), number (lufs[1][i]), i == 2 ? colours::textPrimary : colours::textSecondary);
+    if (limiterDb < -0.05f)
+        rowText ("Limit", {}, juce::String (limiterDb, 1) + " dB", colours::meterHigh);
 }
 
 //==================================================================================================
@@ -123,106 +148,191 @@ SpectrairEditor::SpectrairEditor (SpectrairProcessor& p)
     : AudioProcessorEditor (p), processor (p), state (p.getValueTreeState()),
       presetBar (p.getPresetManager(), p.getValueTreeState()),
       modes (p.getValueTreeState(), params::id::mode, [this] (int i) { applyModeDefaults (i); }),
+      spectrum (p.getValueTreeState()),
       activity (p.getMeters()),
       bypass (p.getValueTreeState(), params::id::bypass, "BYPASS", "Bypass the processing (latency is kept, click-free)"),
-      gainMatch (p.getValueTreeState(), params::id::gainMatch, "Gain match", "Match the output level to the input level for honest A/B comparisons")
+      gainMatch (p.getValueTreeState(), params::id::gainMatch, "Gain match", "Match the loudness (LUFS) of the output to the input for honest comparisons"),
+      restoreAuto (p.getValueTreeState(), params::id::restoreAuto, "Auto", "Restore from the detected end of the recording's band; off: from the frequency of the knob"),
+      adaptiveLink (p.getValueTreeState(), params::id::adaptiveLink, "Adaptive link", "Links the channels at the frequencies where they carry the same signal, so that cuts do not move the stereo image"),
+      slots (p.getSlots()),
+      browser (p.getPresetManager(), slots)
 {
     setLookAndFeel (&lookAndFeel);
+    colours::setColourBlindSafe (Preferences::colourBlindSafe());
     addAndMakeVisible (content);
     for (auto* c : std::initializer_list<juce::Component*> { &presetBar, &modes, &spectrum, &activity, &abButton, &undoButton, &redoButton,
-                                                             &quality, &bypass, &status })
+                                                             &quality, &bypass, &status, &historyButton })
         content.addAndMakeVisible (c);
+    content.addChildComponent (browser);
+    presetBar.onBrowse = [this] { if (browser.isVisible()) browser.setVisible (false); else browser.open(); };
+    browser.onSlotsChanged = [this] { updateSlots(); };
 
     // Combo boxes bound to choice parameters.
     auto bindCombo = [this] (juce::ComboBox& box, const char* pid, std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment>& att,
-                             const juce::String& tip) {
+                             const juce::String& prefix, const juce::String& tip) {
         if (auto* choice = dynamic_cast<juce::AudioParameterChoice*> (state.getParameter (pid)))
-            box.addItemList (choice->choices, 1);
+            for (int i = 0; i < choice->choices.size(); ++i)
+                box.addItem (prefix + choice->choices[i], i + 1);
         box.setTooltip (tip);
         box.setTitle (tip);
         att = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (state, pid, box);
     };
-    bindCombo (quality, params::id::quality, qualityAtt, "Processing quality: FFT size, overlap and latency (shown in the status bar)");
-    bindCombo (detection, params::id::detection, detectionAtt, "Soft: level-independent detection. Hard: fixed absolute threshold, like a dynamic EQ");
-    bindCombo (scMode, params::id::scMode, scModeAtt, "Sidechain: Key = detect on the sidechain; Unmask = make room where the sidechain plays");
-    bindCombo (stereoMode, params::id::stereoMode, stereoModeAtt, "Process left/right or mid/side");
-    bindCombo (monitor, params::id::monitor, monitorAtt, "Listen to the output, the difference, only what is removed or only what is added");
+    bindCombo (quality, params::id::quality, qualityAtt, {}, "Processing quality: analysis resolution and latency (shown in the status bar)");
+    bindCombo (detection, params::id::detection, detectionAtt, "Detection: ", "Soft: level-independent detection. Hard: fixed absolute threshold, like a dynamic EQ");
+    bindCombo (scMode, params::id::scMode, scModeAtt, "Sidechain: ", "Key: detect on the sidechain. Unmask: make room where the sidechain plays");
+    bindCombo (stereoMode, params::id::stereoMode, stereoModeAtt, {}, "Process left/right or mid/side");
+    bindCombo (monitor, params::id::monitor, monitorAtt, "Listen: ", "Listen to the output, the difference, only what is removed or only what is added");
+    bindCombo (limiterMode, params::id::limiter, limiterAtt, "Limiter: ", "Output protection: soft clipper (no latency) or true-peak limiter (adds 1.6 ms)");
 
     abButton.setTooltip ("Switch between two settings (A/B). The other slot starts as a copy of the current settings");
     undoButton.setTooltip ("Undo the last parameter change");
     redoButton.setTooltip ("Redo");
-    abButton.onClick = [this] { switchAB(); };
+    abButton.onClick = [this] { slots.toggle(); updateSlots(); };
     undoButton.onClick = [this] { processor.getUndoManager().undo(); };
     redoButton.onClick = [this] { processor.getUndoManager().redo(); };
     copyButton.setTooltip ("Copy the current settings to the clipboard (preset JSON)");
     pasteButton.setTooltip ("Paste settings from the clipboard");
     copyButton.onClick = [this] { copySettings(); };
     pasteButton.onClick = [this] { pasteSettings(); };
+    historyButton.setTooltip ("Show the reduction and lift of the last seconds as a waterfall (H)");
+    historyButton.onClick = [this] { spectrum.setHistory (! spectrum.isHistory()); };
 
     // Macro row.
-    struct K { const char* id; const char* name; juce::Colour c; const char* tip; };
+    struct K { juce::String id; const char* name; const juce::Colour* colour; const char* tip; };
     const K macros[] = {
-        { params::id::depth, "Depth", colours::reduction, "How much of each detected resonance is removed" },
-        { params::id::sensitivity, "Sensitivity", colours::reduction, "How small an excess still counts as a resonance (lower threshold)" },
-        { params::id::detail, "Detail", colours::reduction, "Broad (low) or narrow (high) resonance shapes" },
-        { params::id::selectivity, "Selectivity", colours::reduction, "High: act only on resonances that persist at a frequency; low: also on brief peaks" },
-        { params::id::midAir, "Mid Air", colours::enhance, "Presence lift around 5 kHz, dynamic and protected" },
-        { params::id::highAir, "High Air", colours::enhance, "Air shelf above about 10 kHz, dynamic and protected" },
-        { params::id::density, "Harmonic Density", colours::harmonics, "Band-limited harmonic generation above 3 kHz" },
-        { params::id::budget, "Spectral Budget", colours::budget, "How much total transformation the engine may apply (100 % = unlimited)" },
-        { params::id::mix, "Mix", colours::accent, "Dry/wet balance (latency compensated)" },
-        { params::id::output, "Output", colours::accent, "Output level" },
+        { params::id::depth, "Depth", &colours::reduction, "How much of each detected resonance is removed" },
+        { params::id::sensitivity, "Sensitivity", &colours::reduction, "How small an excess still counts as a resonance (lower threshold)" },
+        { params::id::detail, "Detail", &colours::reduction, "Broad (low) or narrow (high) corrections; below 50 % wide resonances are detected too" },
+        { params::id::selectivity, "Selectivity", &colours::reduction, "High: act only on resonances that persist at a frequency; low: also on brief peaks" },
+        { params::id::midAir, "Mid Air", &colours::enhance, "Presence lift around 5 kHz, dynamic and protected" },
+        { params::id::highAir, "High Air", &colours::enhance, "Air shelf above about 10 kHz, dynamic and protected" },
+        { params::id::density, "Harmonic Density", &colours::harmonics, "Band-limited harmonic generation above 3 kHz" },
+        { params::id::budget, "Spectral Budget", &colours::budget, "How much total transformation the engine may apply (100 % = unlimited)" },
+        { params::id::mix, "Mix", &colours::accent, "Dry/wet balance (latency compensated)" },
+        { params::id::output, "Output", &colours::accent, "Output level" },
     };
+    auto makeKnob = [this] (const K& k) { return new Knob (state, k.id, k.name, *k.colour, k.tip); };
     for (const auto& k : macros)
-        content.addAndMakeVisible (macro.add (new Knob (state, k.id, k.name, k.c, k.tip)));
+        content.addAndMakeVisible (macro.add (makeKnob (k)));
 
     // Pages.
-    const K resonance[] = {
-        { params::id::attack, "Attack", colours::reduction, "Reduction attack at 1 kHz (faster above, slower below)" },
-        { params::id::release, "Release", colours::reduction, "Reduction release at 1 kHz" },
-        { params::id::maxCut, "Max Cut", colours::reduction, "The reduction never exceeds this at any frequency" },
-        { params::id::tilt, "Tilt", colours::reduction, "Detection sensitivity tilt around 1 kHz (positive = more sensitive above)" },
-        { params::id::lowHz, "Low Limit", colours::reduction, "Lowest processed frequency" },
-        { params::id::highHz, "High Limit", colours::reduction, "Highest processed frequency" },
-        { params::id::deEss, "De-Ess", colours::sibilance, "Broadband 4-11 kHz reduction on loud sibilant frames" },
+    const std::vector<K> pageKnobs[kPages] = {
+        { { params::id::attack, "Attack", &colours::reduction, "Reduction attack at 1 kHz (faster above, slower below)" },
+          { params::id::release, "Release", &colours::reduction, "Reduction release at 1 kHz" },
+          { params::id::maxCut, "Max Cut", &colours::reduction, "The reduction never exceeds this at 1 kHz" },
+          { params::id::maxCutTilt, "Max Cut Tilt", &colours::reduction, "Tilts the limit of the reduction: positive allows deeper cuts in the highs than in the lows" },
+          { params::id::tilt, "Tilt", &colours::reduction, "Detection sensitivity tilt around 1 kHz (positive = more sensitive above)" },
+          { params::id::lowHz, "Low Limit", &colours::reduction, "Lowest processed frequency (also: drag the line in the display)" },
+          { params::id::highHz, "High Limit", &colours::reduction, "Highest processed frequency (also: drag the line in the display)" },
+          { params::id::deEss, "De-Ess", &colours::sibilance, "Broadband 4-11 kHz reduction on loud sibilant frames" } },
+        {},
+        { { params::id::excitation, "Excitation", &colours::harmonics, "Drive of the harmonic generator" },
+          { params::id::timbre, "Timbre", &colours::harmonics, "Generated harmonics: odd (0 %, edgier) to mostly even (100 %, rounder)" },
+          { params::id::ceiling, "Ceiling", &colours::enhance, "Maximum spectral lift at any frequency" },
+          { params::id::dynamicEnhance, "Dynamic", &colours::enhance, "How strongly the lift favours quiet detail over loud peaks" },
+          { params::id::restore, "Restore", &colours::sidechain, "Generates the missing band above the cutoff of band-limited recordings (lossy files, old recordings)" },
+          { params::id::restoreHz, "Restore From", &colours::sidechain, "Cutoff to restore from when Auto is off" } },
+        { { params::id::character, "Character", &colours::protect, "Protects moving peaks and, on voices, the tracked formants" },
+          { params::id::transientProtection, "Transients", &colours::protect, "Suspends reduction on onsets" },
+          { params::id::sibilanceProtection, "Sibilance", &colours::protect, "Keeps air and harmonics off sibilant frames" },
+          { params::id::audible, "Audible Only", &colours::protect, "Leaves alone the resonances that the rest of the sound masks" },
+          { params::id::amount, "Amount", &colours::budget, "Global processing amount" } },
+        { { params::id::scAmount, "SC Amount", &colours::sidechain, "Strength of the unmasking reduction" },
+          { params::id::scHp, "SC High-Pass", &colours::sidechain, "Sidechain high-pass filter" },
+          { params::id::scLp, "SC Low-Pass", &colours::sidechain, "Sidechain low-pass filter" },
+          { params::id::link, "Stereo Link", &colours::accent, "Shared analysis between channels (0 % = independent)" },
+          { params::id::msDepth, "M/S Depth", &colours::accent, "Mid/Side mode: where the reduction works (left: Mid only, right: Side only)" },
+          { params::id::msAir, "M/S Air", &colours::accent, "Mid/Side mode: where air and harmonics go (left: Mid only, right: Side only)" } },
+        { { params::id::drive, "Detector Drive", &colours::accent, "Drives the analysis only (useful for quiet sources)" },
+          { params::id::limiterCeiling, "Limiter Ceiling", &colours::meterHigh, "Ceiling of the output protection (dBTP for the true-peak limiter)" } },
     };
-    const K air[] = {
-        { params::id::excitation, "Excitation", colours::harmonics, "Drive of the harmonic generator" },
-        { params::id::ceiling, "Ceiling", colours::enhance, "Maximum spectral lift at any frequency" },
-        { params::id::dynamicEnhance, "Dynamic", colours::enhance, "How strongly the lift favours quiet detail over loud peaks" },
-    };
-    const K intelligence[] = {
-        { params::id::character, "Character", colours::protect, "Protects moving peaks (formants) and the vowel-formant region" },
-        { params::id::transientProtection, "Transients", colours::protect, "Suspends reduction on onsets" },
-        { params::id::sibilanceProtection, "Sibilance", colours::protect, "Keeps air and harmonics off sibilant frames" },
-        { params::id::amount, "Amount", colours::budget, "Global processing amount" },
-    };
-    const K sidechain[] = {
-        { params::id::scAmount, "SC Amount", colours::sidechain, "Strength of the unmasking reduction" },
-        { params::id::scHp, "SC High-Pass", colours::sidechain, "Sidechain high-pass filter" },
-        { params::id::scLp, "SC Low-Pass", colours::sidechain, "Sidechain low-pass filter" },
-        { params::id::link, "Stereo Link", colours::accent, "Shared analysis between channels (0 % = independent)" },
-    };
-    const K output[] = {
-        { params::id::drive, "Detector Drive", colours::accent, "Drives the analysis only (useful for quiet sources)" },
-    };
-    auto addKnobs = [this] (int page, const K* ks, int n) {
-        for (int i = 0; i < n; ++i)
-            pages[(std::size_t) page].add (new Knob (state, ks[i].id, ks[i].name, ks[i].c, ks[i].tip));
-    };
-    addKnobs (0, resonance, (int) std::size (resonance));
-    addKnobs (1, air, (int) std::size (air));
-    addKnobs (2, intelligence, (int) std::size (intelligence));
-    addKnobs (3, sidechain, (int) std::size (sidechain));
-    addKnobs (4, output, (int) std::size (output));
-    for (auto& page : pages)
-        for (auto* c : page)
-            content.addChildComponent (c);
-    for (auto* c : std::initializer_list<juce::Component*> { &detection, &scMode, &stereoMode, &monitor, &gainMatch, &copyButton, &pasteButton })
-        content.addChildComponent (c);
+    for (int i = 0; i < kPages; ++i)
+        for (const auto& k : pageKnobs[i])
+            content.addChildComponent (pages[(std::size_t) i].add (makeKnob (k)));
 
-    const char* pageNames[] = { "RESONANCE", "AIR", "INTELLIGENCE", "SIDECHAIN & STEREO", "OUTPUT & MONITOR" };
-    for (int i = 0; i < 5; ++i)
+    // Bands page: one set of knobs per band, the selected one is shown.
+    using P = params::BandParameter;
+    for (int b = 0; b < kNumBands; ++b)
+    {
+        const K knobs[] = {
+            { params::bandId (b, P::Hz), "Frequency", &colours::budget, "Centre of the band (also: drag its node in the display)" },
+            { params::bandId (b, P::Sens), "Sensitivity", &colours::budget, "More (+) or less (-) sensitive detection around this frequency" },
+            { params::bandId (b, P::Depth), "Depth", &colours::budget, "Scales the cut around this frequency (0 % = leave this region alone)" },
+            { params::bandId (b, P::Width), "Focus", &colours::budget, "Width of the band in octaves (also: mouse wheel over the node)" },
+            { params::bandId (b, P::Attack), "Attack", &colours::budget, "Multiplies the global attack around this frequency" },
+            { params::bandId (b, P::Release), "Release", &colours::budget, "Multiplies the global release around this frequency" },
+        };
+        for (const auto& k : knobs)
+            content.addChildComponent (bandKnobs[(std::size_t) b].add (makeKnob (k)));
+        auto* button = bandButtons.add (new juce::TextButton (juce::String (b + 1)));
+        button->setTitle ("Band " + juce::String (b + 1));
+        button->onClick = [this, b] { selectBand (b); };
+        content.addChildComponent (button);
+        pageExtras.push_back ({ button, 1 });
+        content.addChildComponent (bandOn.add (new Toggle (state, params::bandId (b, P::On), "On", "Switch this band on (also: double-click in the display)")));
+    }
+    bandListen.setTooltip ("Hear only what is removed inside this band (L)");
+    bandListen.onClick = [this] {
+        if (auto* listen = state.getParameter (params::id::listenBand))
+        {
+            const int now = juce::roundToInt (listen->convertFrom0to1 (listen->getValue())), wanted = spectrum.selectedBand() + 1;
+            listen->setValueNotifyingHost (listen->convertTo0to1 (now == wanted ? 0.0f : (float) wanted));
+        }
+    };
+    bandText.setText ("Double-click in the display to add a band, drag its node, use the wheel for its focus. Right-click for more.", juce::dontSendNotification);
+    spectrum.onBandSelected = [this] (int b) { selectBand (b); };
+
+    // Learn. It runs in the processor: closing the window does not stop it.
+    learning = processor.isLearning();
+    learnButton.setTooltip ("Listen to 8 seconds of the programme and propose Depth, Sensitivity, De-Ess and air (fixed rules, nothing changes until you apply)");
+    learnButton.onClick = [this] {
+        if (learning) processor.cancelLearn(); else processor.startLearn();
+        learning = processor.isLearning();
+        suggestion = {};
+        updateLearn();
+    };
+    learnApply.setTooltip ("Apply the proposed settings (one undo step)");
+    learnApply.onClick = [this] { processor.applyLearnSuggestion (suggestion); };
+
+    // Morph between the slots A and B.
+    morphSlider.setSliderStyle (juce::Slider::LinearHorizontal);
+    morphSlider.setTextBoxStyle (juce::Slider::NoTextBox, true, 0, 0);
+    morphSlider.setRange (0.0, 1.0, 0.001);
+    morphSlider.setColour (juce::Slider::trackColourId, colours::accent.withAlpha (0.6f));
+    morphSlider.setColour (juce::Slider::backgroundColourId, colours::panelRaised);
+    morphSlider.setColour (juce::Slider::thumbColourId, colours::metalLight);
+    morphSlider.setTitle ("Morph between settings A and B");
+    morphSlider.setTooltip ("Blend from settings A (left) to B (right). Fill B with the A/B button or with COMPARE in the preset browser");
+    morphSlider.onDragStart = [this] { slots.beginMorph(); };
+    morphSlider.onValueChange = [this] { slots.morph ((float) morphSlider.getValue()); updateSlots(); };
+    safeColours.setTooltip ("Module colours that stay distinct with colour blindness (Okabe-Ito palette), kept for all sessions");
+    safeColours.setToggleState (Preferences::colourBlindSafe(), juce::dontSendNotification);
+    safeColours.onClick = [this] { setColourBlindSafe (safeColours.getToggleState()); };
+    loudnessReset.setTooltip ("Restart the integrated loudness measurement");
+    loudnessReset.onClick = [this] { processor.resetLoudness(); };
+
+    for (auto* l : { &learnText, &cutoffText, &bandText, &morphLabel })
+    {
+        l->setFont (font (12.0f));
+        l->setColour (juce::Label::textColourId, colours::textSecondary);
+        l->setJustificationType (juce::Justification::topLeft);
+        l->setMinimumHorizontalScale (1.0f);
+    }
+    cutoffText.setJustificationType (juce::Justification::centredLeft);
+    morphLabel.setJustificationType (juce::Justification::centredLeft);
+    const std::pair<juce::Component*, int> extras[] = {
+        { &detection, 0 }, { &bandListen, 1 }, { &bandText, 1 }, { &restoreAuto, 2 }, { &cutoffText, 2 }, { &learnButton, 3 }, { &learnApply, 3 },
+        { &learnText, 3 }, { &scMode, 4 }, { &stereoMode, 4 }, { &adaptiveLink, 4 }, { &monitor, 5 }, { &limiterMode, 5 }, { &gainMatch, 5 },
+        { &copyButton, 5 }, { &pasteButton, 5 }, { &morphSlider, 5 }, { &morphLabel, 5 }, { &safeColours, 5 }, { &loudnessReset, 5 }
+    };
+    for (const auto& e : extras)
+    {
+        content.addChildComponent (e.first);
+        pageExtras.push_back (e);
+    }
+
+    const char* pageNames[] = { "RESONANCE", "BANDS", "AIR & RESTORE", "INTELLIGENCE", "SIDECHAIN & STEREO", "OUTPUT & MONITOR" };
+    for (int i = 0; i < kPages; ++i)
     {
         auto* b = pageButtons.add (new juce::TextButton (pageNames[i]));
         b->setClickingTogglesState (false);
@@ -230,10 +340,11 @@ SpectrairEditor::SpectrairEditor (SpectrairProcessor& p)
         b->onClick = [this, i] { showPage (i); };
         content.addAndMakeVisible (b);
     }
-    showPage (0);
-
     status.setFont (font (12.0f));
     status.setColour (juce::Label::textColourId, colours::textMuted);
+    updateSlots();
+    updateLearn();
+    showPage (0);
 
     setResizable (true, true);
     getConstrainer()->setFixedAspectRatio ((double) kWidth / kHeight);
@@ -248,23 +359,80 @@ SpectrairEditor::~SpectrairEditor()
     setLookAndFeel (nullptr);
 }
 
+void SpectrairEditor::selectBand (int b)
+{
+    spectrum.selectBand (b);
+    showPage (1);
+}
+
 void SpectrairEditor::showPage (int index)
 {
-    currentPage = index;
-    for (int i = 0; i < 5; ++i)
+    currentPage = juce::jlimit (0, kPages - 1, index);
+    for (int i = 0; i < kPages; ++i)
     {
-        pageButtons[i]->setToggleState (i == index, juce::dontSendNotification);
+        pageButtons[i]->setToggleState (i == currentPage, juce::dontSendNotification);
         for (auto* c : pages[(std::size_t) i])
-            c->setVisible (i == index);
+            c->setVisible (i == currentPage);
     }
-    detection.setVisible (index == 0);
-    scMode.setVisible (index == 3);
-    stereoMode.setVisible (index == 3);
-    monitor.setVisible (index == 4);
-    gainMatch.setVisible (index == 4);
-    copyButton.setVisible (index == 4);
-    pasteButton.setVisible (index == 4);
+    spectrum.setBandEditing (currentPage == 1);
+    for (const auto& [component, page] : pageExtras)
+        component->setVisible (page == currentPage);
+    for (int b = 0; b < kNumBands; ++b)
+    {
+        const bool shown = currentPage == 1 && b == spectrum.selectedBand();
+        bandOn[b]->setVisible (shown);
+        for (auto* c : bandKnobs[(std::size_t) b])
+            c->setVisible (shown);
+    }
     resized();
+}
+
+void SpectrairEditor::setColourBlindSafe (bool safe)
+{
+    colours::setColourBlindSafe (safe);
+    Preferences::setColourBlindSafe (safe);
+    auto refresh = [] (auto& knobs) { for (auto* k : knobs) k->refreshColours(); };
+    refresh (macro);
+    for (auto& set : pages) refresh (set);
+    for (auto& set : bandKnobs) refresh (set);
+    content.repaint();
+}
+
+void SpectrairEditor::updateSlots()
+{
+    abButton.setButtonText (slots.active() == 0 ? "A" : "B");
+    morphSlider.setEnabled (slots.isReady());
+    morphSlider.setValue (slots.position(), juce::dontSendNotification);
+    const auto b = slots.nameOfB();
+    morphLabel.setText (slots.isReady() ? "Morph  A  to  B" + (b.isNotEmpty() ? "  (" + b + ")" : juce::String())
+                                        : juce::String ("Morph: fill slot B first (A/B button, or COMPARE in the preset browser)"), juce::dontSendNotification);
+}
+
+void SpectrairEditor::updateLearn()
+{
+    learnApply.setEnabled (suggestion.valid);
+    if (learning)
+    {
+        learnButton.setButtonText ("LISTENING  " + juce::String (juce::roundToInt (100.0 * processor.learnProgress())) + " %");
+        learnText.setText ("Play a typical, loud part. Pauses do not count.", juce::dontSendNotification);
+        return;
+    }
+    learnButton.setButtonText ("LEARN");
+    if (! suggestion.valid)
+    {
+        learnText.setText ("LEARN listens to 8 seconds and proposes settings. Nothing changes until you press APPLY.", juce::dontSendNotification);
+        return;
+    }
+    auto pct = [] (double v) { return juce::String (juce::roundToInt (100.0 * v)) + " %"; };
+    juce::String t;
+    t << "Normal peaks " << juce::String (suggestion.background, 1) << " dB, strongest " << juce::String (suggestion.strongest, 1) << " dB above their neighbours.\n"
+      << "Proposal: Depth " << pct (suggestion.depth) << ", Sensitivity " << pct (suggestion.sensitivity) << ", De-Ess " << pct (suggestion.deEss);
+    if (suggestion.midAir > 0.0 || suggestion.highAir > 0.0)
+        t << ", Mid / High Air " << pct (suggestion.midAir) << " / " << pct (suggestion.highAir) << " (dark programme)";
+    t << ".";
+    if (suggestion.restoreHz > 0.0)
+        t << "\nThe recording ends at " << juce::String (suggestion.restoreHz / 1000.0, 1) << " kHz: consider Restore.";
+    learnText.setText (t, juce::dontSendNotification);
 }
 
 void SpectrairEditor::applyModeDefaults (int modeIndex)
@@ -287,18 +455,6 @@ void SpectrairEditor::applyModeDefaults (int modeIndex)
         case 6: set ({ { params::id::depth, 0.9f }, { params::id::budget, 1.0f }, { params::id::density, 0.6f }, { params::id::midAir, 0.6f }, { params::id::highAir, 0.6f } }); break;
         default: break;
     }
-}
-
-void SpectrairEditor::switchAB()
-{
-    auto current = state.copyState();
-    if (! abSlot.isValid())
-        abSlot = current.createCopy();
-    auto other = abSlot;
-    abSlot = current.createCopy();
-    state.replaceState (other.createCopy());
-    showingB = ! showingB;
-    abButton.setButtonText (showingB ? "B" : "A");
 }
 
 void SpectrairEditor::copySettings()
@@ -330,7 +486,30 @@ void SpectrairEditor::refreshFromProcessor()
     undoButton.setEnabled (processor.getUndoManager().canUndo());
     redoButton.setEnabled (processor.getUndoManager().canRedo());
 
+    if (learning)
+    {
+        if (! processor.isLearning())
+        {
+            suggestion = processor.takeLearnSuggestion();
+            learning = false;
+        }
+        updateLearn();
+    }
     const auto& m = processor.getMeters();
+    if (currentPage == 1)
+    {
+        const int listening = juce::roundToInt (state.getRawParameterValue (params::id::listenBand)->load()) - 1;
+        bandListen.setToggleState (listening == spectrum.selectedBand(), juce::dontSendNotification);
+        for (int b = 0; b < kNumBands; ++b)
+            bandButtons[b]->setToggleState (b == spectrum.selectedBand(), juce::dontSendNotification);
+    }
+    if (currentPage == 2)
+    {
+        const float cut = m.detectedCutoffHz.load();
+        cutoffText.setText (cut > 0.0f ? "The recording ends at " + juce::String (cut / 1000.0f, 1) + " kHz" : juce::String ("No cutoff found: full band"), juce::dontSendNotification);
+    }
+    historyButton.setToggleState (spectrum.isHistory(), juce::dontSendNotification);
+
     const double sr = processor.getSampleRate();
     const int lat = m.latencySamples.load();
     status.setText ("Latency " + juce::String (lat) + " samples" + (sr > 0 ? " (" + juce::String (1000.0 * lat / sr, 1) + " ms)" : juce::String())
@@ -371,9 +550,11 @@ void SpectrairEditor::resized()
     r.removeFromBottom (6);
     auto macroRow = r.removeFromBottom (118);
     r.removeFromBottom (6);
+    browser.setBounds (r);
     activity.setBounds (r.removeFromRight (230));
     r.removeFromRight (8);
     spectrum.setBounds (r);
+    historyButton.setBounds (r.getX() + 46, r.getY() + 10, 78, 20);
 
     const int n = macro.size();
     const int w = macroRow.getWidth() / n;
@@ -381,20 +562,75 @@ void SpectrairEditor::resized()
         macro[i]->setBounds (macroRow.getX() + i * w, macroRow.getY(), w, macroRow.getHeight());
 
     auto tabs = pageArea.removeFromTop (26);
-    const int tw = tabs.getWidth() / 5;
-    for (int i = 0; i < 5; ++i)
+    const int tw = tabs.getWidth() / kPages;
+    for (int i = 0; i < kPages; ++i)
         pageButtons[i]->setBounds (tabs.getX() + i * tw, tabs.getY(), tw - 4, tabs.getHeight());
     pageArea.removeFromTop (6);
-    auto& page = pages[(std::size_t) currentPage];
-    const int slots = 9;
-    const int kw = pageArea.getWidth() / slots;
-    int slot = 0;
-    for (auto* c : page)
-        c->setBounds (pageArea.getX() + (slot++) * kw, pageArea.getY(), kw, pageArea.getHeight());
-    auto extra = juce::Rectangle<int> (pageArea.getX() + slot * kw, pageArea.getY() + 30, pageArea.getRight() - (pageArea.getX() + slot * kw), 26);
-    auto place = [&extra] (juce::Component& c, int width) { c.setBounds (extra.removeFromLeft (width).reduced (4, 0)); extra.removeFromLeft (6); };
-    if (currentPage == 0) place (detection, 150);
-    if (currentPage == 3) { place (scMode, 150); place (stereoMode, 150); }
-    if (currentPage == 4) { place (monitor, 180); place (gainMatch, 150); place (copyButton, 80); place (pasteButton, 80); }
+    const int kw = pageArea.getWidth() / 9;
+    auto rows = [] (juce::Rectangle<int> column, std::initializer_list<juce::Component*> cs) {
+        column.removeFromTop (6);
+        for (auto* c : cs)
+        {
+            c->setBounds (column.removeFromTop (28));
+            column.removeFromTop (8);
+        }
+    };
+
+    if (currentPage == 1)
+    {
+        auto left = pageArea.removeFromLeft (kw + 44).reduced (2, 6);
+        auto numbers = left.removeFromTop (28);
+        const int bw = numbers.getWidth() / kNumBands;
+        for (auto* b : bandButtons)
+            b->setBounds (numbers.removeFromLeft (bw).reduced (1, 0));
+        left.removeFromTop (8);
+        auto line = left.removeFromTop (28);
+        for (auto* t : bandOn)
+            t->setBounds (line.withWidth (64));
+        bandListen.setBounds (line.withTrimmedLeft (70));
+        pageArea.removeFromLeft (10);
+        for (auto& set : bandKnobs)
+        {
+            auto a = pageArea;
+            for (auto* c : set)
+                c->setBounds (a.removeFromLeft (kw));
+        }
+        bandText.setBounds (pageArea.withTrimmedLeft (6 * kw + 12).reduced (0, 12));
+        return;
+    }
+    for (auto* c : pages[(std::size_t) currentPage])
+        c->setBounds (pageArea.removeFromLeft (kw));
+    pageArea.removeFromLeft (10);
+    if (currentPage == 0)
+        rows (pageArea, { &detection });
+    if (currentPage == 2)
+    {
+        restoreAuto.setBounds (pageArea.getX(), pageArea.getY() + 12, 90, 28);
+        cutoffText.setBounds (pageArea.getX(), pageArea.getY() + 48, pageArea.getWidth(), 24);
+    }
+    if (currentPage == 3)
+    {
+        rows (pageArea.removeFromLeft (150), { &learnButton, &learnApply });
+        pageArea.removeFromLeft (12);
+        learnText.setBounds (pageArea.reduced (0, 4));
+    }
+    if (currentPage == 4)
+        rows (pageArea.removeFromLeft (180), { &scMode, &stereoMode, &adaptiveLink });
+    if (currentPage == 5)
+    {
+        rows (pageArea.removeFromLeft (190), { &monitor, &limiterMode, &gainMatch });
+        pageArea.removeFromLeft (16);
+        auto middle = pageArea.removeFromLeft (400);
+        middle.removeFromTop (4);
+        morphLabel.setBounds (middle.removeFromTop (22));
+        morphSlider.setBounds (middle.removeFromTop (30));
+        middle.removeFromTop (12);
+        auto line = middle.removeFromTop (28);
+        copyButton.setBounds (line.removeFromLeft (90));
+        line.removeFromLeft (8);
+        pasteButton.setBounds (line.removeFromLeft (90));
+        pageArea.removeFromLeft (16);
+        rows (pageArea.removeFromLeft (170), { &safeColours, &loudnessReset });
+    }
 }
 } // namespace spectrair

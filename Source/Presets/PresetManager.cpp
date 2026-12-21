@@ -82,6 +82,10 @@ juce::Result PresetManager::parse (const juce::String& text, PresetInfo& info, j
     info.limitations    = root["limitations"].toString();
     info.intensity      = root["intensity"].toString();
     info.notes          = root["notes"].toString();
+    info.tags.clear();
+    if (const auto* tags = root["tags"].getArray())
+        for (const auto& t : *tags)
+            info.tags.addIfNotAlreadyThere (t.toString().toLowerCase().trim());
     if (info.category.isEmpty())
         info.category = "User";
     parameters = root["parameters"];
@@ -151,38 +155,82 @@ juce::Result PresetManager::applyJson (const juce::String& text, const juce::Str
 
     // Every parameter is set: values missing from the file revert to defaults, so a preset
     // always produces the same sound regardless of the previous state.
-    for (auto* p : state.processor.getParameters())
+    const auto values = valuesFrom (params);
+    const auto& ps = state.processor.getParameters();
+    for (int i = 0; i < ps.size(); ++i)
     {
-        auto* ranged = dynamic_cast<juce::RangedAudioParameter*> (p);
+        auto* ranged = dynamic_cast<juce::RangedAudioParameter*> (ps[i]);
         if (ranged == nullptr || params::isExcludedFromPresets (ranged->getParameterID()))
             continue;
-        const auto pid = ranged->getParameterID();
-        float normalised = ranged->getDefaultValue();
-        const auto value = params[juce::Identifier (pid)];
-        if (! value.isVoid())
-        {
-            if (auto* choice = dynamic_cast<juce::AudioParameterChoice*> (ranged); choice != nullptr && value.isString())
-            {
-                // Choices (mode, character) are stored by name, which is robust to reordering.
-                const int index = choice->choices.indexOf (value.toString(), true);
-                normalised = index >= 0 ? ranged->convertTo0to1 ((float) index) : ranged->getDefaultValue();
-            }
-            else if (value.isBool())
-            {
-                normalised = (bool) value ? 1.0f : 0.0f;
-            }
-            else
-            {
-                const auto range = ranged->getNormalisableRange();
-                normalised = ranged->convertTo0to1 (juce::jlimit (range.start, range.end, (float) (double) value));
-            }
-        }
         ranged->beginChangeGesture();
-        ranged->setValueNotifyingHost (normalised);
+        ranged->setValueNotifyingHost (values[(size_t) i]);
         ranged->endChangeGesture();
     }
     setCurrentName (displayName.isNotEmpty() ? displayName : info.name);
     return juce::Result::ok();
+}
+
+std::vector<float> PresetManager::valuesFrom (const juce::var& parameters) const
+{
+    std::vector<float> out;
+    for (auto* p : state.processor.getParameters())
+    {
+        out.push_back (p->getValue());
+        auto* ranged = dynamic_cast<juce::RangedAudioParameter*> (p);
+        if (ranged == nullptr || params::isExcludedFromPresets (ranged->getParameterID()))
+            continue;
+        float& normalised = out.back();
+        normalised = ranged->getDefaultValue();
+        const auto value = parameters[juce::Identifier (ranged->getParameterID())];
+        if (value.isVoid())
+            continue;
+        if (auto* choice = dynamic_cast<juce::AudioParameterChoice*> (ranged); choice != nullptr && value.isString())
+        {
+            // Choices (mode, character) are stored by name, which is robust to reordering.
+            const int index = choice->choices.indexOf (value.toString(), true);
+            normalised = index >= 0 ? ranged->convertTo0to1 ((float) index) : ranged->getDefaultValue();
+        }
+        else if (value.isBool())
+            normalised = (bool) value ? 1.0f : 0.0f;
+        else
+        {
+            const auto range = ranged->getNormalisableRange();
+            normalised = ranged->convertTo0to1 (juce::jlimit (range.start, range.end, (float) (double) value));
+        }
+    }
+    return out;
+}
+
+std::vector<float> PresetManager::valuesOf (int index) const
+{
+    if (index < 0 || index >= (int) presets.size())
+        return {};
+    const auto& p = presets[(size_t) index];
+    PresetInfo info;
+    juce::var parameters;
+    if (parse (p.factory ? p.json : p.file.loadFileAsString(), info, parameters).failed())
+        return {};
+    return valuesFrom (parameters);
+}
+
+bool PresetManager::matches (const PresetInfo& p, const juce::String& query)
+{
+    const auto text = (p.name + " " + p.category + " " + p.description + " " + p.intendedSource + " " + p.intendedResult + " " + p.intensity
+                       + " " + p.tags.joinIntoString (" ")).toLowerCase();
+    for (const auto& word : juce::StringArray::fromTokens (query.toLowerCase(), " ,;", {}))
+        if (word.isNotEmpty() && ! text.contains (word))
+            return false;
+    return true;
+}
+
+juce::StringArray PresetManager::allTags() const
+{
+    juce::StringArray tags;
+    for (const auto& p : presets)
+        for (const auto& t : p.tags)
+            tags.addIfNotAlreadyThere (t);
+    tags.sort (true);
+    return tags;
 }
 
 bool PresetManager::load (int index)

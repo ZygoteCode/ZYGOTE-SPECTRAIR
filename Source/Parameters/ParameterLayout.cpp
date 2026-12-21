@@ -18,6 +18,19 @@ std::unique_ptr<juce::AudioParameterFloat> pct (const char* pid, const char* nam
                                                         juce::AudioParameterFloatAttributes().withLabel (group).withStringFromValueFunction (percent));
 }
 
+juce::String signedDb (float v, int) { return (v > 0.05f ? "+" : "") + juce::String (v, 1) + " dB"; }
+juce::String octaves (float v, int) { return juce::String (v, 2) + " oct"; }
+juce::String times (float v, int) { return "x " + juce::String (v, 2); }
+/** Mid/Side balance: -1 Mid only, 0 both, +1 Side only. */
+juce::String midSide (float v, int)
+{
+    if (std::abs (v) < 0.005f) return "both";
+    if (v <= -0.995f) return "Mid only";
+    if (v >= 0.995f) return "Side only";
+    return (v < 0.0f ? "M +" : "S +") + juce::String (juce::roundToInt (std::abs (v) * 100.0f)) + " %";
+}
+constexpr const char* kBandSuffix[] = { "On", "Hz", "Sens", "Depth", "Width", "Attack", "Release" };
+
 Range skewed (float lo, float hi, float centre)
 {
     Range r (lo, hi);
@@ -25,6 +38,8 @@ Range skewed (float lo, float hi, float centre)
     return r;
 }
 } // namespace
+
+juce::String bandId (int band, BandParameter what) { return "band" + juce::String (band + 1) + kBandSuffix[(int) what]; }
 
 juce::StringArray modeNames() { return { "Spectral Control", "Spectral Enhance", "Hybrid Intelligence", "Vocal Integrity", "Instrument", "Mix Bus", "Creative Spectral" }; }
 juce::StringArray qualityNames() { return { "Eco", "Low Latency", "Balanced", "High Quality", "Ultra" }; }
@@ -77,12 +92,44 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
     l.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { id::monitor, 1 }, "Monitor", juce::StringArray { "Output", "Delta", "Reduction Only", "Enhancement Only" }, 0));
     l.add (std::make_unique<F> (juce::ParameterID { id::drive, 1 }, "Detector Drive", Range (-24.0f, 24.0f, 0.1f), 0.0f, A().withStringFromValueFunction (db1)));
     l.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { id::bypass, 1 }, "Bypass", false));
+    // Added in v0.2 (version hint 2; hosts keep the order of the v0.1 parameters).
+    auto pct2 = [&l] (const char* pid, const char* name, float def) {
+        l.add (std::make_unique<F> (juce::ParameterID { pid, 2 }, name, Range (0.0f, 1.0f, 0.001f), def, A().withStringFromValueFunction (percent)));
+    };
+    l.add (std::make_unique<F> (juce::ParameterID { id::maxCutTilt, 2 }, "Max Cut Tilt", Range (-6.0f, 6.0f, 0.1f), 0.0f, A().withStringFromValueFunction (dbOct)));
+    pct2 (id::audible, "Audible Only", 1.0f);
+    pct2 (id::timbre, "Timbre", 0.25f);
+    pct2 (id::restore, "Restore", 0.0f);
+    l.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { id::restoreAuto, 2 }, "Restore Auto", true));
+    l.add (std::make_unique<F> (juce::ParameterID { id::restoreHz, 2 }, "Restore From", skewed (4000.0f, 19500.0f, 11000.0f), 12000.0f, A().withStringFromValueFunction (hz)));
+    l.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { id::adaptiveLink, 2 }, "Adaptive Link", true));
+    l.add (std::make_unique<F> (juce::ParameterID { id::msDepth, 2 }, "M/S Depth", Range (-1.0f, 1.0f, 0.01f), 0.0f, A().withStringFromValueFunction (midSide)));
+    l.add (std::make_unique<F> (juce::ParameterID { id::msAir, 2 }, "M/S Air", Range (-1.0f, 1.0f, 0.01f), 0.0f, A().withStringFromValueFunction (midSide)));
+    l.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { id::listenBand, 2 }, "Listen Band", juce::StringArray { "Off", "1", "2", "3", "4", "5", "6" }, 0));
+    l.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { id::limiter, 2 }, "Output Protection", juce::StringArray { "Off", "Soft Clip", "True Peak" }, 0));
+    l.add (std::make_unique<F> (juce::ParameterID { id::limiterCeiling, 2 }, "Protection Ceiling", Range (-12.0f, 0.0f, 0.1f), -1.0f, A().withStringFromValueFunction (db1)));
+    const float centres[kNumBands] = { 120.0f, 350.0f, 1000.0f, 2500.0f, 5000.0f, 10000.0f };
+    for (int b = 0; b < kNumBands; ++b)
+    {
+        const auto name = "Band " + juce::String (b + 1) + " ";
+        auto add = [&] (BandParameter what, const char* label, Range range, float def, juce::String (*text) (float, int)) {
+            l.add (std::make_unique<F> (juce::ParameterID { bandId (b, what), 2 }, name + label, range, def, A().withStringFromValueFunction (text)));
+        };
+        l.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { bandId (b, BandParameter::On), 2 }, name + "On", false));
+        add (BandParameter::Hz, "Frequency", skewed (20.0f, 20000.0f, 1000.0f), centres[b], hz);
+        add (BandParameter::Sens, "Sensitivity", Range (-12.0f, 12.0f, 0.1f), 0.0f, signedDb);
+        add (BandParameter::Depth, "Depth", Range (0.0f, 2.0f, 0.01f), 1.0f, percent);
+        add (BandParameter::Width, "Width", skewed (0.1f, 4.0f, 1.0f), 1.0f, octaves);
+        add (BandParameter::Attack, "Attack", skewed (0.25f, 4.0f, 1.0f), 1.0f, times);
+        add (BandParameter::Release, "Release", skewed (0.25f, 4.0f, 1.0f), 1.0f, times);
+    }
     return l;
 }
 
 bool isExcludedFromPresets (const juce::String& pid)
 {
-    return pid == id::bypass || pid == id::monitor || pid == id::quality || pid == id::gainMatch;
+    return pid == id::bypass || pid == id::monitor || pid == id::quality || pid == id::gainMatch || pid == id::listenBand
+           || pid == id::limiter || pid == id::limiterCeiling;
 }
 
 ParameterReader::ParameterReader (juce::AudioProcessorValueTreeState& s) : state (s)
@@ -98,6 +145,15 @@ ParameterReader::ParameterReader (juce::AudioProcessorValueTreeState& s) : state
     scMode = p (id::scMode); scAmount = p (id::scAmount); scHp = p (id::scHp); scLp = p (id::scLp);
     mix = p (id::mix); output = p (id::output); gainMatch = p (id::gainMatch); monitor = p (id::monitor); drive = p (id::drive);
     bypass = p (id::bypass);
+    maxCutTilt = p (id::maxCutTilt); audible = p (id::audible); timbre = p (id::timbre); restore = p (id::restore);
+    restoreAuto = p (id::restoreAuto); restoreHz = p (id::restoreHz); adaptiveLink = p (id::adaptiveLink); msDepth = p (id::msDepth);
+    msAir = p (id::msAir); listenBand = p (id::listenBand); limiterP = p (id::limiter); limiterCeiling = p (id::limiterCeiling);
+    for (int b = 0; b < kNumBands; ++b)
+        for (int i = 0; i < 7; ++i)
+        {
+            bands[b][i] = state.getRawParameterValue (bandId (b, (BandParameter) i));
+            jassert (bands[b][i] != nullptr);
+        }
 }
 
 std::atomic<float>* ParameterReader::p (const char* pid) const
@@ -123,7 +179,18 @@ void ParameterReader::read (EngineSettings& s) const noexcept
     s.sidechain = (SidechainMode) i (scMode); s.sidechainAmount = v (scAmount); s.sidechainHpHz = v (scHp); s.sidechainLpHz = v (scLp);
     s.mix = v (mix); s.outputDb = v (output); s.gainMatch = v (gainMatch) > 0.5; s.monitor = (MonitorMode) i (monitor);
     s.inputDriveDb = v (drive);
+    s.maxCutTiltDbPerOct = v (maxCutTilt); s.audibleOnly = v (audible); s.timbre = v (timbre);
+    s.restore = v (restore); s.restoreAuto = v (restoreAuto) > 0.5; s.restoreHz = v (restoreHz);
+    s.adaptiveLink = v (adaptiveLink) > 0.5; s.msDepth = v (msDepth); s.msAir = v (msAir); s.listenBand = i (listenBand);
+    s.limiter = (LimiterMode) i (limiterP); s.limiterCeilingDb = v (limiterCeiling);
+    for (int b = 0; b < kNumBands; ++b)
+    {
+        auto& band = s.bands[(std::size_t) b];
+        band = { v (bands[b][0]) > 0.5, v (bands[b][1]), v (bands[b][2]), v (bands[b][3]), v (bands[b][4]), v (bands[b][5]), v (bands[b][6]) };
+    }
 }
+
+LimiterMode ParameterReader::limiter() const noexcept { return (LimiterMode) juce::roundToInt (limiterP->load (std::memory_order_relaxed)); }
 
 QualityMode ParameterReader::quality() const noexcept { return (QualityMode) juce::roundToInt (qualityP->load (std::memory_order_relaxed)); }
 bool ParameterReader::bypassed() const noexcept { return bypass->load (std::memory_order_relaxed) > 0.5f; }

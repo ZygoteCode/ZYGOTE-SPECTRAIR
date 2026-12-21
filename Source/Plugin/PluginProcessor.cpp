@@ -50,12 +50,12 @@ void SpectrairProcessor::prepareToPlay (double sampleRate, int maximumExpectedSa
     preparedRate = sampleRate;
     preparedBlock = juce::jmax (1, maximumExpectedSamplesPerBlock);
     preparedChannels = juce::jlimit (1, 2, getMainBusNumInputChannels());
-    applyQuality (reader.quality());
+    applyQuality (reader.quality(), reader.limiter());
 }
 
-void SpectrairProcessor::applyQuality (QualityMode q)
+void SpectrairProcessor::applyQuality (QualityMode q, LimiterMode limiter)
 {
-    engine.prepare (preparedRate, preparedBlock, preparedChannels, q);
+    engine.prepare (preparedRate, preparedBlock, preparedChannels, q, limiter);
     reader.read (settings);
     engine.setSettings (settings);
     bypassDelay.prepare (preparedChannels, engine.latencySamples() + 1);
@@ -69,16 +69,56 @@ void SpectrairProcessor::applyQuality (QualityMode q)
 
 void SpectrairProcessor::releaseResources() {}
 
-void SpectrairProcessor::timerCallback()
+void SpectrairProcessor::updateSetup()
 {
-    // Quality modes change the FFT size and the latency: re-prepare on the message thread with the
-    // audio callback suspended (never allocate on the audio thread).
-    if (preparedRate > 0.0 && reader.quality() != engine.preparedQuality())
+    // Quality modes and the true-peak limiter change the latency: re-prepare on the message thread with
+    // the audio callback suspended (never allocate on the audio thread). Soft clipping needs neither.
+    const bool limiterChanged = (reader.limiter() == LimiterMode::TruePeak) != (engine.preparedLimiter() == LimiterMode::TruePeak);
+    if (preparedRate > 0.0 && (reader.quality() != engine.preparedQuality() || limiterChanged))
     {
         suspendProcessing (true);
-        applyQuality (reader.quality());
+        applyQuality (reader.quality(), reader.limiter());
         suspendProcessing (false);
     }
+}
+
+void SpectrairProcessor::startLearn (double seconds)
+{
+    if (preparedRate > 0.0)
+        engine.learn().start (seconds, preparedRate / engine.hopSize());
+}
+
+LearnSuggestion SpectrairProcessor::takeLearnSuggestion()
+{
+    const auto s = engine.learn().suggest (engine.bandRestorer().detectedHz());
+    if (s.valid)
+        engine.learn().cancel();
+    return s;
+}
+
+void SpectrairProcessor::applyLearnSuggestion (const LearnSuggestion& s)
+{
+    if (! s.valid)
+        return;
+    // One undo step: the value tree takes over parameter changes from a timer, or at once in copyState().
+    state.copyState();
+    undoManager.beginNewTransaction ("Learn");
+    auto set = [this] (const char* pid, double value) {
+        if (auto* p = state.getParameter (pid))
+        {
+            p->beginChangeGesture();
+            p->setValueNotifyingHost (p->convertTo0to1 ((float) value));
+            p->endChangeGesture();
+        }
+    };
+    set (params::id::depth, s.depth);
+    set (params::id::sensitivity, s.sensitivity);
+    set (params::id::deEss, s.deEss);
+    // Air is only ever proposed upwards: a dark programme gets some, a bright one keeps what the user set.
+    if (s.midAir > 0.0) set (params::id::midAir, s.midAir);
+    if (s.highAir > 0.0) set (params::id::highAir, s.highAir);
+    state.copyState();
+    undoManager.beginNewTransaction();
 }
 
 void SpectrairProcessor::processBypassDelay (juce::AudioBuffer<float>& main, int numChannels, int numSamples) noexcept
@@ -110,6 +150,8 @@ void SpectrairProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
 
     reader.read (settings);
     engine.setSettings (settings);
+    if (loudnessResetRequested.exchange (false))
+        engine.resetLoudness();
 
     // Sidechain (optional second input bus).
     const float* scPtr[2] { nullptr, nullptr };
@@ -152,6 +194,16 @@ void SpectrairProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
 
     for (int c = 0; c < juce::jmin (2, numChannels); ++c)
         MeterState::raise (meters.outputPeak[c], main.getMagnitude (c, 0, numSamples));
+    const LoudnessMeter* loudness[2] { &engine.inputLoudness(), &engine.outputLoudness() };
+    for (int i = 0; i < 2; ++i)
+    {
+        meters.momentary[i].store ((float) loudness[i]->momentaryLufs(), std::memory_order_relaxed);
+        meters.shortTerm[i].store ((float) loudness[i]->shortTermLufs(), std::memory_order_relaxed);
+        meters.integrated[i].store ((float) loudness[i]->integratedLufs(), std::memory_order_relaxed);
+    }
+    meters.limiterGainDb.store (juce::Decibels::gainToDecibels (engine.limiterGain()), std::memory_order_relaxed);
+    meters.detectedCutoffHz.store ((float) engine.bandRestorer().detectedHz(), std::memory_order_relaxed);
+    meters.voiceConfidence.store ((float) engine.formantTracker().confidence(), std::memory_order_relaxed);
     const auto& t = engine.telemetry();
     meters.meanReductionDb.store (t.meanReductionDb, std::memory_order_relaxed);
     meters.maxReductionDb.store (t.maxReductionDb, std::memory_order_relaxed);
@@ -186,20 +238,54 @@ void SpectrairProcessor::publishDisplay() noexcept
     const float* red = engine.displayReductionDb();
     const float* enh = engine.displayEnhanceDb();
     const double fullScale = 20.0 * std::log10 (0.5 * engine.fftSize() * 2.0 / juce::MathConstants<double>::pi);
+    // Markers: local maxima of the cut, at the frequency of the strongest partial under them.
+    f.numMarkers = 0;
+    for (int k = 2; k < nb - 2; ++k)
+    {
+        if (red[k] < 1.0f || red[k] < red[k - 1] || red[k] <= red[k + 1])
+            continue;
+        int best = k;
+        for (int j = juce::jmax (1, k - 2); j <= juce::jmin (nb - 2, k + 2); ++j)
+            if (in[j] > in[best]) best = j;
+        const double a = in[best - 1], b = in[best], c = in[best + 1], den = a - 2.0 * b + c;
+        const double shift = den < -1.0e-9 ? juce::jlimit (-0.5, 0.5, 0.5 * (a - c) / den) : 0.0;
+        const DisplayFrame::Marker m { (float) ((best + shift) * df), red[k] };
+        int at = juce::jmin (f.numMarkers, DisplayFrame::kMarkers - 1);
+        if (f.numMarkers == DisplayFrame::kMarkers && m.cutDb <= f.markers[(std::size_t) at].cutDb)
+            continue;
+        for (; at > 0 && f.markers[(std::size_t) at - 1].cutDb < m.cutDb; --at)
+            f.markers[(std::size_t) at] = f.markers[(std::size_t) at - 1];
+        f.markers[(std::size_t) at] = m;
+        f.numMarkers = juce::jmin (f.numMarkers + 1, DisplayFrame::kMarkers);
+    }
     for (int i = 0; i < DisplayFrame::kPoints; ++i)
     {
         const double fLo = DisplayFrame::frequencyOf (juce::jmax (0, i - 1)) * 0.5 + DisplayFrame::frequencyOf (i) * 0.5;
         const double fHi = DisplayFrame::frequencyOf (juce::jmin (DisplayFrame::kPoints - 1, i + 1)) * 0.5 + DisplayFrame::frequencyOf (i) * 0.5;
         int k0 = juce::jlimit (1, nb - 1, (int) std::floor (fLo / df)), k1 = juce::jlimit (1, nb - 1, (int) std::ceil (fHi / df));
         if (k1 < k0) k1 = k0;
-        double p = 0.0, r = 0.0, e = 0.0;
-        for (int k = k0; k <= k1; ++k)
+        double inDb, r = 0.0, e = 0.0;
+        if (fHi - fLo < df) // the point is narrower than a bin: interpolate, a staircase would suggest detail
         {
-            p += std::pow (10.0, in[k] / 10.0);
-            r = juce::jmax (r, (double) red[k]);
-            e = juce::jmax (e, (double) enh[k]);
+            const double pos = juce::jlimit (1.0, nb - 2.0, DisplayFrame::frequencyOf (i) / df);
+            const int a = (int) pos;
+            const double t = pos - a;
+            auto between = [a, t] (const float* v) { return (1.0 - t) * v[a] + t * v[a + 1]; };
+            inDb = between (in) - fullScale;
+            r = between (red);
+            e = between (enh);
         }
-        const double inDb = 10.0 * std::log10 (p / (k1 - k0 + 1) + 1.0e-20) - fullScale;
+        else
+        {
+            double p = 0.0;
+            for (int k = k0; k <= k1; ++k)
+            {
+                p += fastExp2 (0.33219281f * in[k]);
+                r = juce::jmax (r, (double) red[k]);
+                e = juce::jmax (e, (double) enh[k]);
+            }
+            inDb = 10.0 * std::log10 (p / (k1 - k0 + 1) + 1.0e-20) - fullScale;
+        }
         f.inputDb[(std::size_t) i] = (float) inDb;
         f.reductionDb[(std::size_t) i] = (float) r;
         f.enhanceDb[(std::size_t) i] = (float) e;

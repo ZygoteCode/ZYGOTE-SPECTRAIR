@@ -14,14 +14,17 @@ namespace spectrair::ui
 class Knob final : public juce::Component
 {
 public:
-    Knob (juce::AudioProcessorValueTreeState& state, const char* parameterId, const juce::String& name,
-          juce::Colour accent, const juce::String& tooltip);
+    /** accent must be one of the palette colours (ui::colours): the knob follows a palette change. */
+    Knob (juce::AudioProcessorValueTreeState& state, const juce::String& parameterId, const juce::String& name,
+          const juce::Colour& accent, const juce::String& tooltip);
 
     void resized() override;
+    void refreshColours();
 
     juce::Slider slider;
 
 private:
+    const juce::Colour& accentSource;
     juce::Label label;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> attachment;
 };
@@ -30,7 +33,7 @@ private:
 class Toggle final : public juce::Component
 {
 public:
-    Toggle (juce::AudioProcessorValueTreeState& state, const char* parameterId, const juce::String& text,
+    Toggle (juce::AudioProcessorValueTreeState& state, const juce::String& parameterId, const juce::String& text,
             const juce::String& tooltip);
     void resized() override { button.setBounds (getLocalBounds()); }
 

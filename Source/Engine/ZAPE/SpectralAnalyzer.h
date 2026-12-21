@@ -24,13 +24,13 @@ namespace spectrair
                    random peaks of noise do not. The average advances in proportion to presence(k) and
                    holds while the bin carries no programme, so a ring that comes back with every drum hit
                    at the same frequency builds up evidence across hits instead of decaying between them.
-      - Xw(k):     WIDE excess, dB - the envelope of the reliable peaks on a 0.25 ERB grid is averaged over
-                   ~2.5 s of programme (presence-gated: a long-term average spectrum of the peaks), and the
-                   average is compared with a straight line fitted through it 2-6 ERB away on both sides
-                   (the centre excluded). Finds resonances wider than the +-1.5 ERB neighbourhood of Xi (they
-                   lift the neighbours Xi is compared with). Averaging the envelope BEFORE taking the excess
-                   matters: the formants of different vowels blur in the average while a fixed resonance stays
-                   (taking the excess per frame and averaging it cut recurring formant regions by up to 2.8 dB
+      - Xw(k):     WIDE excess, dB - the envelope of the reliable peaks on a 0.25 ERB grid is compared with a
+                   straight line fitted through it 2-6 ERB away on both sides (the centre excluded), and the
+                   SIGNED deviation is averaged over ~2.5 s of the programme that allows the comparison (peaks
+                   at the centre and on both sides at the same time). Finds resonances wider than the
+                   +-1.5 ERB neighbourhood of Xi (they lift the neighbours Xi is compared with). Averaging
+                   the signed deviation matters: the formants of different vowels cancel in it while a fixed
+                   resonance stays (averaging the positive part cut recurring formant regions by up to 2.8 dB
                    on a synthetic voice).
       - tonal(k):  0..1 tonality of the ERB neighbourhood (1 - spectral flatness over +-0.5 ERB, at least
                    +-4 bins, rectangular window from prefix sums: O(1) per bin); Xi is weighted by
@@ -89,8 +89,15 @@ private:
     void findPeaks() noexcept;
     void computeExcess (double detail) noexcept;
     void computeWideExcess() noexcept;
-    void updateEnvelopeAverage (int numEnvelopePeaks) noexcept;
-    void bumpsAtScale (int innerSteps, int outerSteps, std::vector<float>& gridOut) noexcept;
+    /** One scale of the long-term bump detector: averages of the signed deviations of the peak envelope from
+        its surroundings inner..outer grid steps away on both sides, and how much programme they rest on. */
+    struct BumpScale
+    {
+        int inner = 4, outer = 12;
+        std::vector<float> both, left, right, seen, coverage, bump;
+    };
+    void frameEnvelope (int numEnvelopePeaks) noexcept;
+    void updateBumps (BumpScale& scale) noexcept;
 
     Config cfg;
     int bins = 0, numPeaks = 0;
@@ -111,11 +118,10 @@ private:
     static constexpr double kGridStepErb = 0.25;
     int gridSize = 0;
     double gridZ0 = 0.0;
-    std::vector<float> gridEnv, gridWide, gridStatic, gridWeight, gridLtas, gridLtasWeight;
+    std::vector<float> gridEnv, gridWeight;
+    BumpScale narrowScale, wideScale;
+    float bumpMemory = 1.0f; // frames
     std::vector<float> excessWide, excessWidePers, excessStatic, excessStaticPers;
-    std::vector<int> gridBin;
-    bool ltasStarted = false;
-    double aLtas = 0.0;
     std::vector<double> gS0, gS1, gS2, gT0, gT1;
     std::vector<int> envPeaks;
 };

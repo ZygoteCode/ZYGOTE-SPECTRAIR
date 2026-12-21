@@ -39,16 +39,19 @@ public:
 
     void reset() noexcept { std::fill (state.begin(), state.end(), 0.0f); }
 
-    void setTimes (double attackMs, double releaseMs) noexcept
+    /** attackScale / releaseScale: optional per-bin multipliers (user bands); pass changed = true when their
+        content differs from the last call. */
+    void setTimes (double attackMs, double releaseMs, const float* attackScale = nullptr, const float* releaseScale = nullptr, bool changed = false) noexcept
     {
-        if (attackMs == cachedAtt && releaseMs == cachedRel)
+        if (attackMs == cachedAtt && releaseMs == cachedRel && ! changed)
             return;
         cachedAtt = attackMs;
         cachedRel = releaseMs;
         for (int k = 0; k < n; ++k)
         {
-            aAtt[(std::size_t) k] = (float) onePoleCoefficient (std::max (0.5, attackMs) * 1.0e-3 * tauScale[(std::size_t) k], frameRate);
-            aRel[(std::size_t) k] = (float) onePoleCoefficient (std::max (1.0, releaseMs) * 1.0e-3 * tauScale[(std::size_t) k], frameRate);
+            const double sa = attackScale != nullptr ? attackScale[k] : 1.0, sr = releaseScale != nullptr ? releaseScale[k] : 1.0;
+            aAtt[(std::size_t) k] = (float) onePoleCoefficient (std::max (0.5, attackMs * sa) * 1.0e-3 * tauScale[(std::size_t) k], frameRate);
+            aRel[(std::size_t) k] = (float) onePoleCoefficient (std::max (1.0, releaseMs * sr) * 1.0e-3 * tauScale[(std::size_t) k], frameRate);
         }
     }
 

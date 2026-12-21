@@ -109,9 +109,31 @@ bool apply (EngineSettings& s, const std::string& key, const std::string& value,
         { "fixed", [] (EngineSettings& e, double x) { e.fixedConfirmation = x > 0.5; } },
         { "audible", [] (EngineSettings& e, double x) { e.audibleOnly = x; } },
         { "adaptivelink", [] (EngineSettings& e, double x) { e.adaptiveLink = x > 0.5; } },
+        { "maxcuttilt", [] (EngineSettings& e, double x) { e.maxCutTiltDbPerOct = x; } },
+        { "msdepth", [] (EngineSettings& e, double x) { e.msDepth = x; } },
+        { "msair", [] (EngineSettings& e, double x) { e.msAir = x; } },
+        { "listenband", [] (EngineSettings& e, double x) { e.listenBand = (int) x; } },
+        { "limiter", [] (EngineSettings& e, double x) { e.limiter = (LimiterMode) (int) x; } },
+        { "limiterceiling", [] (EngineSettings& e, double x) { e.limiterCeilingDb = x; } },
         { "eventpersist", [] (EngineSettings& e, double x) { e.eventPersistence = x > 0.5; } },
     };
     if (auto it = numeric.find (key); it != numeric.end()) { it->second (s, v); return true; }
+    // bandN.hz / .sens / .depth / .width / .attack / .release (N = 1..6); setting any value switches the band on.
+    if (key.size() > 6 && key.rfind ("band", 0) == 0 && key[4] >= '1' && key[4] <= '6' && key[5] == '.')
+    {
+        BandSettings& b = s.bands[(std::size_t) (key[4] - '1')];
+        const std::string what = key.substr (6);
+        const double x = std::atof (value.c_str());
+        b.on = true;
+        if (what == "hz") b.hz = x;
+        else if (what == "sens") b.sensDb = x;
+        else if (what == "depth") b.depth = x;
+        else if (what == "width") b.widthOct = x;
+        else if (what == "attack") b.attack = x;
+        else if (what == "release") b.release = x;
+        else return false;
+        return true;
+    }
     if (key == "detection") { s.detection = (value == "hard") ? DetectionMode::Hard : DetectionMode::Soft; return true; }
     if (key == "stereo") { s.stereo = (value == "ms") ? StereoMode::MidSide : StereoMode::LeftRight; return true; }
     if (key == "sc") { s.sidechain = (value == "key") ? SidechainMode::Key : (value == "unmask") ? SidechainMode::Unmask : SidechainMode::Off; return true; }
@@ -158,7 +180,7 @@ int main (int argc, char** argv)
     const int nCh = std::min (in.numChannels(), SpectrairEngine::kMaxChannels);
     const int nS = in.numSamples();
     SpectrairEngine engine;
-    engine.prepare (in.sampleRate, o.block, nCh, s.quality);
+    engine.prepare (in.sampleRate, o.block, nCh, s.quality, s.limiter);
     engine.setSettings (s);
     out.sampleRate = in.sampleRate;
     out.channels.assign ((std::size_t) nCh, std::vector<float> ((std::size_t) nS, 0.0f));
@@ -206,6 +228,12 @@ int main (int argc, char** argv)
                                  peak (a.tonality()), peak (a.presence()), a.levelDb()[k0] - a.floorDb()[k0], (float) a.transient(),
                                  peak (engine.targetReductionDb()), peak (engine.displayReductionDb()) })
                     probeRows.push_back (v);
+                const auto& b = engine.lowBandAnalysis();
+                const int kl = std::clamp ((int) std::lround (o.probeHz / b.binHz()), 2, b.numBins() - 3);
+                auto peakLow = [&] (const float* v) { float m = v[kl]; for (int j = kl - 2; j <= kl + 2; ++j) m = std::max (m, v[j]); return m; };
+                for (float v : { peakLow (b.instantExcessDb()), peakLow (b.persistentExcessDb()), peakLow (b.staticExcessDb()), peakLow (b.wideExcessDb()),
+                                 peakLow (b.presence()) })
+                    probeRows.push_back (v);
             }
         }
     }
@@ -228,9 +256,9 @@ int main (int argc, char** argv)
     if (! o.curves.empty())
         if (! tools::writeNpyFloat32 (o.curves, curveRows, (int) curveRows.size() / (2 * nb), 2 * nb, error)) { std::fprintf (stderr, "%s\n", error.c_str()); return 1; }
     // --probe columns: instant, persistent, static, wide excess; tonality, presence, level - floor, transient,
-    // target reduction, applied reduction.
+    // target reduction, applied reduction; low-band analyser: instant, persistent, static, wide excess, presence.
     if (! o.probe.empty())
-        if (! tools::writeNpyFloat32 (o.probe, probeRows, (int) probeRows.size() / 10, 10, error)) { std::fprintf (stderr, "%s\n", error.c_str()); return 1; }
+        if (! tools::writeNpyFloat32 (o.probe, probeRows, (int) probeRows.size() / 15, 15, error)) { std::fprintf (stderr, "%s\n", error.c_str()); return 1; }
     std::printf ("latency %d\n", engine.latencySamples());
     return 0;
 }

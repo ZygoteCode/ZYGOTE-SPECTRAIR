@@ -1,5 +1,7 @@
 #pragma once
 
+#include <array>
+
 namespace spectrair
 {
 enum class ProcessingMode : int { SpectralControl = 0, SpectralEnhance, Hybrid, VocalIntegrity, Instrument, MixBus, Creative };
@@ -8,6 +10,22 @@ enum class StereoMode : int { LeftRight = 0, MidSide };
 enum class MonitorMode : int { Output = 0, Delta, ReductionOnly, EnhancementOnly };
 enum class SidechainMode : int { Off = 0, Key, Unmask };
 enum class DetectionMode : int { Soft = 0, Hard };
+enum class LimiterMode : int { Off = 0, SoftClip, TruePeak };
+
+/** One user band: a bell over frequency that changes how the detector and the cut behave around it. */
+struct BandSettings
+{
+    bool on = false;
+    double hz = 1000.0;
+    double sensDb = 0.0;       // -12..12 dB off the threshold (positive: more sensitive)
+    double depth = 1.0;        // 0..2 x the cut
+    double widthOct = 1.0;     // 0.1..4 octaves at half height (focus)
+    double attack = 1.0;       // 0.25..4 x the global attack
+    double release = 1.0;      // 0.25..4 x the global release
+    bool operator== (const BandSettings&) const = default;
+};
+inline constexpr int kNumBands = 6;
+using BandArray = std::array<BandSettings, (std::size_t) kNumBands>;
 
 /** Every user-facing control of the engine, in physical units. The plugin maps its parameters here;
     the offline renderer sets them by name. Defaults = a neutral, gentle Hybrid setting. */
@@ -20,7 +38,10 @@ struct EngineSettings
     double selectivity = 0.5;      // 0..1: weight of persistent (stationary) over instantaneous excess
     double attackMs = 8.0;         // reduction attack at 1 kHz (faster above, slower below)
     double releaseMs = 120.0;      // reduction release at 1 kHz
-    double maxCutDb = 12.0;        // ceiling of the reduction at any frequency
+    double maxCutDb = 12.0;        // ceiling of the reduction at 1 kHz
+    double maxCutTiltDbPerOct = 0.0; // tilt of that ceiling (positive: deeper cuts allowed above 1 kHz)
+    BandArray bands {};            // user bands
+    int listenBand = 0;            // 1..6: hear only what is removed inside that band, 0: off
     double lowHz = 80.0;           // processing range
     double highHz = 18000.0;
     double tiltDbPerOct = 0.0;     // detection sensitivity tilt around 1 kHz (positive = more sensitive above)
@@ -40,6 +61,7 @@ struct EngineSettings
     double dynamicEnhance = 0.7;   // 0..1, how strongly the lift follows the level law (quiet detail up, loud peaks less)
 
     // --- Global intelligence (ZSCI / ZSB) ---
+    double audibleOnly = 1.0;             // 0..1: how much inaudible (masked) resonances are left alone
     double spectralBudget = 0.6;          // 0..1, allowed total transformation (1 = unlimited)
     double characterPreservation = 0.5;   // 0..1
     double transientProtection = 0.5;     // 0..1
@@ -51,6 +73,9 @@ struct EngineSettings
     // --- Stereo ---
     StereoMode stereo = StereoMode::LeftRight;
     double link = 1.0;             // 0..1, shared analysis between channels
+    bool adaptiveLink = true;      // L/R: link raised towards 1 where the channels are coherent (image kept)
+    double msDepth = 0.0;          // Mid/Side only: -1 cuts in the Mid only, 0 both, +1 Side only
+    double msAir = 0.0;            // Mid/Side only: same for air and harmonics
 
     // --- Sidechain ---
     SidechainMode sidechain = SidechainMode::Off;
@@ -64,11 +89,11 @@ struct EngineSettings
     bool gainMatch = false;        // level-matched output (A/B at equal loudness)
     MonitorMode monitor = MonitorMode::Output;
     double inputDriveDb = 0.0;     // detector drive (affects analysis only)
+    LimiterMode limiter = LimiterMode::Off; // output protection; TruePeak adds latency (needs prepare())
+    double limiterCeilingDb = -1.0;         // dBTP (soft clip: dBFS)
 
     // --- Research switch (not a plugin parameter) ---
     bool coordination = true;      // false: ZSCI rules and ZSB budget off = "two processors in series" (validation test 11.5 C)
-    bool adaptiveLink = true;      // L/R: link raised towards 1 where the channels are coherent (image kept)
-    double audibleOnly = 1.0;      // 0..1: how much inaudible (masked) resonances are left alone
     bool fixedConfirmation = true; // research switch: long-term bumps lower the threshold and the protections
     bool formantProtection = true; // research switch: tracked-formant protection (Vocal Integrity, Hybrid)
     bool wideDetection = true;     // research switch: wide-scale (multi-scale) resonance evidence
