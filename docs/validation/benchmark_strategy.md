@@ -12,7 +12,7 @@ derivate dalle note di ricerca portano il loro codice (vedi `docs/research/user_
 | Insieme | Contenuto | Stato |
 |---|---|---|
 | **Sintetico etichettato** (`Research/Python/zsp/signals.py`) | toni armonici con pendenza e vibrato; rumore bianco/rosa; risonanze RBJ note (frequenza, guadagno, Q); voce sintetica a formanti con fricative e plosive etichettate; batteria sintetica; seni, coppie di toni, sweep | in uso (deterministico, con verità a terra) |
-| **Voce cantata reale**: VocalSet (Wilkins, Seetharaman, Wahl, Pardo, ISMIR 2018; Zenodo 1442513; **CC BY 4.0**) | 20 cantanti, estratti, note lunghe, belt, falsetto, vibrato… | in uso per misure interne; l'audio **non** viene distribuito nel repository (il percorso locale si passa con la variabile `SPECTRAIR_VOCALSET`) |
+| **Voce reale, parlata e cantata**: VocalSet (Wilkins, Seetharaman, Wahl, Pardo, ISMIR 2018; Zenodo 1442513; **CC BY 4.0**) | 20 cantanti; per ciascuno un brano parlato, brani a note tese e con vibrato | in uso per misure interne con 12 cantanti; l'audio **non** viene distribuito nel repository (il percorso locale si passa con la variabile `SPECTRAIR_VOCALSET`). Fino al 21/12/2026 si leggevano solo i brani parlati, per errore |
 | **Parlato reale**: PTDB-TUG (Pirker, Wohlmayr, Petrik, Pernkopf, Interspeech 2011; **ODbL 1.0**) | 20 lettori, frasi in inglese | in uso dalla v0.2 (8 voci) con le stesse regole (`SPECTRAIR_PTDB`) |
 | Strumenti reali, mix completi | registrazioni con licenza esplicita o del proprietario | **da fare** (serve materiale autorizzato); per ora linee sintetiche (chitarra, archi, basso, batteria) |
 
@@ -72,7 +72,14 @@ Il renderer costruito dal tag precedente elabora **oggi** gli stessi segnali: ni
 stesse manopole si confronta **a parità di danno** sulle voci pulite (si alza Depth della versione vecchia fino allo stesso danno).
 `v02_regression.py` ripete 56 casi in circa sei secondi a ogni modifica del motore.
 
-### 2.8 Preset (v0.2)
+### 2.8 Voci: danno e presa (v0.2, `v02_voices.py`)
+- **Due gruppi di persone disgiunti**: uno per tarare, uno mai usato; sempre parlato **e** canto, riportati separati.
+- **A regime**: file ripetuti fino a 16 s, misura dai 6 s. L'evidenza di lungo periodo ha bisogno di secondi: con file corti un rilevatore più lento
+  sembra solo più delicato.
+- **Presa netta**: variazione alla risonanza aggiunta meno quella della registrazione intatta nella stessa banda; tagliare la voce pulita non è un merito.
+- Confronto fra versioni **a parità di danno**, interpolando la curva danno/presa al variare di Depth.
+
+### 2.9 Preset (v0.2)
 Ogni preset sul materiale della sua famiglia, pulito e con una risonanza di +10 dB nel suo campo: taglio, peggiore banda pulita, loudness.
 La taratura cerca il bersaglio della sua intensità e **non** forza i casi che il motore non può rilevare.
 
