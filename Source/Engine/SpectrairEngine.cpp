@@ -43,6 +43,32 @@ void SpectrairEngine::prepare (double sampleRate, int maxBlockSize, int numChann
     stft.prepare (maxChannels, order, overlap, 1);
     const int n = stft.numBins();
     SpectralAnalyzer::Config ac { fs, stft.fftSize(), stft.hopSize() };
+    {
+        // Long low-band analysis: 8192 at 44.1/48 kHz (scaled with the rate), one frame per ~512 samples.
+        const int rateSteps = std::clamp ((int) std::lround (std::log2 (std::max (fs, 8000.0) / 48000.0)), 0, 2);
+        lowFft.prepare (13 + rateSteps);
+        const int nl = lowFft.size();
+        lowEvery = std::max (1, (512 << rateSteps) / stft.hopSize());
+        const double dfMain = fs / stft.fftSize();
+        lowF1 = std::clamp (20.0 * dfMain, 500.0, 2500.0);   // ~20 main bins: below that, low notes blur
+        lowF2 = 1.8 * lowF1;
+        SpectralAnalyzer::Config lc { fs, nl, lowEvery * stft.hopSize(), 1.3 * lowF2, 0.5 };
+        analyzerLow.prepare (lc);
+        lowWindow.resize ((std::size_t) nl);
+        for (int i = 0; i < nl; ++i)
+            lowWindow[(std::size_t) i] = (float) (0.5 - 0.5 * std::cos (2.0 * kPi * i / nl)); // periodic Hann
+        lowFrame.assign ((std::size_t) nl, 0.0f);
+        lowSpectrum.assign ((std::size_t) nl / 2 + 1, {});
+        lowPower.assign ((std::size_t) analyzerLow.numBins(), 0.0f);
+        lowReduction.assign ((std::size_t) analyzerLow.numBins(), 0.0f);
+        for (auto& r : lowRing)
+            r.assign ((std::size_t) nl, 0.0f);
+        lowMapped.assign ((std::size_t) n, 0.0f);
+        lowBlend.assign ((std::size_t) n, 0.0f);
+        lowEndBin = std::min (n - 1, (int) std::ceil (lowF2 / dfMain));
+        for (int k = 0; k <= lowEndBin; ++k)
+            lowBlend[(std::size_t) k] = (float) (1.0 - smoothstep (k * dfMain, lowF1, lowF2));
+    }
     analyzerLinked.prepare (ac);
     analyzerSidechain.prepare (ac);
     for (int c = 0; c < kMaxChannels; ++c)
@@ -55,6 +81,9 @@ void SpectrairEngine::prepare (double sampleRate, int maxBlockSize, int numChann
     }
     powerLinked.assign ((std::size_t) n, 0.0f);
     powerSidechain.assign ((std::size_t) n, 0.0f);
+    for (auto* v : { &crossRe, &crossIm, &autoA, &autoB, &linkPerBin })
+        v->assign ((std::size_t) n, 0.0f);
+    aCoherence = onePoleCoefficient (0.15, fs / stft.hopSize());
     scratch.assign ((std::size_t) n, 0.0f);
     linkedReduction.assign ((std::size_t) n, 0.0f);
     exciter.prepare (fs, maxChannels);
@@ -83,6 +112,14 @@ void SpectrairEngine::reset() noexcept
     stft.reset();
     analyzerLinked.reset();
     analyzerSidechain.reset();
+    analyzerLow.reset();
+    for (auto& r : lowRing)
+        std::fill (r.begin(), r.end(), 0.0f);
+    std::fill (lowMapped.begin(), lowMapped.end(), 0.0f);
+    lowRingPos = 0;
+    lowCounter = 0;
+    for (auto* v : { &crossRe, &crossIm, &autoA, &autoB })
+        std::fill (v->begin(), v->end(), 0.0f);
     for (int c = 0; c < kMaxChannels; ++c)
     {
         analyzerOwn[(std::size_t) c].reset();
@@ -158,25 +195,56 @@ void SpectrairEngine::processFrame (std::complex<float>* const* spectra, int num
         for (int k = 0; k < numBins; ++k)
             powerSidechain[(std::size_t) k] = (float) (std::norm (analysis[0][k]) * drive);
     const bool keyed = s.sidechain == SidechainMode::Key && haveSidechain;
-    analyzerLinked.analyse (keyed ? powerSidechain.data() : powerLinked.data(), detail, persistTau);
+    analyzerLinked.analyse (keyed ? powerSidechain.data() : powerLinked.data(), detail, persistTau, s.eventPersistence);
     const bool perChannel = link < 0.999 && numChannels > 1 && ! keyed;
     if (perChannel)
         for (int c = 0; c < numChannels; ++c)
-            analyzerOwn[(std::size_t) c].analyse (powerOwn[(std::size_t) c].data(), detail, persistTau);
+            analyzerOwn[(std::size_t) c].analyse (powerOwn[(std::size_t) c].data(), detail, persistTau, s.eventPersistence);
     const bool unmask = s.sidechain == SidechainMode::Unmask && haveSidechain;
     if (unmask)
-        analyzerSidechain.analyse (powerSidechain.data(), detail, persistTau);
+        analyzerSidechain.analyse (powerSidechain.data(), detail, persistTau, s.eventPersistence);
+    if (++lowCounter >= lowEvery)
+    {
+        lowCounter = 0;
+        runLowBandAnalysis (numChannels, keyed, drive, detail, persistTau);
+    }
 
-    // --- ZRCE / ZRCS: reduction targets ---
+    // --- ZRCE / ZRCS: reduction targets (the low band from the long analysis) ---
     ResonanceControl::computeTargets (analyzerLinked, s, linkedReduction.data());
+    blendLowBand (linkedReduction.data());
+    // Adaptive link (L/R): where the two channels carry the same signal (coherence near 1) independent
+    // cuts would move the stereo image, so the link rises towards 1 there; where they differ, the user's
+    // Link applies. link(k) = 1 - (1 - Link) (1 - coherence(k)), coherence from 150 ms smoothed spectra.
+    const bool adaptive = perChannel && s.adaptiveLink && s.stereo == StereoMode::LeftRight;
+    if (adaptive)
+    {
+        const float a = (float) aCoherence;
+        for (int k = 0; k < numBins; ++k)
+        {
+            const std::complex<float> x0 = spectra[0][k], x1 = spectra[1][k];
+            const std::complex<float> c = x0 * std::conj (x1);
+            crossRe[(std::size_t) k] = c.real() + a * (crossRe[(std::size_t) k] - c.real());
+            crossIm[(std::size_t) k] = c.imag() + a * (crossIm[(std::size_t) k] - c.imag());
+            autoA[(std::size_t) k] = std::norm (x0) + a * (autoA[(std::size_t) k] - std::norm (x0));
+            autoB[(std::size_t) k] = std::norm (x1) + a * (autoB[(std::size_t) k] - std::norm (x1));
+            const float num = crossRe[(std::size_t) k] * crossRe[(std::size_t) k] + crossIm[(std::size_t) k] * crossIm[(std::size_t) k];
+            const float den = autoA[(std::size_t) k] * autoB[(std::size_t) k] + 1.0e-30f;
+            const float coherence = std::min (1.0f, num / den);
+            linkPerBin[(std::size_t) k] = (float) (1.0 - (1.0 - link) * (1.0 - coherence));
+        }
+    }
     for (int c = 0; c < numChannels; ++c)
     {
         float* r = targetReduction[(std::size_t) c].data();
         if (perChannel)
         {
             ResonanceControl::computeTargets (analyzerOwn[(std::size_t) c], s, scratch.data());
+            blendLowBand (scratch.data());
             for (int k = 0; k < numBins; ++k)
-                r[k] = (float) (link * linkedReduction[(std::size_t) k] + (1.0 - link) * scratch[(std::size_t) k]);
+            {
+                const float lk = adaptive ? linkPerBin[(std::size_t) k] : (float) link;
+                r[k] = lk * linkedReduction[(std::size_t) k] + (1.0f - lk) * scratch[(std::size_t) k];
+            }
         }
         else
             std::copy (linkedReduction.begin(), linkedReduction.end(), r);
@@ -271,6 +339,63 @@ void SpectrairEngine::processFrame (std::complex<float>* const* spectra, int num
     tel.lambdaEnhance = (float) lambdaE;
     tel.exciterLevelDb = (float) (10.0 * std::log10 (std::max (exciterGain * exciterGain * kExciterMakeup * kExciterMakeup * exciterPower, 1.0e-24)
                                                      / std::max (signalPower, 1.0e-24)));
+}
+
+void SpectrairEngine::runLowBandAnalysis (int numChannels, bool keyed, double drive, double detail, double persistTau) noexcept
+{
+    const int nl = lowFft.size();
+    const int nLow = analyzerLow.numBins();
+    std::fill (lowPower.begin(), lowPower.end(), 0.0f);
+    auto accumulate = [&] (const std::vector<float>& ring) {
+        // The ring holds the last nl samples up to this frame's newest; lowRingPos is the oldest.
+        for (int i = 0; i < nl; ++i)
+        {
+            int idx = lowRingPos + i;
+            if (idx >= nl) idx -= nl;
+            lowFrame[(std::size_t) i] = ring[(std::size_t) idx] * lowWindow[(std::size_t) i];
+        }
+        lowFft.forward (lowFrame.data(), lowSpectrum.data());
+        for (int k = 0; k < nLow; ++k)
+            lowPower[(std::size_t) k] = std::max (lowPower[(std::size_t) k], (float) (std::norm (lowSpectrum[(std::size_t) k]) * drive));
+    };
+    if (keyed)
+        accumulate (lowRing[kMaxChannels]);
+    else
+        for (int c = 0; c < numChannels; ++c)
+            accumulate (lowRing[(std::size_t) c]);
+    analyzerLow.analyse (lowPower.data(), detail, persistTau, settings.eventPersistence);
+    ResonanceControl::computeTargets (analyzerLow, settings, lowReduction.data(), &analyzerLinked);
+
+    // Project onto the main bins: the cut of the long bins each main bin covers, weighted by their power,
+    // so that the main bin gets the cut of the partial that carries its energy (the main synthesis cannot
+    // apply anything narrower than about three of its bins anyway; a plain maximum over-cuts noise).
+    const double dfMain = fs / stft.fftSize(), dfLow = analyzerLow.binHz();
+    for (int k = 0; k <= lowEndBin; ++k)
+    {
+        const double f = k * dfMain;
+        const int j0 = std::clamp ((int) std::floor ((f - 0.5 * dfMain) / dfLow), 0, nLow - 1);
+        const int j1 = std::clamp ((int) std::ceil ((f + 0.5 * dfMain) / dfLow), 0, nLow - 1);
+        double sw = 0.0, swr = 0.0;
+        for (int j = j0; j <= j1; ++j)
+        {
+            const double w = lowPower[(std::size_t) j];
+            sw += w;
+            swr += w * lowReduction[(std::size_t) j];
+        }
+        lowMapped[(std::size_t) k] = (float) (sw > 1.0e-30 ? swr / sw : 0.0);
+    }
+}
+
+void SpectrairEngine::blendLowBand (float* reduction) const noexcept
+{
+    // The long window lags the main frame by about 1.5 main frames; the main analysis' presence of NOW
+    // gates its cut, so that a cut does not linger after a bass note has stopped.
+    const float* presenceNow = analyzerLinked.presence();
+    for (int k = 0; k <= lowEndBin; ++k)
+    {
+        const float w = lowBlend[(std::size_t) k];
+        reduction[k] = w * lowMapped[(std::size_t) k] * presenceNow[k] + (1.0f - w) * reduction[k];
+    }
 }
 
 void SpectrairEngine::computeBudget (int numChannels, int numBins) noexcept
@@ -390,6 +515,21 @@ void SpectrairEngine::process (float* const* io, int numChannels, int numSamples
             for (int c = 0; c < numChannels; ++c)
                 sub[c] = ch[c] + done;
             const float* scSub[1] = { scMono.data() + done };
+            {
+                // Feed the long low-band analysis with the samples the STFT is about to see.
+                const int nl = (int) lowRing[0].size();
+                const bool keyedNow = sidechainActive && s.sidechain == SidechainMode::Key;
+                int pos = lowRingPos;
+                for (int i = 0; i < run; ++i)
+                {
+                    for (int c = 0; c < numChannels; ++c)
+                        lowRing[(std::size_t) c][(std::size_t) pos] = sub[c][i];
+                    if (keyedNow)
+                        lowRing[kMaxChannels][(std::size_t) pos] = scSub[0][i];
+                    if (++pos == nl) pos = 0;
+                }
+                lowRingPos = pos;
+            }
             stft.process (sub, numChannels, run, *this, sidechainActive ? scSub : nullptr, sidechainActive ? 1 : 0);
 
             // Harmonic generator on the processed signal (parallel, harmonics only), main path delayed to match.

@@ -26,7 +26,8 @@ namespace
 {
 struct Options
 {
-    std::string in, out, sc, telemetry, curves;
+    std::string in, out, sc, telemetry, curves, probe;
+    double probeHz = 0.0;
     std::vector<std::pair<std::string, std::string>> sets;
     int block = 512;
 };
@@ -51,6 +52,7 @@ bool parse (int argc, char** argv, Options& o)
         else if (a == "--sc") o.sc = next();
         else if (a == "--telemetry") o.telemetry = next();
         else if (a == "--curves") o.curves = next();
+        else if (a == "--probe") { o.probeHz = std::atof (next().c_str()); o.probe = next(); }
         else if (a == "--block") o.block = std::max (1, std::atoi (next().c_str()));
         else if (a == "--set")
         {
@@ -99,6 +101,9 @@ bool apply (EngineSettings& s, const std::string& key, const std::string& value,
         { "drive", [] (EngineSettings& e, double x) { e.inputDriveDb = x; } },
         { "gainmatch", [] (EngineSettings& e, double x) { e.gainMatch = x > 0.5; } },
         { "coordination", [] (EngineSettings& e, double x) { e.coordination = x > 0.5; } },
+        { "wide", [] (EngineSettings& e, double x) { e.wideDetection = x > 0.5; } },
+        { "adaptivelink", [] (EngineSettings& e, double x) { e.adaptiveLink = x > 0.5; } },
+        { "eventpersist", [] (EngineSettings& e, double x) { e.eventPersistence = x > 0.5; } },
     };
     if (auto it = numeric.find (key); it != numeric.end()) { it->second (s, v); return true; }
     if (key == "detection") { s.detection = (value == "hard") ? DetectionMode::Hard : DetectionMode::Soft; return true; }
@@ -154,7 +159,7 @@ int main (int argc, char** argv)
     for (int c = 0; c < nCh; ++c)
         out.channels[(std::size_t) c] = in.channels[(std::size_t) c];
 
-    std::vector<float> telRows, curveRows;
+    std::vector<float> telRows, curveRows, probeRows;
     const int nb = engine.numBins();
     long long lastFrame = 0;
     std::vector<float*> ptr ((std::size_t) nCh);
@@ -185,6 +190,17 @@ int main (int argc, char** argv)
                 curveRows.insert (curveRows.end(), engine.displayReductionDb(), engine.displayReductionDb() + nb);
                 curveRows.insert (curveRows.end(), engine.displayEnhanceDb(), engine.displayEnhanceDb() + nb);
             }
+            if (! o.probe.empty())
+            {
+                // Analyser state at the probe frequency: the strongest value within +-2 bins.
+                const auto& a = engine.linkedAnalysis();
+                const int k0 = std::clamp ((int) std::lround (o.probeHz / a.binHz()), 2, a.numBins() - 3);
+                auto peak = [&] (const float* v) { float m = v[k0]; for (int j = k0 - 2; j <= k0 + 2; ++j) m = std::max (m, v[j]); return m; };
+                for (float v : { peak (a.instantExcessDb()), peak (a.persistentExcessDb()), peak (a.staticExcessDb()), peak (a.wideExcessDb()),
+                                 peak (a.tonality()), peak (a.presence()), a.levelDb()[k0] - a.floorDb()[k0], (float) a.transient(),
+                                 peak (engine.targetReductionDb()), peak (engine.displayReductionDb()) })
+                    probeRows.push_back (v);
+            }
         }
     }
     if (! tools::writeWavFloat32 (o.out, out, error)) { std::fprintf (stderr, "%s\n", error.c_str()); return 1; }
@@ -205,6 +221,10 @@ int main (int argc, char** argv)
     }
     if (! o.curves.empty())
         if (! tools::writeNpyFloat32 (o.curves, curveRows, (int) curveRows.size() / (2 * nb), 2 * nb, error)) { std::fprintf (stderr, "%s\n", error.c_str()); return 1; }
+    // --probe columns: instant, persistent, static, wide excess; tonality, presence, level - floor, transient,
+    // target reduction, applied reduction.
+    if (! o.probe.empty())
+        if (! tools::writeNpyFloat32 (o.probe, probeRows, (int) probeRows.size() / 10, 10, error)) { std::fprintf (stderr, "%s\n", error.c_str()); return 1; }
     std::printf ("latency %d\n", engine.latencySamples());
     return 0;
 }

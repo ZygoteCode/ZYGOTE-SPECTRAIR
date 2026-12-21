@@ -2,6 +2,7 @@
 
 #include "DSP/Analysis/StftProcessor.h"
 #include "DSP/Core/DelayLine.h"
+#include "DSP/Core/Fft.h"
 #include "DSP/Filtering/Biquad.h"
 #include "Engine/EngineSettings.h"
 #include "Engine/ZAPE/SpectralAnalyzer.h"
@@ -63,15 +64,25 @@ public:
     [[nodiscard]] const float* displayReductionDb() const noexcept { return appliedReduction[0].data(); }
     [[nodiscard]] const float* displayEnhanceDb() const noexcept { return appliedEnhance[0].data(); }
     [[nodiscard]] int numBins() const noexcept { return stft.numBins(); }
+    /** Diagnostics (research tools, tests): the linked analysis and the target reduction of channel 0. */
+    [[nodiscard]] const SpectralAnalyzer& linkedAnalysis() const noexcept { return analyzerLinked; }
+    [[nodiscard]] const float* targetReductionDb() const noexcept { return targetReduction[0].data(); }
     [[nodiscard]] double sampleRate() const noexcept { return fs; }
 
     /** FFT order and overlap of a quality mode at a sample rate (sizes scale with the rate). */
     static void qualityGeometry (QualityMode q, double sampleRate, int& fftOrder, int& overlap) noexcept;
 
+    /** Long low-band analysis: FFT size and the band (Hz) it replaces, fully below f1, blended up to f2. */
+    [[nodiscard]] int lowBandFftSize() const noexcept { return lowFft.size(); }
+    [[nodiscard]] double lowBandF1() const noexcept { return lowF1; }
+    [[nodiscard]] double lowBandF2() const noexcept { return lowF2; }
+
 private:
     void processFrame (std::complex<float>* const* spectra, int numChannels,
                        const std::complex<float>* const* analysis, int numAnalysis, int numBins) noexcept override;
     void computeBudget (int numChannels, int numBins) noexcept;
+    void runLowBandAnalysis (int numChannels, bool keyed, double drive, double detail, double persistTau) noexcept;
+    void blendLowBand (float* reduction) const noexcept;
 
     double fs = 48000.0;
     int maxChannels = 2, latency = 0, exciterDelay = 0;
@@ -83,6 +94,9 @@ private:
     std::array<GainSmoother, kMaxChannels> smoothReduction, smoothEnhance;
     std::array<std::vector<float>, kMaxChannels> targetReduction, targetEnhance, appliedReduction, appliedEnhance, powerOwn;
     std::vector<float> powerLinked, powerSidechain, scratch, linkedReduction;
+    // Adaptive link: smoothed cross- and auto-spectra of the two channels (coherence per bin).
+    std::vector<float> crossRe, crossIm, autoA, autoB, linkPerBin;
+    double aCoherence = 0.0;
     HarmonicExciter exciter;
     DelayLine dryDelay, mainDelay;
     std::array<Biquad, 2> scHp, scLp;
@@ -99,5 +113,17 @@ private:
     static constexpr double kExciterMakeup = 12.0;
     FrameTelemetry tel {};
     long long frameCount = 0;
+
+    // Long low-band analysis (multi-resolution): 8192 samples at 44.1/48 kHz over PAST samples only (no
+    // added latency), run every ~512 samples, for the frequencies where the main FFT cannot separate the
+    // partials of low notes (a 55 Hz bass is 2.3 bins per harmonic at N = 2048). Its reduction targets
+    // replace the main ones below f1 and are blended into them up to f2.
+    SpectralAnalyzer analyzerLow;
+    RealFft lowFft;
+    std::array<std::vector<float>, kMaxChannels + 1> lowRing;   // channels, then the keyed sidechain
+    std::vector<float> lowWindow, lowFrame, lowPower, lowReduction, lowMapped, lowBlend;
+    std::vector<std::complex<float>> lowSpectrum;
+    int lowRingPos = 0, lowEvery = 1, lowCounter = 0, lowEndBin = 0;
+    double lowF1 = 0.0, lowF2 = 0.0;
 };
 } // namespace spectrair

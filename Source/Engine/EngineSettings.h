@@ -63,5 +63,8 @@ struct EngineSettings
 
     // --- Research switch (not a plugin parameter) ---
     bool coordination = true;      // false: ZSCI rules and ZSB budget off = "two processors in series" (validation test 11.5 C)
+    bool adaptiveLink = true;      // L/R: link raised towards 1 where the channels are coherent (image kept)
+    bool wideDetection = true;     // research switch: wide-scale (multi-scale) resonance evidence
+    bool eventPersistence = true;  // research switch: persistence advances with programme presence (holds in gaps)
 };
 } // namespace spectrair

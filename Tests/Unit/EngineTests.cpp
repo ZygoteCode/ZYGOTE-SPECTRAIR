@@ -1,4 +1,7 @@
 #include "Engine/SpectrairEngine.h"
+#include "Engine/ZAPE/SpectralAnalyzer.h"
+#include "DSP/Core/Fft.h"
+#include "DSP/Core/MathUtils.h"
 #include "Support/AllocationCounter.h"
 #include "Support/TestSignals.h"
 
@@ -229,6 +232,149 @@ TEST_CASE ("The harmonic generator adds harmonics only and leaves the source fre
     CHECK (std::abs (strong) < 0.15);
     CHECK (std::abs (weakChange) < 0.3);
     CHECK (second > -45.0); // harmonics are still generated
+}
+
+TEST_CASE ("The long low-band analysis finds bass resonances in Balanced quality", "[engine][resonance][lowband]")
+{
+    // A 55 Hz bass has 2.3 main bins per harmonic at N = 2048: only the long analysis separates them.
+    const double fs = 48000.0;
+    EngineSettings s = neutral();
+    s.mode = ProcessingMode::SpectralControl;
+    s.depth = 1.0; s.sensitivity = 0.6; s.lowHz = 30.0;
+    const int n = (int) (4.0 * fs), start = (int) (1.5 * fs);
+    const auto bass = harmonicTone (55.0, n, fs, -6.0, 0.3);
+    const auto boomy = withResonance (bass, 220.0, 9.0, 8.0, fs);
+    SpectrairEngine e;
+    const auto y = run (boomy, fs, s, 512, 1, nullptr, &e);
+    REQUIRE (e.lowBandFftSize() == 8192);
+    auto change = [&] (const std::vector<float>& out, const std::vector<float>& in, double f) {
+        return levelAt (out, start, f, fs, 20.0) - levelAt (in, start, f, fs, 20.0);
+    };
+    const double atBoom = change (y[0], boomy, 220.0);
+    const double h110 = change (y[0], boomy, 110.0), h440 = change (y[0], boomy, 440.0);
+    const auto yc = run (bass, fs, s);
+    double clean = 0.0;
+    for (int h = 1; h <= 16; ++h)
+        clean = std::max (clean, std::abs (change (yc[0], bass, 55.0 * h)));
+    INFO ("boom " << atBoom << " dB, 110 Hz " << h110 << " dB, 440 Hz " << h440 << " dB, clean worst " << clean << " dB");
+    CHECK (atBoom < -1.0);
+    CHECK (std::abs (h110) < 0.3);
+    CHECK (std::abs (h440) < 0.3);
+    CHECK (clean < 0.1);
+}
+
+TEST_CASE ("Wide resonances are found only when Detail asks for them", "[engine][resonance][wide]")
+{
+    const double fs = 48000.0;
+    EngineSettings s = neutral();
+    s.mode = ProcessingMode::SpectralControl;
+    s.depth = 1.0; s.sensitivity = 0.6;
+    const int n = (int) (5.0 * fs), start = (int) (2.5 * fs);
+    const auto tone = harmonicTone (200.0, n, fs, -6.0, 0.3);
+    const auto wide = withResonance (tone, 5000.0, 8.0, 3.0, fs);
+    auto change = [&] (const std::vector<float>& out, const std::vector<float>& in, double f) {
+        return levelAt (out, start, f, fs) - levelAt (in, start, f, fs);
+    };
+    s.detail = 0.5; // default: narrow, level-relative detection only
+    const double atDefault = change (run (wide, fs, s)[0], wide, 5000.0);
+    s.detail = 0.0;
+    const double atWide = change (run (wide, fs, s)[0], wide, 5000.0);
+    const auto yc = run (tone, fs, s);
+    double clean = 0.0;
+    for (int h = 1; h <= 60; ++h)
+        clean = std::max (clean, std::abs (change (yc[0], tone, 200.0 * h)));
+    INFO ("default " << atDefault << " dB, Detail 0 " << atWide << " dB, clean worst " << clean << " dB");
+    CHECK (std::abs (atDefault) < 0.2);
+    CHECK (atWide < -1.5);
+    CHECK (clean < 0.2);
+}
+
+TEST_CASE ("Persistent evidence holds while the programme pauses", "[engine][resonance][persistence]")
+{
+    // Frames of a resonant tone, then frames of a -60 dBFS noise floor: with presence-gated persistence the
+    // evidence is still there when the programme comes back (drum rings, phrases); without it, it decays in
+    // the gap. (An exactly silent input would not test anything: the smoothed level decays exponentially
+    // and keeps the spectral shape, so the relative excess does not change.)
+    const double fs = 48000.0;
+    const int order = 11, n = 1 << order;
+    RealFft fft;
+    fft.prepare (order);
+    const auto tone = withResonance (harmonicTone (200.0, 4 * n, fs, -6.0, 0.3), 3000.0, 12.0, 15.0, fs);
+    std::vector<float> frame ((std::size_t) n);
+    std::vector<std::complex<float>> spec ((std::size_t) n / 2 + 1);
+    std::vector<float> power ((std::size_t) n / 2 + 1);
+    constexpr int gapFrames = 141; // 1.5 s: the 40 ms level smoothing needs ~0.5 s to sink below the floor
+    const auto floorNoise = noise ((gapFrames + 2) * n, 7u, 1.0e-3);
+    std::vector<std::vector<float>> gap (gapFrames, std::vector<float> ((std::size_t) n / 2 + 1));
+    for (int i = 0; i < n; ++i)
+        frame[(std::size_t) i] = tone[(std::size_t) (2 * n + i)] * (float) std::sqrt (0.5 - 0.5 * std::cos (2.0 * kPi * i / n));
+    fft.forward (frame.data(), spec.data());
+    for (std::size_t k = 0; k < power.size(); ++k)
+        power[k] = std::norm (spec[k]);
+    for (int f = 0; f < gapFrames; ++f)
+    {
+        for (int i = 0; i < n; ++i)
+            frame[(std::size_t) i] = floorNoise[(std::size_t) (f * n + i)] * (float) std::sqrt (0.5 - 0.5 * std::cos (2.0 * kPi * i / n));
+        fft.forward (frame.data(), spec.data());
+        for (std::size_t k = 0; k < power.size(); ++k)
+            gap[(std::size_t) f][k] = std::norm (spec[k]);
+    }
+    const int k3 = (int) std::lround (3000.0 / (fs / n));
+    auto evidenceAfterGap = [&] (bool gated, float& before) {
+        SpectralAnalyzer a;
+        a.prepare ({ fs, n, n / 4 });
+        for (int f = 0; f < 200; ++f)   // ~2 s of programme
+            a.analyse (power.data(), 0.5, 1.2, gated);
+        before = a.persistentExcessDb()[k3];
+        for (int f = 0; f < gapFrames; ++f)
+            a.analyse (gap[(std::size_t) f].data(), 0.5, 1.2, gated);
+        return a.persistentExcessDb()[k3];
+    };
+    float before = 0.0f, beforeFree = 0.0f;
+    const float held = evidenceAfterGap (true, before);
+    const float decayed = evidenceAfterGap (false, beforeFree);
+    INFO ("before the gap " << before << " dB; after 1.5 s of background: gated " << held << " dB, ungated " << decayed << " dB");
+    CHECK (before > 3.0f);
+    CHECK (held > 0.7f * before);       // background noise still has some presence (~0.3): slow decay
+    CHECK (decayed < 0.55f * beforeFree);
+    CHECK (held > decayed + 1.5f);
+}
+
+TEST_CASE ("Adaptive link keeps the stereo image where the channels are coherent", "[engine][stereo][link]")
+{
+    // Left: a tone with a resonance; right: the same tone 3 dB lower without it (one source, two mics).
+    // With Link at 0, independent cuts would move the image at the resonance; adaptive link (coherence
+    // ~1) cuts both channels alike.
+    const double fs = 48000.0;
+    const int n = (int) (4.0 * fs), start = (int) (2.0 * fs);
+    const auto tone = harmonicTone (200.0, n, fs, -6.0, 0.3);
+    const auto left = withResonance (tone, 3000.0, 12.0, 15.0, fs);
+    std::vector<float> right (tone.size());
+    for (std::size_t i = 0; i < tone.size(); ++i)
+        right[i] = 0.7f * tone[i];
+    auto cuts = [&] (bool adaptive, double& dl, double& dr) {
+        EngineSettings s = neutral();
+        s.mode = ProcessingMode::SpectralControl;
+        s.depth = 1.0; s.sensitivity = 0.6; s.link = 0.0; s.adaptiveLink = adaptive;
+        SpectrairEngine e;
+        e.prepare (fs, 512, 2, s.quality);
+        e.setSettings (s);
+        std::vector<float> l = left, r = right;
+        for (int pos = 0; pos < n; pos += 512)
+        {
+            float* io[2] = { l.data() + pos, r.data() + pos };
+            e.process (io, 2, std::min (512, n - pos));
+        }
+        dl = levelAt (l, start, 3000.0, fs) - levelAt (left, start, 3000.0, fs);
+        dr = levelAt (r, start, 3000.0, fs) - levelAt (right, start, 3000.0, fs);
+    };
+    double al = 0, ar = 0, il = 0, ir = 0;
+    cuts (true, al, ar);
+    cuts (false, il, ir);
+    INFO ("adaptive: left " << al << " dB, right " << ar << " dB; independent: left " << il << " dB, right " << ir << " dB");
+    CHECK (al < -1.0);
+    CHECK (std::abs (al - ar) < 0.5);
+    CHECK (std::abs (il - ir) > 1.0);
 }
 
 TEST_CASE ("A tighter spectral budget scales the processing down, enhancement first", "[engine][budget]")

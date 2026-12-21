@@ -21,7 +21,17 @@ namespace spectrair
                    neighbours gets ~0; a harmonic lifted by a resonance gets its lift (E01/E02).
       - Xp(k):     persistent excess, dB - the raw excess averaged over tau_p (0.15-1.2 s, Selectivity): a
                    stationary resonance keeps it (also in noise), a moving formant, a transient or the
-                   random peaks of noise do not.
+                   random peaks of noise do not. The average advances in proportion to presence(k) and
+                   holds while the bin carries no programme, so a ring that comes back with every drum hit
+                   at the same frequency builds up evidence across hits instead of decaying between them.
+      - Xw(k):     WIDE excess, dB - the envelope of the reliable peaks on a 0.25 ERB grid is averaged over
+                   ~2.5 s of programme (presence-gated: a long-term average spectrum of the peaks), and the
+                   average is compared with a straight line fitted through it 2-6 ERB away on both sides
+                   (the centre excluded). Finds resonances wider than the +-1.5 ERB neighbourhood of Xi (they
+                   lift the neighbours Xi is compared with). Averaging the envelope BEFORE taking the excess
+                   matters: the formants of different vowels blur in the average while a fixed resonance stays
+                   (taking the excess per frame and averaging it cut recurring formant regions by up to 2.8 dB
+                   on a synthetic voice).
       - tonal(k):  0..1 tonality of the ERB neighbourhood (1 - spectral flatness over +-0.5 ERB, at least
                    +-4 bins, rectangular window from prefix sums: O(1) per bin); Xi is weighted by
                    S(tonal; 0.16, 0.30) so that the random peaks of noise are not taken for resonances
@@ -40,18 +50,24 @@ public:
         double sampleRate = 48000.0;
         int fftSize = 2048;
         int hop = 512;
+        double maxHz = 0.0;                          // analyse bins up to this frequency only (0: full band)
+        double windowMean = 0.63661977236758134;     // mean of the analysis window (sqrt-Hann 2/pi, Hann 0.5)
     };
 
     void prepare (const Config& c);
     void reset() noexcept;
 
     /** power: numBins values |X(k)|^2 of the current frame (FFT scale). detail 0..1, persistenceTauS. */
-    void analyse (const float* power, double detail, double persistenceTauS) noexcept;
+    void analyse (const float* power, double detail, double persistenceTauS, bool eventGated = true) noexcept;
 
     [[nodiscard]] int numBins() const noexcept { return bins; }
     [[nodiscard]] const float* levelDb() const noexcept { return level.data(); }
     [[nodiscard]] const float* instantExcessDb() const noexcept { return excessInst.data(); }
     [[nodiscard]] const float* persistentExcessDb() const noexcept { return excessPers.data(); }
+    [[nodiscard]] const float* wideExcessDb() const noexcept { return excessWidePers.data(); }
+    /** Bumps of the long-term peak envelope at the 1-3 ERB scale: fixed resonances, also on noisy or
+        percussive material where frame-by-frame evidence is weak (rings that come back with every hit). */
+    [[nodiscard]] const float* staticExcessDb() const noexcept { return excessStaticPers.data(); }
     [[nodiscard]] const float* tonality() const noexcept { return tonal.data(); }
     [[nodiscard]] const float* floorDb() const noexcept { return floor.data(); }
     /** 0..1 per bin: how clearly the bin carries programme rather than background (see analyse()). */
@@ -72,6 +88,9 @@ public:
 private:
     void findPeaks() noexcept;
     void computeExcess (double detail) noexcept;
+    void computeWideExcess() noexcept;
+    void updateEnvelopeAverage (int numEnvelopePeaks) noexcept;
+    void bumpsAtScale (int innerSteps, int outerSteps, std::vector<float>& gridOut) noexcept;
 
     Config cfg;
     int bins = 0, numPeaks = 0;
@@ -88,5 +107,16 @@ private:
     double fluxMean = 0.0, transientValue = 0.0, sibilanceValue = 0.0;
     double hfLevel = -120.0, hfRef = -120.0, brightness = 0.0, framesSeen = 0.0;
     int kLow = 1, kHigh = 1, kHfLo = 1, kHfHi = 1, kSibLo = 1, kSibHi = 1, kRefLo = 1, kRefHi = 1;
+    // Wide-scale envelope (0.25 ERB grid) and its regression prefix sums.
+    static constexpr double kGridStepErb = 0.25;
+    int gridSize = 0;
+    double gridZ0 = 0.0;
+    std::vector<float> gridEnv, gridWide, gridStatic, gridWeight, gridLtas, gridLtasWeight;
+    std::vector<float> excessWide, excessWidePers, excessStatic, excessStaticPers;
+    std::vector<int> gridBin;
+    bool ltasStarted = false;
+    double aLtas = 0.0;
+    std::vector<double> gS0, gS1, gS2, gT0, gT1;
+    std::vector<int> envPeaks;
 };
 } // namespace spectrair
