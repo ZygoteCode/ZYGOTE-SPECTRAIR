@@ -107,6 +107,46 @@ PRODUCTS = {
                                         "spoken": {"SC Target": "Dialogue"}, "read": {"SC Target": "Dialogue"}},
                          amount=("SC Amount", pct(25, 50, 75, 100)), labels=["25", "50", "75", "100"], default=None),
     },
+    "air": {
+        # Mid Air and High Air moved together (as Fresh Air's two knobs).
+        # Mode Spectral Enhance: no resonance control, as the other products here.
+        "spectrair": dict(plugin=OWN, label="ZYGOTE SPECTRAIR, Spectral Enhance, Mid + High Air", text={"Mode": "Spectral Enhance"},
+                          amount=(("Mid Air", "High Air"), pct(25, 50, 75, 100)), labels=["25 %", "50 %", "75 %", "100 %"], default=1),
+        "spectrair_harmonics": dict(plugin=OWN, label="ZYGOTE SPECTRAIR, Spectral Enhance, Mid + High Air + Harmonic Density",
+                                    text={"Mode": "Spectral Enhance"},
+                                    amount=(("Mid Air", "High Air", "Harmonic Density"), pct(25, 50, 75, 100)),
+                                    labels=["25 %", "50 %", "75 %", "100 %"], default=None),
+        "freshair": dict(plugin=VST3 / "Slate Digital" / "Fresh Air.vst3", label="Slate Digital Fresh Air, Mid + High Air",
+                         amount=(("Mid Air", "High Air"), pct(25, 50, 75, 100)), labels=["25 %", "50 %", "75 %", "100 %"], default=None),
+        "clarity": dict(plugin=VST3 / "iZotope" / "Ozone 12 Clarity.vst3", label="Ozone 12 Clarity",
+                        amount=("CLA: Stereo/Main Amount", pct(25, 50, 75, 100)), labels=["25", "50", "75", "100"], default=None),
+        "ozone_exciter": dict(plugin=VST3 / "iZotope" / "Ozone 12 Exciter.vst3", label="Ozone 12 Exciter, band 1",
+                              amount=("EXC: Stereo/Main Band 1 Amount", pct(25, 50, 75, 100)), labels=["25", "50", "75", "100"], default=None),
+        "neutron_exciter": dict(plugin=VST3 / "iZotope" / "Neutron 5 Exciter.vst3", label="Neutron 5 Exciter, band 1 drive",
+                                amount=("EXC B1 Drive", pct(25, 50, 75, 100)), labels=["25", "50", "75", "100"], default=None),
+    },
+    "deess": {
+        # Depth at 1 %: the resonance control (which De-Ess belongs to) is on but cuts next to nothing.
+        "spectrair": dict(plugin=OWN, label="ZYGOTE SPECTRAIR, De-Ess, Depth 1 %", set={"Depth": 0.01}, amount=("De-Ess", pct(25, 50, 75, 100)),
+                          labels=["25 %", "50 %", "75 %", "100 %"], default=None),
+        "prods": dict(plugin=VST3 / "FabFilter" / "FabFilter Pro-DS.vst3", label="FabFilter Pro-DS, Single Vocal, threshold -inf",
+                      set={"Threshold": 0.0}, amount=("Range", lin(0, 24, 2, 4, 6, 9, 12)),
+                      labels=["2 dB", "4 dB", "6 dB", "9 dB", "12 dB"], default=None),
+        "soothe2": dict(plugin=VST3 / "oeksound" / "soothe2_x64.vst3", label="oeksound soothe2, soft, low cut 4.5 kHz",
+                        text={"low cut freq": "4.5k"}, amount=("depth", lin(-18, 18, 0, 3, 8, 14)), labels=["0", "3", "8", "14"], default=None),
+    },
+    "rings": {
+        "spectrair": dict(plugin=OWN, label="ZYGOTE SPECTRAIR, Selectivity 80 %", set={"Selectivity": 0.8},
+                          amount=("Depth", pct(25, 50, 75, 100)), labels=["25 %", "50 %", "75 %", "100 %"], default=1),
+        "spiff": dict(plugin=VST3 / "oeksound" / "spiff_x64.vst3", label="oeksound spiff, cut",
+                      text={"gain mode": "cut"}, amount=("cut depth", pct(20, 40, 60, 80, 100)),
+                      labels=["2", "4", "6", "8", "10"], default=None),
+        "soothe2": dict(plugin=VST3 / "oeksound" / "soothe2_x64.vst3", label="oeksound soothe2, soft",
+                        amount=("depth", lin(-18, 18, 0, 3, 8, 14)), labels=["0", "3", "8", "14"], default=None),
+        "stabilizer_cut": dict(plugin=VST3 / "iZotope" / "Ozone 12 Stabilizer.vst3", label="Ozone 12 Stabilizer, mode 1",
+                               state="stabilizer_mode1.bin", amount=("STBL: Stereo/Main Amount", pct(25, 50, 75, 100)),
+                               labels=["25", "50", "75", "100"], default=None),
+    },
 }
 
 
@@ -157,9 +197,9 @@ def frame_bands(x: np.ndarray, n: int = 4096, hop: int = 1024) -> np.ndarray:
 
 
 # ------------------------------------------------------------------------------------------------------------ material
-def clips(quick: bool = False) -> list[dict]:
-    """The held-out voices, each with its untouched file and one file per added resonance."""
-    index = WORK / "material" / "resonance" / "index.json"
+def clips(quick: bool = False, test: str = "resonance") -> list[dict]:
+    """The clips of a test, each with its files (resonance: untouched and one per added resonance)."""
+    index = WORK / "material" / test / "index.json"
     if not index.exists():
         raise SystemExit("run 'v04_competitors.py material' first")
     items = json.loads(index.read_text())
@@ -185,6 +225,78 @@ def make_states() -> None:
         stab["Mode"]["Value"] = mode
         vst3state.save(st, STATES / f"stabilizer_mode{mode}.bin")
     print(f"states written to {STATES}")
+
+
+def frame_classes(x: np.ndarray, n: int = 2048, hop: int = 512) -> tuple[np.ndarray, np.ndarray]:
+    """Per frame of the clean input: 0 vowel / voiced, 1 fricative (4-11 kHz carries more than below 4 kHz), 2 pause
+    (45 dB below the loudest frames); and the frame starts."""
+    w = np.hanning(n)
+    starts = np.arange(1 + (len(x) - n) // hop) * hop
+    f = np.fft.rfftfreq(n, 1 / FS)
+    p = np.abs(np.fft.rfft(np.stack([x[s:s + n] for s in starts]) * w, axis=1)) ** 2
+    total = p[:, (f > 60) & (f < 16000)].sum(axis=1)
+    low = p[:, (f > 60) & (f < 4000)].sum(axis=1)
+    high = p[:, (f >= 4000) & (f < 11000)].sum(axis=1)
+    cls = np.zeros(len(starts), int)
+    cls[high > low] = 1
+    cls[total < total.max() * 10 ** (-4.5)] = 2
+    return cls, starts
+
+
+def band_change(x: np.ndarray, y: np.ndarray, starts: np.ndarray, sel: np.ndarray, lo: float, hi: float, n: int = 2048) -> float:
+    """Level change (dB) of the lo-hi band over the frames selected."""
+    if sel.sum() < 4:
+        return float("nan")
+    w = np.hanning(n)
+    f = np.fft.rfftfreq(n, 1 / FS)
+    band = (f >= lo) & (f < hi)
+    def energy(sig):
+        p = np.abs(np.fft.rfft(np.stack([sig[s:s + n] for s in starts[sel]]) * w, axis=1)) ** 2
+        return p[:, band].sum()
+    return float(10 * np.log10((energy(y) + 1e-30) / (energy(x) + 1e-30)))
+
+
+def make_material_other() -> None:
+    """air and deess: the held-out voices with pauses of 0.6 s every 3 s and a pink noise floor at -66 dBFS (air), or as they
+    are (deess); rings: drum loops with and without a ring (1.2 kHz, Q 30, +14 dB)."""
+    mat = V.material("held")
+    rng_noise = S.pink_noise(16.0, FS, seed=21, rms_db=-66)
+    for test in ("air", "deess"):
+        folder = WORK / "material" / test
+        items = []
+        for part, group, name, x in mat:
+            if test == "deess" and group not in ("spoken", "read"):
+                continue
+            y = x.copy()
+            if test == "air":
+                fade = int(0.01 * FS)
+                for t0 in np.arange(2.4, 16.0, 3.0):
+                    a, b = int(t0 * FS), min(len(y), int((t0 + 0.6) * FS))
+                    env = np.ones(b - a)
+                    env[:fade] = np.linspace(1, 0, fade)
+                    env[-fade:] = np.linspace(0, 1, fade)
+                    env[fade:-fade] = 0.0
+                    y[a:b] *= env
+                y = y + rng_noise[: len(y)]
+            key = f"{group.replace(', ', '_').replace(' ', '_')}_{name}"
+            path = folder / f"{key}_0.wav"
+            write(path, y)
+            items.append({"key": key, "group": group, "name": name, "files": {"0": str(path)}})
+        (folder / "index.json").write_text(json.dumps(items, indent=1))
+        print(f"{test}: {len(items)} clips")
+    folder = WORK / "material" / "rings"
+    items = []
+    for seed in range(1, 7):
+        c = S.drum_loop(16.0, FS, seed=seed, bpm=96 + 4 * seed)
+        clean = c.audio
+        ring = S.add_resonance(clean, FS, 1200.0, 14.0, 30.0)
+        onsets = [sg.start for sg in c.segments]
+        files = {"clean": str(folder / f"drums{seed}_clean.wav"), "ring": str(folder / f"drums{seed}_ring.wav")}
+        write(Path(files["clean"]), clean)
+        write(Path(files["ring"]), ring)
+        items.append({"key": f"drums{seed}", "group": "drums", "name": f"loop {seed}", "files": files, "onsets": onsets})
+    (folder / "index.json").write_text(json.dumps(items, indent=1))
+    print(f"rings: {len(items)} clips")
 
 
 def make_material() -> None:
@@ -215,8 +327,59 @@ def settings_for(p: dict, clip: dict, amount: float | None) -> tuple[dict, dict]
     text = dict(p.get("text", {}))
     text.update(p.get("text_by_group", {}).get(clip["group"], {}))
     if p.get("amount") and amount is not None:
-        set_[p["amount"][0]] = amount
+        for parameter in (p["amount"][0] if isinstance(p["amount"][0], tuple) else (p["amount"][0],)):
+            set_[parameter] = amount
     return set_, text
+
+
+def measure_other(test: str, clip: dict, outs: dict, latency: int, rtf: float) -> dict:
+    """One row of air, deess or rings (outs: variant -> output path)."""
+    a = int(START * FS)
+    if test in ("air", "deess"):
+        x = read(Path(clip["files"]["0"]))
+        y = read(Path(outs["0"]))
+        d = lag(x, y)
+        if d:
+            y = np.roll(y, -d)
+        g = loudness(x[a:]) - loudness(y[a:])
+        y = y * 10 ** (g / 20)
+        cls, starts = frame_classes(x)
+        keep = starts >= a
+        vowel, fric, pause = keep & (cls == 0), keep & (cls == 1), keep & (cls == 2)
+        row = {"key": clip["key"], "group": clip["group"], "lag": d, "gain": g, "latency": latency, "rtf": rtf}
+        if test == "air":
+            row.update(lift=band_change(x, y, starts, vowel, 8000, 16000), harsh=band_change(x, y, starts, vowel, 2000, 5000),
+                       sib=band_change(x, y, starts, fric, 5000, 11000) - band_change(x, y, starts, vowel, 5000, 11000),
+                       noise=band_change(x, y, starts, pause, 6000, 16000))
+        else:
+            change = band_levels_db(y[a:], FS, EDGES) - band_levels_db(x[a:], FS, EDGES)
+            row.update(sib=band_change(x, y, starts, fric, 5000, 11000), vowel=band_change(x, y, starts, vowel, 5000, 11000),
+                       low=float(change[CENTRES < 4000].min()))
+        return row
+    # rings: ring removal at the ring, attack of the hits
+    row = {"key": clip["key"], "group": clip["group"], "latency": latency, "rtf": rtf}
+    onsets = [o for o in clip["onsets"] if o > a and o + int(0.3 * FS) < 16 * FS]
+    def ring_energy(sig):
+        e = 0.0
+        for o in onsets:
+            seg = sig[o + int(0.06 * FS): o + int(0.25 * FS)]
+            sp = np.abs(np.fft.rfft(seg * np.hanning(len(seg)))) ** 2
+            f = np.fft.rfftfreq(len(seg), 1 / FS)
+            e += sp[(f > 1140) & (f < 1260)].sum()
+        return 10 * np.log10(e + 1e-30)
+    def attack(sig):
+        return 20 * np.log10(np.mean([np.max(np.abs(sig[o: o + int(0.015 * FS)])) for o in onsets]) + 1e-30)
+    xs = {v: read(Path(p)) for v, p in clip["files"].items()}
+    ys = {v: read(Path(outs[v])) for v in clip["files"]}
+    d = lag(xs["clean"], ys["clean"])
+    if d:
+        ys = {v: np.roll(y, -d) for v, y in ys.items()}
+    row["lag"] = d
+    row["ring"] = (ring_energy(ys["ring"]) - ring_energy(xs["ring"])) - (ring_energy(ys["clean"]) - ring_energy(xs["clean"]))
+    row["attack"] = attack(ys["clean"]) - attack(xs["clean"])
+    change = band_levels_db(ys["clean"][a:], FS, EDGES) - band_levels_db(xs["clean"][a:], FS, EDGES)
+    row["harm"] = float(change.min())
+    return row
 
 
 def run_batch(test: str, name: str, step: int, items: list[dict], keep: bool = False) -> dict:
@@ -242,7 +405,19 @@ def run_batch(test: str, name: str, step: int, items: list[dict], keep: bool = F
     rep = json.loads(report.read_text(encoding="utf-8")) if report.exists() else {"jobs": []}
     by_out = {j["out"]: j for j in rep["jobs"]}
     rows = []
-    for clip in items:
+    if test != "resonance":
+        for clip in items:
+            outs = {v: str(out_dir / f"{clip['key']}_{v}.wav") for v in clip["files"]}
+            results = [by_out.get(o) for o in outs.values()]
+            if not all(r and r["ok"] for r in results):
+                bad = next((r for r in results if not (r and r["ok"])), None)
+                rows.append({"key": clip["key"], "group": clip["group"], "error": (bad or {}).get("error", proc.stderr[-400:])})
+                continue
+            rows.append(measure_other(test, clip, outs, results[0]["latency"], results[0]["seconds"] / max(results[0]["audioSeconds"], 1e-9)))
+        items_iter = []
+    else:
+        items_iter = items
+    for clip in items_iter:
         x0 = read(Path(clip["files"]["0"]))
         r0 = by_out.get(str(out_dir / f"{clip['key']}_0.wav"))
         if not r0 or not r0["ok"]:
@@ -289,7 +464,7 @@ def run_batch(test: str, name: str, step: int, items: list[dict], keep: bool = F
 
 
 def run(test: str, names: list[str], quick: bool, parallel: int) -> None:
-    items = clips(quick)
+    items = clips(quick, test)
     names = names or list(PRODUCTS[test])
     batches = [(n, s) for n in names for s in range(len(PRODUCTS[test][n]["labels"]))]
     results: dict[str, list] = {n: [] for n in names}
@@ -342,12 +517,26 @@ def main() -> None:
         raise SystemExit(__doc__)
     if args[0] == "material":
         make_material()
+        make_material_other()
         make_states()
     elif args[0] == "run":
         quick = "--quick" in args
         parallel = int(args[args.index("--parallel") + 1]) if "--parallel" in args else 3
         names = [a for a in args[2:] if not a.startswith("--") and not a.isdigit()]
         run(args[1], names, quick, parallel)
+    elif args[0] == "summary" and len(args) > 1 and args[1] != "resonance":
+        test = args[1]
+        for f in sorted((RAW / test).glob("*.json")):
+            d = json.loads(f.read_text())
+            print(f"== {f.stem}: {d['label']}")
+            for res in d["results"]:
+                rows = [r for r in res["rows"] if "error" not in r]
+                if not rows:
+                    print(f"  {res['label']}: no result {res['rows'][0].get('error', '')[:200] if res['rows'] else ''}")
+                    continue
+                keys = [k for k in rows[0] if k not in ("key", "group", "lag", "gain", "latency", "rtf")]
+                print(f"  {res['label']:>8}: " + " ".join(f"{k} {np.nanmean([r[k] for r in rows]):+.2f}" for k in keys)
+                      + f" lat {rows[0]['latency']} rtf {np.median([r['rtf'] for r in rows]):.3f} lag {sorted({r['lag'] for r in rows})} n {len(rows)}")
     elif args[0] == "summary":
         test = args[1] if len(args) > 1 else "resonance"
         for f in sorted((RAW / test).glob("*.json")):

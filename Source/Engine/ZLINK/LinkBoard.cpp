@@ -17,6 +17,11 @@ double LinkBoard::pointHz (int j) noexcept
     return kLowestHz * std::exp2 (j * kStepOct);
 }
 
+long long LinkBoard::frameSamples (double sampleRate) noexcept
+{
+    return std::max (1LL, (long long) std::llround (kFrameSeconds * sampleRate));
+}
+
 long long LinkBoard::nowMs() noexcept
 {
     return std::chrono::duration_cast<std::chrono::milliseconds> (std::chrono::steady_clock::now().time_since_epoch()).count();
@@ -33,10 +38,9 @@ int LinkBoard::join() noexcept
             s.group.store (0, std::memory_order_relaxed);
             s.role.store (2, std::memory_order_relaxed);
             for (auto& f : s.frames)
-            {
-                f.position.store (-1, std::memory_order_relaxed);
-                f.wallMs.store (0, std::memory_order_relaxed);
-            }
+                f.index.store (-1, std::memory_order_relaxed);
+            s.live.index.store (-1, std::memory_order_relaxed);
+            s.live.wallMs.store (0, std::memory_order_relaxed);
             setName (i, "");
             return i;
         }
@@ -77,33 +81,26 @@ void LinkBoard::setName (int slot, const char* utf8) noexcept
     s.nameSequence.fetch_add (1, std::memory_order_release);
 }
 
-void LinkBoard::publish (int slot, long long position, const float* densityDb, const float* floorDb) noexcept
+void LinkBoard::write (Frame& f, long long index, long long wallMs, const float* level, const float* floor) noexcept
 {
-    if (slot < 0 || slot >= kSlots)
-        return;
-    Slot& s = slots[(std::size_t) slot];
-    const int at = s.next.load (std::memory_order_relaxed);
-    Frame& f = s.frames[(std::size_t) at];
     f.sequence.fetch_add (1, std::memory_order_acq_rel); // odd: being written
     std::atomic_thread_fence (std::memory_order_release);
-    f.position.store (position, std::memory_order_relaxed);
-    f.wallMs.store (nowMs(), std::memory_order_relaxed);
+    f.index.store (index, std::memory_order_relaxed);
+    f.wallMs.store (wallMs, std::memory_order_relaxed);
     for (int j = 0; j < kPoints; ++j)
     {
-        f.level[(std::size_t) j].store (densityDb[j], std::memory_order_relaxed);
-        f.floor[(std::size_t) j].store (floorDb[j], std::memory_order_relaxed);
+        f.level[(std::size_t) j].store (level[j], std::memory_order_relaxed);
+        f.floor[(std::size_t) j].store (floor[j], std::memory_order_relaxed);
     }
     f.sequence.fetch_add (1, std::memory_order_release); // even: complete
-    s.next.store ((at + 1) % kFrames, std::memory_order_release);
 }
 
-bool LinkBoard::readFrame (const Slot& s, int index, long long& position, long long& wallMs, float* level, float* floor) const noexcept
+bool LinkBoard::read (const Frame& f, long long& index, long long& wallMs, float* level, float* floor) noexcept
 {
-    const Frame& f = s.frames[(std::size_t) index];
     const unsigned before = f.sequence.load (std::memory_order_acquire);
     if ((before & 1u) != 0u)
         return false;
-    position = f.position.load (std::memory_order_relaxed);
+    index = f.index.load (std::memory_order_relaxed);
     wallMs = f.wallMs.load (std::memory_order_relaxed);
     if (level != nullptr)
         for (int j = 0; j < kPoints; ++j)
@@ -115,6 +112,22 @@ bool LinkBoard::readFrame (const Slot& s, int index, long long& position, long l
     return f.sequence.load (std::memory_order_relaxed) == before;
 }
 
+void LinkBoard::publish (int slot, long long blockStart, long long blockEnd, double sampleRate, const float* densityDb, const float* floorDb) noexcept
+{
+    if (slot < 0 || slot >= kSlots)
+        return;
+    Slot& s = slots[(std::size_t) slot];
+    const long long wall = nowMs();
+    write (s.live, -1, wall, densityDb, floorDb);
+    if (blockStart < 0 || blockEnd <= blockStart)
+        return;
+    // Every timeline frame that ends inside this block gets the spectrum as it stands at the end of the block.
+    const long long q = frameSamples (sampleRate);
+    for (long long t = blockStart / q; (t + 1) * q <= blockEnd; ++t)
+        if ((t + 1) * q > blockStart)
+            write (s.frames[(std::size_t) (t % kFrames)], t, wall, densityDb, floorDb);
+}
+
 int LinkBoard::combine (int self, int group, int role, long long blockStart, double sampleRate, float* levelDb, float* floorDb) const noexcept
 {
     if (group <= 0)
@@ -123,37 +136,20 @@ int LinkBoard::combine (int self, int group, int role, long long blockStart, dou
     std::array<float, kPoints> l {}, fl {};
     int heard = 0;
     const long long now = nowMs();
-    const long long maxAge = (long long) (0.25 * sampleRate);
+    const long long wanted = blockStart >= 0 ? blockStart / frameSamples (sampleRate) - kReadDelay : -1;
     for (int i = 0; i < kSlots; ++i)
     {
         const Slot& s = slots[(std::size_t) i];
         if (i == self || ! s.used.load (std::memory_order_acquire) || s.group.load (std::memory_order_acquire) != group
             || s.role.load (std::memory_order_acquire) >= role)
             continue;
-        // The frame to use: with a play position, the newest one that ended at or before the start of this block (and
-        // not long before it); without one, the newest of the last 250 ms.
-        int best = -1;
-        long long bestPosition = -1, bestWall = -1;
-        for (int f = 0; f < kFrames; ++f)
-        {
-            long long position = -1, wall = 0;
-            if (! readFrame (s, f, position, wall, nullptr, nullptr))
-                continue;
-            if (blockStart >= 0)
-            {
-                if (position < 0 || position > blockStart || blockStart - position > maxAge || position <= bestPosition)
-                    continue;
-                best = f;
-                bestPosition = position;
-            }
-            else if (now - wall <= 250 && wall > bestWall)
-            {
-                best = f;
-                bestWall = wall;
-            }
-        }
-        long long position = -1, wall = 0;
-        if (best < 0 || ! readFrame (s, best, position, wall, l.data(), fl.data()))
+        long long index = -1, wall = 0;
+        bool ok = false;
+        if (wanted >= 0)
+            ok = read (s.frames[(std::size_t) (wanted % kFrames)], index, wall, l.data(), fl.data()) && index == wanted;
+        else if (blockStart < 0)
+            ok = read (s.live, index, wall, l.data(), fl.data()) && wall > 0 && now - wall <= 250;
+        if (! ok)
             continue;
         for (int j = 0; j < kPoints; ++j)
         {
@@ -183,14 +179,8 @@ int LinkBoard::members (int group, Member* out, int maxMembers) const noexcept
         Member& m = out[n++];
         m.slot = i;
         m.role = s.role.load (std::memory_order_acquire);
-        long long newest = 0;
-        for (int f = 0; f < kFrames; ++f)
-        {
-            long long position = -1, wall = 0;
-            if (readFrame (s, f, position, wall, nullptr, nullptr))
-                newest = std::max (newest, wall);
-        }
-        m.fresh = now - newest <= 1000;
+        long long index = -1, wall = 0;
+        m.fresh = read (s.live, index, wall, nullptr, nullptr) && wall > 0 && now - wall <= 1000;
         for (int attempt = 0; attempt < 4; ++attempt)
         {
             const unsigned before = s.nameSequence.load (std::memory_order_acquire);

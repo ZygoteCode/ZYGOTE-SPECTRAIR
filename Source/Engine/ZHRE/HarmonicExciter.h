@@ -48,8 +48,11 @@ public:
     void reset() noexcept;
 
     /** drive01: 0..1 (1..10x into the shaper); timbre01: 0 odd .. 1 even harmonics; outputHz <= 0: 1.6 x source;
-        steep: 4th-order output high-pass. Cheap when nothing changed. */
-    void setParameters (double drive01, double sourceHz, double timbre01, double outputHz = 0.0, bool steep = false) noexcept;
+        steep: 4th-order output high-pass; inputLowHz > 0: 4th-order low-pass on what drives the shaper (content above
+        about 10 kHz only makes harmonics above the audible band, and near Nyquist its products fold back into it).
+        Cheap when nothing changed. */
+    void setParameters (double drive01, double sourceHz, double timbre01, double outputHz = 0.0, bool steep = false,
+                        double inputLowHz = 0.0) noexcept;
 
     /** n samples of one or two channels: out receives the generated harmonics (unit gain reference); in and out
         may alias. The result does not depend on how the signal is cut into blocks. */
@@ -88,7 +91,7 @@ private:
     };
     struct Recursive                                         // both channels side by side
     {
-        Section hpIn, hpOut, hpOut2, lpOut, regHp[kRegressors - 1];
+        Section hpIn, lpIn1, lpIn2, hpOut, hpOut2, lpOut, regHp[kRegressors - 1];
         Lanes delayedY, delayedR;                  // one 2x sample: makes the total latency an integer
         Lanes corr[kProducts], corr2[kProducts];   // running correlations, through two one-pole stages: the ripple
                                                    // of the products must not alias at the solve rate
@@ -101,8 +104,8 @@ private:
     [[nodiscard]] double antiderivative (double v) const noexcept;
 
     double fs = 48000.0, drive = 1.0, bias = 0.15, tanhBias = 0.0, linearSlope = 1.0, corrCoef = 0.0;
-    double srcHz = 0.0, outHz = 0.0, drive01Set = -1.0, timbreSet = -1.0;
-    bool steepOut = false;
+    double srcHz = 0.0, outHz = 0.0, drive01Set = -1.0, timbreSet = -1.0, lowInHz = -1.0;
+    bool steepOut = false, lowIn = false;
     Fir2x outer, inner;
     const simd::Kernels* simdKernels = &simd::portableKernels();
     std::array<Filters, 2> filters;

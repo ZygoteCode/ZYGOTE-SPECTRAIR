@@ -262,6 +262,9 @@ private:
     // Harmonic generator output gain at Harmonic Density 1: on a 3.5 kHz tone with Excitation 0.7 the
     // generated harmonics sit about 14 dB below the signal (E05, Research/Experiments).
     static constexpr double kExciterMakeup = 12.0;
+    // What drives the generator is low-passed here (v0.4): above it only harmonics beyond the audible band are made, and
+    // near Nyquist (44.1 kHz) their products folded back into it (ANMR -3 dB at 14.1 kHz with Excitation at 100 %).
+    static constexpr double kExciterInputLowHz = 10000.0;
     FrameTelemetry tel {};
     long long frameCount = 0;
 

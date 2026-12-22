@@ -1,0 +1,382 @@
+{
+ "product": "spiff",
+ "label": "oeksound spiff, cut",
+ "default": null,
+ "results": [
+  {
+   "step": 0,
+   "label": "2",
+   "amount": 0.2,
+   "version": "1.3.0",
+   "vendor": "oeksound",
+   "name": "spiff",
+   "shown": {
+    "gain mode": "cut",
+    "cut depth": "2.0"
+   },
+   "rows": [
+    {
+     "key": "drums1",
+     "group": "drums",
+     "latency": 4480,
+     "rtf": 0.069460625,
+     "lag": 0,
+     "ring": 0.0008660450555524335,
+     "attack": -0.9104932355336963,
+     "harm": -0.6533137404350935
+    },
+    {
+     "key": "drums2",
+     "group": "drums",
+     "latency": 4480,
+     "rtf": 0.0797425,
+     "lag": 0,
+     "ring": 0.00024201826165892726,
+     "attack": -0.8905035087808013,
+     "harm": -0.6732381879670335
+    },
+    {
+     "key": "drums3",
+     "group": "drums",
+     "latency": 4480,
+     "rtf": 0.05780725,
+     "lag": 0,
+     "ring": -0.00033839345058694903,
+     "attack": -0.9998506880733178,
+     "harm": -0.6475819419517936
+    },
+    {
+     "key": "drums4",
+     "group": "drums",
+     "latency": 4480,
+     "rtf": 0.04287875,
+     "lag": 0,
+     "ring": -0.0008526605771059792,
+     "attack": -0.9525256804109326,
+     "harm": -0.6593809256676355
+    },
+    {
+     "key": "drums5",
+     "group": "drums",
+     "latency": 4480,
+     "rtf": 0.0289224375,
+     "lag": 0,
+     "ring": -0.00027258995204348935,
+     "attack": -1.0163518571198544,
+     "harm": -0.6858150411370119
+    },
+    {
+     "key": "drums6",
+     "group": "drums",
+     "latency": 4480,
+     "rtf": 0.0234821875,
+     "lag": 0,
+     "ring": -6.0283296260621455e-05,
+     "attack": -0.8342911050443593,
+     "harm": -0.6622620234068233
+    }
+   ],
+   "stderr": ""
+  },
+  {
+   "step": 1,
+   "label": "4",
+   "amount": 0.4,
+   "version": "1.3.0",
+   "vendor": "oeksound",
+   "name": "spiff",
+   "shown": {
+    "gain mode": "cut",
+    "cut depth": "4.0"
+   },
+   "rows": [
+    {
+     "key": "drums1",
+     "group": "drums",
+     "latency": 4480,
+     "rtf": 0.0270239375,
+     "lag": 0,
+     "ring": 0.002748372271003774,
+     "attack": -2.6597401667927265,
+     "harm": -2.4084281579102207
+    },
+    {
+     "key": "drums2",
+     "group": "drums",
+     "latency": 4480,
+     "rtf": 0.034774,
+     "lag": 0,
+     "ring": 0.0007398299010006326,
+     "attack": -2.8883130756452644,
+     "harm": -2.5038774469726457
+    },
+    {
+     "key": "drums3",
+     "group": "drums",
+     "latency": 4480,
+     "rtf": 0.059066,
+     "lag": 0,
+     "ring": -0.001076983100933404,
+     "attack": -3.086865619918015,
+     "harm": -2.396966131499985
+    },
+    {
+     "key": "drums4",
+     "group": "drums",
+     "latency": 4480,
+     "rtf": 0.068385,
+     "lag": 0,
+     "ring": -0.0027764152429412547,
+     "attack": -2.809293163440465,
+     "harm": -2.4408242908356907
+    },
+    {
+     "key": "drums5",
+     "group": "drums",
+     "latency": 4480,
+     "rtf": 0.070713125,
+     "lag": 0,
+     "ring": -0.0008612032741979192,
+     "attack": -3.1551216854463906,
+     "harm": -2.5594646107223786
+    },
+    {
+     "key": "drums6",
+     "group": "drums",
+     "latency": 4480,
+     "rtf": 0.063106875,
+     "lag": 0,
+     "ring": -0.00019532843494829422,
+     "attack": -2.7207885870409534,
+     "harm": -2.4596640913218693
+    }
+   ],
+   "stderr": ""
+  },
+  {
+   "step": 2,
+   "label": "6",
+   "amount": 0.6,
+   "version": "1.3.0",
+   "vendor": "oeksound",
+   "name": "spiff",
+   "shown": {
+    "gain mode": "cut",
+    "cut depth": "6.0"
+   },
+   "rows": [
+    {
+     "key": "drums1",
+     "group": "drums",
+     "latency": 4480,
+     "rtf": 0.023147875,
+     "lag": 0,
+     "ring": 0.004420372503396663,
+     "attack": -4.131166324594039,
+     "harm": -4.6357922962743405
+    },
+    {
+     "key": "drums2",
+     "group": "drums",
+     "latency": 4480,
+     "rtf": 0.0245799375,
+     "lag": 0,
+     "ring": 0.0011094698959723814,
+     "attack": -4.346633163614195,
+     "harm": -4.884346982598677
+    },
+    {
+     "key": "drums3",
+     "group": "drums",
+     "latency": 4480,
+     "rtf": 0.02646975,
+     "lag": 0,
+     "ring": -0.0017169308652782433,
+     "attack": -4.889056475367045,
+     "harm": -4.664333816154141
+    },
+    {
+     "key": "drums4",
+     "group": "drums",
+     "latency": 4480,
+     "rtf": 0.0249126875,
+     "lag": 0,
+     "ring": -0.004584936415923835,
+     "attack": -4.454769926440262,
+     "harm": -4.73365396086613
+    },
+    {
+     "key": "drums5",
+     "group": "drums",
+     "latency": 4480,
+     "rtf": 0.02694125,
+     "lag": 0,
+     "ring": -0.0013646040587893538,
+     "attack": -4.975817579612091,
+     "harm": -5.036252523141959
+    },
+    {
+     "key": "drums6",
+     "group": "drums",
+     "latency": 4480,
+     "rtf": 0.0257818125,
+     "lag": 0,
+     "ring": -0.0003203707734016348,
+     "attack": -4.480782814935003,
+     "harm": -4.809803819157698
+    }
+   ],
+   "stderr": ""
+  },
+  {
+   "step": 3,
+   "label": "8",
+   "amount": 0.8,
+   "version": "1.3.0",
+   "vendor": "oeksound",
+   "name": "spiff",
+   "shown": {
+    "gain mode": "cut",
+    "cut depth": "8.0"
+   },
+   "rows": [
+    {
+     "key": "drums1",
+     "group": "drums",
+     "latency": 4480,
+     "rtf": 0.039613125,
+     "lag": 0,
+     "ring": 0.005349246751986669,
+     "attack": -5.1800959343269675,
+     "harm": -6.49038729516303
+    },
+    {
+     "key": "drums2",
+     "group": "drums",
+     "latency": 4480,
+     "rtf": 0.0339860625,
+     "lag": 0,
+     "ring": 0.0012408617046517634,
+     "attack": -5.279920319182091,
+     "harm": -6.9104915277833
+    },
+    {
+     "key": "drums3",
+     "group": "drums",
+     "latency": 4480,
+     "rtf": 0.0350950625,
+     "lag": 0,
+     "ring": -0.002046416054213296,
+     "attack": -6.0209115315542014,
+     "harm": -6.660341238677159
+    },
+    {
+     "key": "drums4",
+     "group": "drums",
+     "latency": 4480,
+     "rtf": 0.0308274375,
+     "lag": 0,
+     "ring": -0.005650347601342531,
+     "attack": -5.490393049963108,
+     "harm": -6.6930559109621175
+    },
+    {
+     "key": "drums5",
+     "group": "drums",
+     "latency": 4480,
+     "rtf": 0.0284450625,
+     "lag": 0,
+     "ring": -0.0016224535603619472,
+     "attack": -6.1556257878285034,
+     "harm": -7.2566196882807255
+    },
+    {
+     "key": "drums6",
+     "group": "drums",
+     "latency": 4480,
+     "rtf": 0.0302830625,
+     "lag": 0,
+     "ring": -0.00039258732272884345,
+     "attack": -5.645261125840536,
+     "harm": -6.902734034946365
+    }
+   ],
+   "stderr": ""
+  },
+  {
+   "step": 4,
+   "label": "10",
+   "amount": 1.0,
+   "version": "1.3.0",
+   "vendor": "oeksound",
+   "name": "spiff",
+   "shown": {
+    "gain mode": "cut",
+    "cut depth": "10.0"
+   },
+   "rows": [
+    {
+     "key": "drums1",
+     "group": "drums",
+     "latency": 4480,
+     "rtf": 0.0359695,
+     "lag": 0,
+     "ring": 0.005701810670146301,
+     "attack": -5.768719532064813,
+     "harm": -7.502910469279684
+    },
+    {
+     "key": "drums2",
+     "group": "drums",
+     "latency": 4480,
+     "rtf": 0.03897175,
+     "lag": 0,
+     "ring": 0.0012559941716858702,
+     "attack": -5.716822158188791,
+     "harm": -8.009756401463571
+    },
+    {
+     "key": "drums3",
+     "group": "drums",
+     "latency": 4480,
+     "rtf": 0.0312878125,
+     "lag": 0,
+     "ring": -0.002159564589447882,
+     "attack": -6.702101206419334,
+     "harm": -7.862668464141771
+    },
+    {
+     "key": "drums4",
+     "group": "drums",
+     "latency": 4480,
+     "rtf": 0.02791875,
+     "lag": 0,
+     "ring": -0.006078230440245136,
+     "attack": -6.1243206628833065,
+     "harm": -7.79827017410212
+    },
+    {
+     "key": "drums5",
+     "group": "drums",
+     "latency": 4480,
+     "rtf": 0.030228375,
+     "lag": 0,
+     "ring": -0.0017114298998670563,
+     "attack": -6.792991681547106,
+     "harm": -8.606287562161288
+    },
+    {
+     "key": "drums6",
+     "group": "drums",
+     "latency": 4480,
+     "rtf": 0.0307336875,
+     "lag": 0,
+     "ring": -0.00042138279282255553,
+     "attack": -6.349130758985833,
+     "harm": -8.185143474088266
+    }
+   ],
+   "stderr": ""
+  }
+ ]
+}

@@ -50,7 +50,7 @@ std::vector<float> syllables (int samples, double lo, double hi, unsigned seed, 
 }
 } // namespace
 
-TEST_CASE ("Link board: groups and roles decide who is heard", "[link]")
+TEST_CASE ("Link board: groups and roles decide who is heard, frames are tied to the timeline", "[link]")
 {
     auto& board = LinkBoard::shared();
     board.clearForTests();
@@ -62,27 +62,33 @@ TEST_CASE ("Link board: groups and roles decide who is heard", "[link]")
     board.setMembership (other, 2, 0);  // B, Lead
     board.setMembership (peer, 1, 2);   // A, Background
     const auto loud = flat (-40.0f), quiet = flat (-90.0f);
-    board.publish (lead, 48000, loud.data(), quiet.data());
-    board.publish (other, 48000, loud.data(), quiet.data());
-    board.publish (peer, 48000, loud.data(), quiet.data());
+    const long long q = LinkBoard::frameSamples (kFs);
+    // The writers have played up to frame 10 (in one block or many: the frames are the same).
+    board.publish (lead, 0, 10 * q, kFs, loud.data(), quiet.data());
+    board.publish (other, 0, 10 * q, kFs, loud.data(), quiet.data());
+    for (long long b = 0; b < 10 * q; b += 512)
+        board.publish (peer, b, std::min (b + 512, 10 * q), kFs, loud.data(), quiet.data());
 
     std::array<float, LinkBoard::kPoints> level {}, floor {};
-    // The background of A hears the Lead of A only (not the Lead of B, not the other Background).
-    CHECK (board.combine (bed, 1, 2, 48000, kFs, level.data(), floor.data()) == 1);
-    CHECK (std::abs (level[60] + 40.0f) < 1.0e-3f);
+    // The background of A hears the Lead of A only (not the Lead of B, not the other Background), kReadDelay frames back.
+    CHECK (board.combine (bed, 1, 2, 12 * q, kFs, level.data(), floor.data()) == 1);
+    CHECK (std::abs (level[30] + 40.0f) < 1.0e-3f);
+    CHECK (board.combine (bed, 1, 2, 13 * q + 5, kFs, level.data(), floor.data()) == 1);
     // A Lead makes room for nobody.
-    CHECK (board.combine (lead, 1, 0, 48000, kFs, level.data(), floor.data()) == 0);
-    // Frames that end after the start of the reader's block (the current block of another track) are not used, nor
-    // frames older than 250 ms: the result does not depend on the order in which the host runs the tracks.
-    CHECK (board.combine (bed, 1, 2, 47999, kFs, level.data(), floor.data()) == 0);
-    CHECK (board.combine (bed, 1, 2, 48000 + 13000, kFs, level.data(), floor.data()) == 0);
+    CHECK (board.combine (lead, 1, 0, 12 * q, kFs, level.data(), floor.data()) == 0);
+    // A writer more than the read delay behind is not heard; one ahead is, as long as it has not gone round the ring.
+    CHECK (board.combine (bed, 1, 2, 15 * q, kFs, level.data(), floor.data()) == 0);
+    board.publish (lead, 10 * q, 40 * q, kFs, loud.data(), quiet.data());
+    CHECK (board.combine (bed, 1, 2, 12 * q, kFs, level.data(), floor.data()) == 1);
+    board.publish (lead, 40 * q, 80 * q, kFs, loud.data(), quiet.data());
+    CHECK (board.combine (bed, 1, 2, 12 * q, kFs, level.data(), floor.data()) == 0);
     // Two Leads add up (power).
     const int second = board.join();
     board.setMembership (second, 1, 0);
-    board.publish (second, 48000, loud.data(), quiet.data());
-    CHECK (board.combine (bed, 1, 2, 48000, kFs, level.data(), floor.data()) == 2);
-    CHECK (std::abs (level[60] - (-40.0f + 3.0103f)) < 1.0e-2f);
-    // Leaving removes it; without a play position the newest frame of the last 250 ms counts.
+    board.publish (second, 0, 80 * q, kFs, loud.data(), quiet.data());
+    CHECK (board.combine (bed, 1, 2, 70 * q, kFs, level.data(), floor.data()) == 2);
+    CHECK (std::abs (level[30] - (-40.0f + 3.0103f)) < 1.0e-2f);
+    // Without a play position the newest frame of the last 250 ms counts; leaving removes a member.
     board.leave (second);
     CHECK (board.combine (bed, 1, 2, -1, kFs, level.data(), floor.data()) == 1);
     board.clearForTests();

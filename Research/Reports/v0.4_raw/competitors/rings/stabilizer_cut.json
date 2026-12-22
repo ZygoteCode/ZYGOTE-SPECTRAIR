@@ -1,0 +1,303 @@
+{
+ "product": "stabilizer_cut",
+ "label": "Ozone 12 Stabilizer, mode 1",
+ "default": null,
+ "results": [
+  {
+   "step": 0,
+   "label": "25",
+   "amount": 0.25,
+   "version": "12.0.2",
+   "vendor": "iZotope",
+   "name": "Ozone 12 Stabilizer",
+   "shown": {
+    "STBL: Stereo/Main Amount": "25,00"
+   },
+   "rows": [
+    {
+     "key": "drums1",
+     "group": "drums",
+     "latency": 1024,
+     "rtf": 0.011909375,
+     "lag": 0,
+     "ring": -0.0009334691450533228,
+     "attack": -1.2365206884570359,
+     "harm": -2.544170806575721
+    },
+    {
+     "key": "drums2",
+     "group": "drums",
+     "latency": 1024,
+     "rtf": 0.0120705,
+     "lag": 0,
+     "ring": -0.001891523208293222,
+     "attack": -1.3169044452789525,
+     "harm": -2.5288490772166625
+    },
+    {
+     "key": "drums3",
+     "group": "drums",
+     "latency": 1024,
+     "rtf": 0.0139375625,
+     "lag": 0,
+     "ring": 6.695941578982456e-10,
+     "attack": -1.1822655469159802,
+     "harm": -2.5476128111334404
+    },
+    {
+     "key": "drums4",
+     "group": "drums",
+     "latency": 1024,
+     "rtf": 0.0112526875,
+     "lag": 0,
+     "ring": -0.002866137836022631,
+     "attack": -1.210563331398447,
+     "harm": -2.530494494657443
+    },
+    {
+     "key": "drums5",
+     "group": "drums",
+     "latency": 1024,
+     "rtf": 0.0169343125,
+     "lag": 0,
+     "ring": -1.5889003272206992e-05,
+     "attack": -1.2185738559539008,
+     "harm": -2.4819341125590597
+    },
+    {
+     "key": "drums6",
+     "group": "drums",
+     "latency": 1024,
+     "rtf": 0.015929375,
+     "lag": 0,
+     "ring": -5.908609825411304e-06,
+     "attack": -1.2344815549522146,
+     "harm": -2.520655921961591
+    }
+   ],
+   "stderr": ""
+  },
+  {
+   "step": 1,
+   "label": "50",
+   "amount": 0.5,
+   "version": "12.0.2",
+   "vendor": "iZotope",
+   "name": "Ozone 12 Stabilizer",
+   "shown": {
+    "STBL: Stereo/Main Amount": "50,00"
+   },
+   "rows": [
+    {
+     "key": "drums1",
+     "group": "drums",
+     "latency": 1024,
+     "rtf": 0.0153936875,
+     "lag": 0,
+     "ring": -0.0018619929330156992,
+     "attack": -2.3681743258182184,
+     "harm": -5.4282567648024305
+    },
+    {
+     "key": "drums2",
+     "group": "drums",
+     "latency": 1024,
+     "rtf": 0.0137285,
+     "lag": 0,
+     "ring": -0.0037667226708180124,
+     "attack": -2.378012409440238,
+     "harm": -5.3996641374442085
+    },
+    {
+     "key": "drums3",
+     "group": "drums",
+     "latency": 1024,
+     "rtf": 0.0167259375,
+     "lag": 0,
+     "ring": -5.463816776796193e-08,
+     "attack": -2.28532293215204,
+     "harm": -5.442305618260029
+    },
+    {
+     "key": "drums4",
+     "group": "drums",
+     "latency": 1024,
+     "rtf": 0.018575875,
+     "lag": 0,
+     "ring": -0.005707393477347722,
+     "attack": -2.273986470737068,
+     "harm": -5.403315162282562
+    },
+    {
+     "key": "drums5",
+     "group": "drums",
+     "latency": 1024,
+     "rtf": 0.015781625,
+     "lag": 0,
+     "ring": -3.180562315918678e-05,
+     "attack": -2.3080063567780513,
+     "harm": -5.278494089624022
+    },
+    {
+     "key": "drums6",
+     "group": "drums",
+     "latency": 1024,
+     "rtf": 0.01855175,
+     "lag": 0,
+     "ring": -1.161173758035261e-05,
+     "attack": -2.3016287063023615,
+     "harm": -5.3759577941761165
+    }
+   ],
+   "stderr": ""
+  },
+  {
+   "step": 2,
+   "label": "75",
+   "amount": 0.75,
+   "version": "12.0.2",
+   "vendor": "iZotope",
+   "name": "Ozone 12 Stabilizer",
+   "shown": {
+    "STBL: Stereo/Main Amount": "75,00"
+   },
+   "rows": [
+    {
+     "key": "drums1",
+     "group": "drums",
+     "latency": 1024,
+     "rtf": 0.0110299375,
+     "lag": 0,
+     "ring": -0.002785707797475112,
+     "attack": -3.3283767560589155,
+     "harm": -8.660194015889697
+    },
+    {
+     "key": "drums2",
+     "group": "drums",
+     "latency": 1024,
+     "rtf": 0.0118550625,
+     "lag": 0,
+     "ring": -0.0056258581899335525,
+     "attack": -3.1730195650555917,
+     "harm": -8.632102961688032
+    },
+    {
+     "key": "drums3",
+     "group": "drums",
+     "latency": 1024,
+     "rtf": 0.0134970625,
+     "lag": 0,
+     "ring": -4.980544154875588e-07,
+     "attack": -3.1425783154282634,
+     "harm": -8.704345569146781
+    },
+    {
+     "key": "drums4",
+     "group": "drums",
+     "latency": 1024,
+     "rtf": 0.014088625,
+     "lag": 0,
+     "ring": -0.00852416854542426,
+     "attack": -3.158836710116688,
+     "harm": -8.638837415516855
+    },
+    {
+     "key": "drums5",
+     "group": "drums",
+     "latency": 1024,
+     "rtf": 0.016449125,
+     "lag": 0,
+     "ring": -4.7981062603952296e-05,
+     "attack": -3.126387731727135,
+     "harm": -8.38811978120427
+    },
+    {
+     "key": "drums6",
+     "group": "drums",
+     "latency": 1024,
+     "rtf": 0.016935125,
+     "lag": 0,
+     "ring": -1.7704263637341455e-05,
+     "attack": -3.2425299266202217,
+     "harm": -8.57805733927708
+    }
+   ],
+   "stderr": ""
+  },
+  {
+   "step": 3,
+   "label": "100",
+   "amount": 1.0,
+   "version": "12.0.2",
+   "vendor": "iZotope",
+   "name": "Ozone 12 Stabilizer",
+   "shown": {
+    "STBL: Stereo/Main Amount": "100,00"
+   },
+   "rows": [
+    {
+     "key": "drums1",
+     "group": "drums",
+     "latency": 1024,
+     "rtf": 0.01107075,
+     "lag": 0,
+     "ring": -0.0037044309180025436,
+     "attack": -4.034505991507105,
+     "harm": -12.07234783133766
+    },
+    {
+     "key": "drums2",
+     "group": "drums",
+     "latency": 1024,
+     "rtf": 0.0129375625,
+     "lag": 0,
+     "ring": -0.007468952925254513,
+     "attack": -3.701732434300652,
+     "harm": -12.091531075184378
+    },
+    {
+     "key": "drums3",
+     "group": "drums",
+     "latency": 1024,
+     "rtf": 0.0142075625,
+     "lag": 0,
+     "ring": -4.2661567078994267e-07,
+     "attack": -3.812809545844983,
+     "harm": -12.19594689389007
+    },
+    {
+     "key": "drums4",
+     "group": "drums",
+     "latency": 1024,
+     "rtf": 0.0188179375,
+     "lag": 0,
+     "ring": -0.011316097569697092,
+     "attack": -3.8506085083908577,
+     "harm": -12.105276676181603
+    },
+    {
+     "key": "drums5",
+     "group": "drums",
+     "latency": 1024,
+     "rtf": 0.016687875,
+     "lag": 0,
+     "ring": -6.388452680639034e-05,
+     "attack": -3.64545544763444,
+     "harm": -11.650926484195747
+    },
+    {
+     "key": "drums6",
+     "group": "drums",
+     "latency": 1024,
+     "rtf": 0.0194740625,
+     "lag": 0,
+     "ring": -2.3494631712139835e-05,
+     "attack": -3.842187504207752,
+     "harm": -11.980598694070768
+    }
+   ],
+   "stderr": ""
+  }
+ ]
+}

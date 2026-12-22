@@ -343,7 +343,7 @@ void SpectrairProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
     if (group > 0)
     {
         engine.linkSpectrum (ownLevel.data(), ownFloor.data());
-        LinkBoard::shared().publish (boardSlot, blockStart >= 0 ? blockStart + numSamples : -1, ownLevel.data(), ownFloor.data());
+        LinkBoard::shared().publish (boardSlot, blockStart, blockStart >= 0 ? blockStart + numSamples : -1, preparedRate, ownLevel.data(), ownFloor.data());
     }
     for (int c = 0; c < juce::jmin (2, numChannels); ++c)
         MeterState::raise (meters.outputPeak[c], main.getMagnitude (c, 0, numSamples));

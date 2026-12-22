@@ -449,7 +449,7 @@ void SpectrairEngine::setSettings (const EngineSettings& s) noexcept
         smoothEnhance[(std::size_t) c].setTimes (40.0, 250.0);
     }
     for (int p = 0; p < exciterPairs; ++p)
-        exciters[(std::size_t) p].setParameters (settings.excitation, 3000.0, settings.timbre);
+        exciters[(std::size_t) p].setParameters (settings.excitation, 3000.0, settings.timbre, 0.0, false, kExciterInputLowHz);
     restorer.setParameters (settings.mode == ProcessingMode::SpectralControl ? 0.0 : settings.restore * clamp01 (settings.amount),
                             settings.restoreAuto, settings.restoreHz);
     if (scFiltersChanged)

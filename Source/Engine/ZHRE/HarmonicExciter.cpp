@@ -20,7 +20,7 @@ void HarmonicExciter::prepare (double sampleRate, bool longFilters)
     inner.design (kInnerTaps, 0.25, 0.75, 8.5);
     simdKernels = &simd::kernels();
     corrCoef = 1.0 - std::exp (-1.0 / (0.0025 * 2.0 * fs)); // two 2.5 ms stages at 2x
-    drive01Set = timbreSet = -1.0;
+    drive01Set = timbreSet = lowInHz = -1.0;
     srcHz = 0.0;
     setParameters (0.5, 3000.0, 0.25);
     reset();
@@ -36,7 +36,7 @@ void HarmonicExciter::reset() noexcept
         f.prevF = antiderivative (0.0);
     }
     const Lanes zero (0.0);
-    for (auto* section : { &rec.hpIn, &rec.hpOut, &rec.hpOut2, &rec.lpOut, &rec.regHp[0], &rec.regHp[1], &rec.regHp[2] })
+    for (auto* section : { &rec.hpIn, &rec.lpIn1, &rec.lpIn2, &rec.hpOut, &rec.hpOut2, &rec.lpOut, &rec.regHp[0], &rec.regHp[1], &rec.regHp[2] })
         section->z1 = section->z2 = zero;
     rec.delayedY = rec.delayedR = zero;
     for (auto& v : rec.corr) v = zero;
@@ -46,8 +46,21 @@ void HarmonicExciter::reset() noexcept
     rec.solveCountdown = 0;
 }
 
-void HarmonicExciter::setParameters (double drive01, double sourceHz, double timbre01, double outputHz, bool steep) noexcept
+void HarmonicExciter::setParameters (double drive01, double sourceHz, double timbre01, double outputHz, bool steep, double inputLowHz) noexcept
 {
+    if (inputLowHz != lowInHz)
+    {
+        lowInHz = inputLowHz;
+        lowIn = inputLowHz > 0.0 && inputLowHz < 0.45 * fs;
+        if (lowIn)
+        {
+            Biquad f;
+            f.design (Biquad::Type::LowPass, inputLowHz, 0.5412, 0.0, 2.0 * fs);
+            rec.lpIn1.c = f.coefficients();
+            f.design (Biquad::Type::LowPass, inputLowHz, 1.3066, 0.0, 2.0 * fs);
+            rec.lpIn2.c = f.coefficients();
+        }
+    }
     const double out = outputHz > 0.0 ? outputHz : 1.6 * sourceHz;
     if (drive01 != drive01Set)
     {
@@ -176,11 +189,18 @@ void HarmonicExciter::processChunk (const float* const* in, float* const* out, i
         float* d0 = filters[0].driven.input();
         float* d1 = filters[1].driven.input();
         const Lanes gain (drive);
-        for (int i = 0; i < n; ++i)
-        {
-            (gain * rec.hpIn.process (Lanes (phase0[0][i], phase0[1][i]))).store (d0[2 * i], d1[2 * i]);
-            (gain * rec.hpIn.process (Lanes (phase1[0][i], phase1[1][i]))).store (d0[2 * i + 1], d1[2 * i + 1]);
-        }
+        if (lowIn)
+            for (int i = 0; i < n; ++i)
+            {
+                (gain * rec.lpIn2.process (rec.lpIn1.process (rec.hpIn.process (Lanes (phase0[0][i], phase0[1][i]))))).store (d0[2 * i], d1[2 * i]);
+                (gain * rec.lpIn2.process (rec.lpIn1.process (rec.hpIn.process (Lanes (phase1[0][i], phase1[1][i]))))).store (d0[2 * i + 1], d1[2 * i + 1]);
+            }
+        else
+            for (int i = 0; i < n; ++i)
+            {
+                (gain * rec.hpIn.process (Lanes (phase0[0][i], phase0[1][i]))).store (d0[2 * i], d1[2 * i]);
+                (gain * rec.hpIn.process (Lanes (phase1[0][i], phase1[1][i]))).store (d0[2 * i + 1], d1[2 * i + 1]);
+            }
     }
 
     // 2x -> 4x, shaper with antiderivative anti-aliasing, back to 2x (the output and its linear reference).
