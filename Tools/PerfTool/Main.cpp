@@ -11,6 +11,7 @@
 //                  [--profile]
 //   --portable: without AVX2, as on older CPUs.
 //   --no-learned: without the learned voice detector (on by default since v0.4), to compare with v0.3.
+//   --algorithm 4|5: the engine of v0.4 or of v0.5 (default 5).
 //   --profile: time per section of the engine (needs a build with ZYGOTE_PROFILE=ON).
 
 #include "DSP/Core/DspInfo.h"
@@ -68,6 +69,7 @@ int main (int argc, char** argv)
     int onlyQuality = -1, onlyCase = -1, passes = 5;
     double onlyRate = 0.0, seconds = 1.0;
     bool profile = false, learned = true;
+    int algorithm = 5;
     for (int i = 1; i < argc; ++i)
     {
         const std::string a = argv[i], v = i + 1 < argc ? argv[i + 1] : "";
@@ -79,6 +81,7 @@ int main (int argc, char** argv)
         else if (a == "--portable") simd::allowAvx2 (false);
         else if (a == "--profile") profile = true;
         else if (a == "--no-learned") learned = false;
+        else if (a == "--algorithm") { algorithm = std::atoi (v.c_str()); ++i; }
         else { std::fprintf (stderr, "unknown argument: %s\n", a.c_str()); return 2; }
     }
     std::printf ("# spectrair_perf (DSP %s, %s kernels, best of %d passes of %.1f s)\n", DspInfo::versionString(), simd::kernels().name, passes, seconds);
@@ -110,6 +113,7 @@ int main (int argc, char** argv)
                 s.quality = (QualityMode) q;
                 s.depth = 0.8; s.midAir = 0.6; s.highAir = 0.6; s.harmonicDensity = 0.6;
                 s.learnedGate = learned;
+                s.algorithm = algorithm;
                 if (scenario == 1)
                 {
                     s.link = 0.5; s.sidechain = SidechainMode::Unmask; s.gainMatch = true; s.detail = 0.2;

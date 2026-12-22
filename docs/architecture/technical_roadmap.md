@@ -1,6 +1,6 @@
 # Roadmap tecnica (milestone e criteri di accettazione)
 
-Stato al 2026-12-22, versione 0.4.0. Ogni milestone ha criteri verificabili; non si passa alla successiva con errori critici aperti.
+Stato al 2026-12-22, versione 0.5.0. Ogni milestone ha criteri verificabili; non si passa alla successiva con errori critici aperti.
 
 | Milestone | Contenuto | Criteri di accettazione | Stato |
 |---|---|---|---|
@@ -21,12 +21,12 @@ Stato al 2026-12-22, versione 0.4.0. Ogni milestone ha criteri verificabili; non
 | **M14** Release candidate | stabilità, installazione, recall | checklist | **da fare** |
 
 ## Prossimi passi tecnici (in ordine)
-1. **Canto con note tenute**: è dove il confronto della v0.4 mette SPECTRAIR dietro Stabilizer e soothe2 (a pari presa −2,11 dB sulla voce
-   pulita contro −0,75 e −0,89). Le regole provate nella v0.4 davano risultati misti; idee: evidenza che si accumula solo attraverso un
-   cambio d'altezza (una risonanza resta ferma, i parziali di una voce si spostano con la nota), un rilevatore addestrato con più peso
-   dove la voce è tenuta, più cantanti per l'addestramento.
+1. **Canto con note tenute**: la v0.5 (conferma dal rumore) riduce il danno sul cantato dritto da −2,65 a −2,42 dB sulle voci mai usate,
+   ma il confronto resta il riferimento (`COMPETITORS_v0.5.md`). Idee rimaste: rilevatore addestrato di nuovo sulle regole v0.5 e con
+   la conferma dal rumore fra le sue caratteristiche, più cantanti, inviluppo che segue f0.
 2. **Ascolti a loudness allineata** con la pagina di `v04_listening.py` (MUSHRA) e dei preset: tutto ciò che è tarato oggi lo è con le misure.
-3. Riduzione massima più profonda sulle voci (oggi circa 1,1 dB di una risonanza aggiunta di +10 dB a Depth 100 %).
+3. Fatto nella v0.5: riduzione più profonda con Deep Range; De-Ess che lascia le vocali; aria fino a 4 dB in più senza toccare 2-5 kHz;
+   smart:EQ 4 misurato (apprendimento in tempo reale nel banco).
 4. Sotto 700 Hz si prende poco su tutte le voci.
 5. Fatto nella v0.4: Low Latency con i filtri dello Zero Latency, Surgical Bass (opzione), De-Ess sul proprio percorso, exciter senza
    ripiegamento, surround fino al 9.1.6, istanze che si parlano, Tonal Focus, rilevatore addestrato.

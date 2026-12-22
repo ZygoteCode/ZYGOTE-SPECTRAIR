@@ -155,11 +155,11 @@ private:
     // v0.5 noise evidence (setNoiseEvidence): per grid point of the envelope grid, then per bin.
     void updateNoiseEvidence (const float* framePower) noexcept;
     bool noiseOn = false;
-    int noiseK0 = 0, noiseK1 = 0;
+    int noiseK0 = 0, noiseK1 = 0, noiseParity = 0;
     double noiseDecay = 1.0;
-    std::vector<int> noiseCellFirst, noiseCellLast;
+    std::vector<int> noiseCellFirst, noiseCellLast, noiseCellOfBin;
     std::vector<double> noiseSum, noiseWeight;
-    std::vector<float> noiseCellDb, noiseCellPresence, noiseBumpBins, noiseTrustBins;
+    std::vector<float> noiseCellDb, noiseCellPresence, noiseCellBump, noiseCellTrust, noiseBumpBins, noiseTrustBins, noiseBinWeight;
     double fullScale = 0.0;
     std::vector<float> log2Freq, regionDb;
     std::vector<int> peaks, bandOf, bandStart, tonalHalf;

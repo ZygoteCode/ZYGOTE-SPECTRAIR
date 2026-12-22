@@ -1,0 +1,307 @@
+{
+ "product": "spectrair",
+ "label": "ZYGOTE SPECTRAIR, Selectivity 80 %",
+ "default": 1,
+ "results": [
+  {
+   "step": 0,
+   "label": "25 %",
+   "amount": 0.25,
+   "version": "0.5.0",
+   "vendor": "ZygoteCode",
+   "name": "ZYGOTE SPECTRAIR",
+   "shown": {
+    "Depth": "25 %",
+    "Selectivity": "80 %"
+   },
+   "rows": [
+    {
+     "key": "drums1",
+     "group": "drums",
+     "latency": 2116,
+     "rtf": 0.078184375,
+     "lag": 0,
+     "ring": -1.0753251471367733,
+     "attack": -0.1362950330454762,
+     "harm": -1.1666482682191948
+    },
+    {
+     "key": "drums2",
+     "group": "drums",
+     "latency": 2116,
+     "rtf": 0.125545625,
+     "lag": 0,
+     "ring": -1.2193391510364435,
+     "attack": -0.24929491169227802,
+     "harm": -1.591364166292351
+    },
+    {
+     "key": "drums3",
+     "group": "drums",
+     "latency": 2116,
+     "rtf": 0.062801875,
+     "lag": 0,
+     "ring": -0.9215672783851687,
+     "attack": -0.23359655199084628,
+     "harm": -1.4342137383146358
+    },
+    {
+     "key": "drums4",
+     "group": "drums",
+     "latency": 2116,
+     "rtf": 0.06510625,
+     "lag": 0,
+     "ring": -1.011689397655605,
+     "attack": -0.22841196495753913,
+     "harm": -1.5320066072454779
+    },
+    {
+     "key": "drums5",
+     "group": "drums",
+     "latency": 2116,
+     "rtf": 0.0554689375,
+     "lag": 0,
+     "ring": -0.9657304835981932,
+     "attack": -0.18777808541484298,
+     "harm": -1.2639844789356545
+    },
+    {
+     "key": "drums6",
+     "group": "drums",
+     "latency": 2116,
+     "rtf": 0.066539375,
+     "lag": 0,
+     "ring": -1.1286063445831793,
+     "attack": -0.1379179754656299,
+     "harm": -0.934573616074708
+    }
+   ],
+   "stderr": ""
+  },
+  {
+   "step": 1,
+   "label": "50 %",
+   "amount": 0.5,
+   "version": "0.5.0",
+   "vendor": "ZygoteCode",
+   "name": "ZYGOTE SPECTRAIR",
+   "shown": {
+    "Depth": "50 %",
+    "Selectivity": "80 %"
+   },
+   "rows": [
+    {
+     "key": "drums1",
+     "group": "drums",
+     "latency": 2116,
+     "rtf": 0.10832625,
+     "lag": 0,
+     "ring": -2.0631055745711855,
+     "attack": -0.2518891541636137,
+     "harm": -2.2871549560345343
+    },
+    {
+     "key": "drums2",
+     "group": "drums",
+     "latency": 2116,
+     "rtf": 0.15433,
+     "lag": 0,
+     "ring": -2.303255212774687,
+     "attack": -0.4500899373082845,
+     "harm": -3.0869529873068444
+    },
+    {
+     "key": "drums3",
+     "group": "drums",
+     "latency": 2116,
+     "rtf": 0.0610176875,
+     "lag": 0,
+     "ring": -1.8062865535599748,
+     "attack": -0.4372263750321359,
+     "harm": -2.777534934183862
+    },
+    {
+     "key": "drums4",
+     "group": "drums",
+     "latency": 2116,
+     "rtf": 0.120673125,
+     "lag": 0,
+     "ring": -1.9766249562415723,
+     "attack": -0.41615778016308447,
+     "harm": -2.9774365364157873
+    },
+    {
+     "key": "drums5",
+     "group": "drums",
+     "latency": 2116,
+     "rtf": 0.1857625,
+     "lag": 0,
+     "ring": -1.9118259185364188,
+     "attack": -0.3449021997917825,
+     "harm": -2.47303920039689
+    },
+    {
+     "key": "drums6",
+     "group": "drums",
+     "latency": 2116,
+     "rtf": 0.118231875,
+     "lag": 0,
+     "ring": -2.2223244062965186,
+     "attack": -0.25922322784408713,
+     "harm": -1.819086712276686
+    }
+   ],
+   "stderr": ""
+  },
+  {
+   "step": 2,
+   "label": "75 %",
+   "amount": 0.75,
+   "version": "0.5.0",
+   "vendor": "ZygoteCode",
+   "name": "ZYGOTE SPECTRAIR",
+   "shown": {
+    "Depth": "75 %",
+    "Selectivity": "80 %"
+   },
+   "rows": [
+    {
+     "key": "drums1",
+     "group": "drums",
+     "latency": 2116,
+     "rtf": 0.082809375,
+     "lag": 0,
+     "ring": -2.653907687594053,
+     "attack": -0.3498584597535306,
+     "harm": -3.3523639831371987
+    },
+    {
+     "key": "drums2",
+     "group": "drums",
+     "latency": 2116,
+     "rtf": 0.119795625,
+     "lag": 0,
+     "ring": -2.9797904762553458,
+     "attack": -0.6071955533157887,
+     "harm": -4.464147887035759
+    },
+    {
+     "key": "drums3",
+     "group": "drums",
+     "latency": 2116,
+     "rtf": 0.074603125,
+     "lag": 0,
+     "ring": -2.410198700542278,
+     "attack": -0.6050061087604757,
+     "harm": -4.025108733503785
+    },
+    {
+     "key": "drums4",
+     "group": "drums",
+     "latency": 2116,
+     "rtf": 0.10094125,
+     "lag": 0,
+     "ring": -2.651292849921166,
+     "attack": -0.5626133517475367,
+     "harm": -4.314481259011064
+    },
+    {
+     "key": "drums5",
+     "group": "drums",
+     "latency": 2116,
+     "rtf": 0.13648625,
+     "lag": 0,
+     "ring": -2.6620465087958785,
+     "attack": -0.47556755277999585,
+     "harm": -3.621643192859768
+    },
+    {
+     "key": "drums6",
+     "group": "drums",
+     "latency": 2116,
+     "rtf": 0.218895,
+     "lag": 0,
+     "ring": -2.839111530043894,
+     "attack": -0.36440139463066856,
+     "harm": -2.6539291629138155
+    }
+   ],
+   "stderr": ""
+  },
+  {
+   "step": 3,
+   "label": "100 %",
+   "amount": 1.0,
+   "version": "0.5.0",
+   "vendor": "ZygoteCode",
+   "name": "ZYGOTE SPECTRAIR",
+   "shown": {
+    "Depth": "100 %",
+    "Selectivity": "80 %"
+   },
+   "rows": [
+    {
+     "key": "drums1",
+     "group": "drums",
+     "latency": 2116,
+     "rtf": 0.081295625,
+     "lag": 0,
+     "ring": -3.203855031390038,
+     "attack": -0.39384869380293175,
+     "harm": -3.9215184284285876
+    },
+    {
+     "key": "drums2",
+     "group": "drums",
+     "latency": 2116,
+     "rtf": 0.08561625,
+     "lag": 0,
+     "ring": -3.648843692494083,
+     "attack": -0.6798956404620196,
+     "harm": -5.08548357372058
+    },
+    {
+     "key": "drums3",
+     "group": "drums",
+     "latency": 2116,
+     "rtf": 0.072090625,
+     "lag": 0,
+     "ring": -2.9028582507770153,
+     "attack": -0.6878124363781595,
+     "harm": -4.654503131447832
+    },
+    {
+     "key": "drums4",
+     "group": "drums",
+     "latency": 2116,
+     "rtf": 0.067383125,
+     "lag": 0,
+     "ring": -3.2007435315269674,
+     "attack": -0.6332099050285507,
+     "harm": -4.938423591517125
+    },
+    {
+     "key": "drums5",
+     "group": "drums",
+     "latency": 2116,
+     "rtf": 0.0584981875,
+     "lag": 0,
+     "ring": -3.182688645956354,
+     "attack": -0.5405341393549445,
+     "harm": -4.258793880041647
+    },
+    {
+     "key": "drums6",
+     "group": "drums",
+     "latency": 2116,
+     "rtf": 0.068915625,
+     "lag": 0,
+     "ring": -3.3265812749537105,
+     "attack": -0.4276034433081328,
+     "harm": -3.2203301373232485
+    }
+   ],
+   "stderr": ""
+  }
+ ]
+}

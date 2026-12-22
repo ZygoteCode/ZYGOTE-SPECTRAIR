@@ -194,8 +194,8 @@ public:
             double heardInNoise = 1.0, notInNoise = 0.0;
             if (noiseBump != nullptr)
             {
-                // Below about a kilohertz breaths carry formants of their own and fricatives little energy: as before there.
-                const double t = noiseTrust[k] * smoothstep (f, 800.0, 1500.0), seen = smoothstep (noiseBump[k], 2.0, 5.0);
+                // (noiseTrust is 0 below about a kilohertz: breaths carry formants of their own there, see SpectralAnalyzer.)
+                const double t = noiseTrust[k], seen = smoothstep (noiseBump[k], 2.0, 5.0);
                 heardInNoise = 1.0 - t + t * seen;
                 notInNoise = t * (1.0 - seen);
             }

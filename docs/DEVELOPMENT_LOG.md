@@ -301,3 +301,27 @@ stessa banda (tagliare la voce pulita lì non è un merito). Rapporto: `Research
 ## 2026-12-22 · v0.4 · Validazione (`Research/Reports/VALIDATION_v0.4.md`)
 Con le opzioni nuove spente 21 dei 30 casi di `v04_identity.py` sono identici alla v0.3.0 bit per bit; i 9 che cambiano sono
 quelli voluti. Suite di regressione: nessun caso che non sia una voce cambia di 0,05 dB.
+
+## 2026-12-22 · v0.5 · Punti deboli del confronto
+Base: renderer, VST3 e banco della v0.4.0 tenuti a parte; ogni misura confronta v0.4 e v0.5 sugli stessi file. Il nuovo
+parametro Algorithm tiene le sessioni vecchie sulla v0.4: `v04_identity.py` dà 30 casi su 30 identici.
+80. *Le leve esistenti non bastavano*: uno sweep di Detail, Character, Selectivity, Release, Attack e Sensitivity sulle voci dev
+    sposta il canto lungo la stessa curva danno/presa (meno danno solo con meno presa).
+81. *Il profilo del brano imparato dallo stesso file* (tetto di un giudizio "voce" automatico) alzava la presa e anche il danno: la
+    formante del cantante e le gobbe della catena di VocalSet restano ferme come la risonanza aggiunta.
+82. *La fisica che mancava* (nota di ricerca sul canto): una risonanza della catena filtra anche respiri e consonanti, una formante
+    no. La conferma dal rumore riduce il danno sul canto senza togliere presa; sotto 1 kHz dava 4 valori peggiori nella suite di
+    regressione (i respiri hanno formanti proprie): limitata sopra 1 kHz, 39 valori migliori e nessuno peggiore.
+83. *De-Ess nel dominio del tempo* (rivelatore di 1,5 ms, latenza come anticipo): con la misura della gara peggiorava le vocali;
+    con una misura fine (finestre di 5 ms lontane dalle sibilanti) toccava vocali e banda sotto 4 kHz che la versione spettrale
+    non tocca. Tolto; resta la porta sulla quota di 4-11 kHz.
+84. *Prima legge profonda*: abbassare la soglia sopra il 50 % faceva passare i picchi naturali (danno raddoppiato). La soglia ora
+    decide solo se tagliare; il resto dell'eccesso si toglie in cima. Il cedimento delle protezioni delle voci dava poca presa in
+    più e molto danno: tolto. Diventa un interruttore (Deep Range), perché i preset forti non cambino.
+85. *Aria spostata in alto, tre effetti non voluti trovati dai test*: il fruscio dopo il silenzio digitale saliva di 1,46 dB (la
+    guardia di brillantezza della v0.4 lo frenava: tenuta sui bin rumorosi), le sibilanti salivano quasi quanto le vocali (lift
+    tolto subito sui frame sibilanti), e l'exciter, che condivide la scala, suonava più forte (tiene la scala della v0.4).
+86. *smart:EQ 4 non imparava nel banco*: elaborazione offline più veloce del tempo reale senza coda dei messaggi. Con una fase in
+    tempo reale (audio su un thread al ritmo reale, coda dei messaggi in funzione, editor aperto fuori schermo) impara.
+87. *La gara partita con il VST3 ancora a "0.4.0"*: fermata e rifatta dopo aver portato la versione a 0.5.0, perché i risultati
+    portano la versione del plug-in.
