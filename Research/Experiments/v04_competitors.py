@@ -483,7 +483,8 @@ def run(test: str, names: list[str], quick: bool, parallel: int) -> None:
     folder.mkdir(parents=True, exist_ok=True)
     for n in names:
         res = sorted(results[n], key=lambda r: r["step"])
-        (folder / f"{n}{'_quick' if quick else ''}.json").write_text(json.dumps(
+        tag = os.environ.get("SPECTRAIR_BENCH_TAG", "")   # e.g. "@v04": results of another build next to the first ones
+        (folder / f"{n}{tag}{'_quick' if quick else ''}.json").write_text(json.dumps(
             {"product": n, "label": PRODUCTS[test][n]["label"], "default": PRODUCTS[test][n].get("default"),
              "results": res}, indent=1))
 

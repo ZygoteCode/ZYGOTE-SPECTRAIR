@@ -214,6 +214,10 @@ private:
     double linkAmount = 0.0, linkPeak = -300.0;
     bool linkHeard = false;
     std::vector<float> linkBinPosition;
+    // De-Ess: the broadband depth the last analysis asked for, the one applied now (instant attack, 25 ms release), and
+    // its shape over the bins (band and Low / High Limit).
+    double deEssTarget = 0.0, deEssLevel = 0.0, aDeEssRelease = 0.0, deEssLowHz = -1.0, deEssHighHz = -1.0;
+    std::vector<float> deEssShape;
     // Zero Latency: the bells follow the curves; the STFT only analyses.
     bool zeroLatency = false;
     DynamicBank bank;

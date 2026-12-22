@@ -21,7 +21,8 @@ namespace spectrair
                moving(k) = 1 - Xp/Xi (a peak that does not persist at its frequency: formant, transient)
                F(k): mask around tracked formants F1-F3 x voice confidence c (Vocal Integrity, Hybrid)
                identity(f): 150 Hz - 3 kHz (vowel formant region), weighted by half when no voice is tracked
-      r(k)   = min(r(k) + deEss(k), maxCut)        deEss: De-Ess control x sibilance x HF excess, 4-11 kHz
+      De-Ess (v0.4) is not part of these targets: the engine adds deEssDb() x deEssBand(f) after the smoothing, with its
+      own 25 ms release, so that the reduction of a sibilant does not spill onto the vowel after it.
 
     Hard mode additionally requires the bin level to exceed a fixed absolute threshold, so it reacts to
     level like a classic dynamic EQ; soft mode is level-independent (the evidence is a level difference). */
@@ -43,6 +44,8 @@ struct FrameState
     {
         return { a.transient(), a.sibilance(), std::clamp (a.hfLevelDb() - a.hfReferenceDb() - 2.0, 0.0, 12.0) };
     }
+    /** The same frame for the resonance targets, which leave the sibilants to De-Ess. */
+    [[nodiscard]] FrameState withoutSibilance() const noexcept { return { transient, 0.0, hfExcess }; }
 };
 
 class ResonanceControl
@@ -53,6 +56,17 @@ public:
     struct Known { float* reductionDb = nullptr; const float* audible = nullptr; };
 
     static double threshold0 (double sensitivity) noexcept { return 9.0 - 7.5 * clamp01 (sensitivity); }
+
+    /** De-Ess: broadband depth of this frame (dB) on its band. Only frames that are clearly sibilant count (the gate
+        keeps vowels with some noise out of it), as much as the 4-11 kHz band stands above its own average. */
+    static double deEssDb (const EngineSettings& s, const FrameState& frame) noexcept
+    {
+        return 0.9 * clamp01 (s.deEss) * smoothstep (frame.sibilance, 0.35, 0.75) * frame.hfExcess * clamp01 (s.amount);
+    }
+    static double deEssBand (double f) noexcept
+    {
+        return smoothstep (f, 3200.0, 4500.0) * (1.0 - smoothstep (f, 11000.0, 14000.0));
+    }
 
     /** Resonance evidence of one bin, dB: narrow (instantaneous / persistent by Selectivity) and long-term. */
     struct Evidence { double narrow, longTerm; };
