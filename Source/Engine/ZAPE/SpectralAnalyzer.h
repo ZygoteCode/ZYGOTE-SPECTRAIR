@@ -73,6 +73,10 @@ public:
     void analyse (const float* power, double detail, double persistenceTauS, bool eventGated = true, double melodic = 1.0,
                   double voice = 0.0) noexcept;
 
+    /** Levels, tonality, background, presence and the frame descriptors only (no peaks, no evidence): keeps a momentary
+        analyser up to date between the frames where its evidence is needed. analyse() includes it. */
+    void track (const float* power) noexcept;
+
     /** For a momentary analyser, after analyse(): takes the persistent and the long-term evidence from an analyser with
         a longer view. */
     void borrowMemory (const SpectralAnalyzer& from) noexcept;

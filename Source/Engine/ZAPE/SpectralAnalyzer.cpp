@@ -439,6 +439,28 @@ void SpectralAnalyzer::analyse (const float* framePower, double detail, double p
     melodicWeight = (float) clamp01 (melodic);
     memoryS = kMemoryS + clamp01 (voice) * (kMemoryVoiceS - kMemoryS);
     SPECTRAIR_SCOPE ("analyse (all)");
+    track (framePower);
+    findPeaks();
+    computeExcess (detail);
+    if (! cfg.momentary)
+        updateMemory (persistenceTauS, eventGated);
+    // The instantaneous evidence is trusted only where the neighbourhood is tonal: the random peaks of
+    // noise (fricatives, cymbals, hiss) are not resonances (found with the UI test signal: sibilant
+    // bursts produced up to 8 dB of reduction at random high frequencies). Measured (N = 2048, 48 kHz,
+    // +-0.5 ERB box): white and pink noise mean 0.10, 95th percentile 0.13-0.19; a +12 dB Q15
+    // resonance in pink noise 0.27; a harmonic tone 0.97-0.99 -> weight S(tonal; 0.16, 0.30).
+    for (int k = 0; k < bins; ++k)
+    {
+        const float x = excessInst[(std::size_t) k];
+        double trust = smoothstep (tonal[(std::size_t) k], cfg.tonalLow, cfg.tonalHigh);
+        if (cfg.clearDb > 0.0)
+            trust = std::max (trust, smoothstep (x, 0.625 * cfg.clearDb, cfg.clearDb));
+        excessInst[(std::size_t) k] = (float) (x * trust);
+    }
+}
+
+void SpectralAnalyzer::track (const float* framePower) noexcept
+{
     framesSeen += 1.0;
     // Band levels of the unsmoothed spectrum (for flux), and time-smoothed level per bin.
     std::fill (bandDb.begin(), bandDb.end(), 0.0f);
@@ -504,24 +526,6 @@ void SpectralAnalyzer::analyse (const float* framePower, double detail, double p
         const double t = tonal[(std::size_t) k];
         const double aboveFloor = smoothstep (level[(std::size_t) k] - floor[(std::size_t) k], 3.0, 9.0);
         presenceValue[(std::size_t) k] = (float) (abs * (t + (1.0 - t) * aboveFloor));
-    }
-
-    findPeaks();
-    computeExcess (detail);
-    if (! cfg.momentary)
-        updateMemory (persistenceTauS, eventGated);
-    // The instantaneous evidence is trusted only where the neighbourhood is tonal: the random peaks of
-    // noise (fricatives, cymbals, hiss) are not resonances (found with the UI test signal: sibilant
-    // bursts produced up to 8 dB of reduction at random high frequencies). Measured (N = 2048, 48 kHz,
-    // +-0.5 ERB box): white and pink noise mean 0.10, 95th percentile 0.13-0.19; a +12 dB Q15
-    // resonance in pink noise 0.27; a harmonic tone 0.97-0.99 -> weight S(tonal; 0.16, 0.30).
-    for (int k = 0; k < bins; ++k)
-    {
-        const float x = excessInst[(std::size_t) k];
-        double trust = smoothstep (tonal[(std::size_t) k], cfg.tonalLow, cfg.tonalHigh);
-        if (cfg.clearDb > 0.0)
-            trust = std::max (trust, smoothstep (x, 0.625 * cfg.clearDb, cfg.clearDb));
-        excessInst[(std::size_t) k] = (float) (x * trust);
     }
 
     // Frame descriptors: HF band level and reference, brightness (HF vs body), sibilance.

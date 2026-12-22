@@ -230,6 +230,15 @@ private:
     std::vector<int> fastToMain, mainToFast;              // nearest main bin of each short one; short bin below each main one
     std::vector<float> mainToFastFraction, mainBlend;     // position between it and the next one; fastBlend on the main bins
     std::vector<float> knownReduction, lowKnown, lowKnownMapped, audibleMemory, audibleMemoryLow;
+    // The evidence of the short analysis and the bridge only matter while the long analysis lags behind a new sound: they
+    // run for kBridgeFrames frames after a rise of 3 dB in one of six bands of the short spectrum (300 Hz to 16 kHz: below,
+    // too few bins to tell a note from the chance of noise). In between, the short analysis only follows the levels
+    // (SpectralAnalyzer::track) and the filters hold what is known (v0.4).
+    static constexpr int kBridgeFrames = 6, kFastBands = 6;
+    std::array<double, kFastBands> fastBands {}, fastBandsBefore {};
+    std::array<int, kFastBands + 1> fastBandEdges {};
+    int bridgeHold = 0;
+    bool fastActive = true;
     std::vector<float> overlay;                      // the larger of the two, on the main bins
     std::array<float, kMaxChannels> overlayShare {};
     bool primePending = false;

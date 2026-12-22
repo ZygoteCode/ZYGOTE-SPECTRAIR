@@ -122,6 +122,8 @@ void SpectrairEngine::prepare (double sampleRate, int maxBlockSize, int numChann
             for (auto* v : { &fastPower, &fastReduction, &fastMask, &fastBlend, &bridgeWeight })
                 v->assign ((std::size_t) analyzerFast.numBins(), 0.0f);
             const int nFast = analyzerFast.numBins();
+            for (int b = 0; b <= kFastBands; ++b) // 300 Hz to 16 kHz, log-spaced (at least 6 bins each at 48 kHz)
+                fastBandEdges[(std::size_t) b] = std::clamp ((int) std::lround (300.0 * std::pow (16000.0 / 300.0, (double) b / kFastBands) / analyzerFast.binHz()), 1, nFast - 1);
             const double ratio = analyzerFast.binHz() / (fs / stft.fftSize());
             fastToMain.assign ((std::size_t) nFast, 0);
             for (int k = 0; k < nFast; ++k)
@@ -246,6 +248,10 @@ void SpectrairEngine::reset() noexcept
         std::fill (v->begin(), v->end(), 1.0f);
     overlayShare.fill (1.0f);
     airChannel.fill (1.0);
+    fastBands.fill (0.0);
+    fastBandsBefore.fill (0.0);
+    bridgeHold = kBridgeFrames; // a start is a new sound
+    fastActive = true;
     for (int c = 0; c < kMaxChannels; ++c)
         if (! roles[(std::size_t) c].processed)
         {
@@ -1142,6 +1148,27 @@ void SpectrairEngine::analyseMoment (int numChannels) noexcept
         for (int k = 0; k < bins; ++k)
             fastPower[(std::size_t) k] = std::max (fastPower[(std::size_t) k], (float) (std::norm (lowSpectrum[(std::size_t) k]) * drive));
     }
+    // A rise of 3 dB in any band against the larger of the two frames before (and above silence) is a new sound.
+    bool rise = false;
+    for (int b = 0; b < kFastBands; ++b)
+    {
+        double e = 0.0;
+        for (int k = fastBandEdges[(std::size_t) b]; k < fastBandEdges[(std::size_t) b + 1]; ++k)
+            e += fastPower[(std::size_t) k];
+        const double before = std::max (fastBands[(std::size_t) b], fastBandsBefore[(std::size_t) b]);
+        rise = rise || (e > 2.0 * before && e > 1.0e-3 * silencePower);
+        fastBandsBefore[(std::size_t) b] = fastBands[(std::size_t) b];
+        fastBands[(std::size_t) b] = e;
+    }
+    if (rise)
+        bridgeHold = kBridgeFrames;
+    fastActive = bridgeHold > 0;
+    if (! fastActive)
+    {
+        analyzerFast.track (fastPower.data());
+        return;
+    }
+    --bridgeHold;
     analyzerFast.analyse (fastPower.data(), clamp01 (settings.detail), 1.0);
 }
 
@@ -1149,6 +1176,15 @@ void SpectrairEngine::bridge() noexcept
 {
     SPECTRAIR_SCOPE ("bridge");
     const EngineSettings& s = settings;
+    if (! fastActive)
+    {
+        // Nothing new to bridge: only what is known about each place waits in the filters between the notes.
+        const float* slowPresence = analyzerLinked.presence();
+        const float ready = (float) (1.0 - clamp01 (s.transientProtection) * clamp01 (s.transientProtection));
+        for (int k = 0; k < stft.numBins(); ++k)
+            overlay[(std::size_t) k] = (1.0f - slowPresence[k]) * ready * knownReduction[(std::size_t) k];
+        return;
+    }
     const int bins = analyzerFast.numBins(), numBins = stft.numBins();
     // How far the long analysis is behind: how much higher the short one finds the level of a region, or of a partial,
     // than the long one still reports (1 dB: not at all, 4 dB: entirely). A partial is compared with the largest of the
