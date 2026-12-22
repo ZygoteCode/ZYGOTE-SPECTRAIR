@@ -218,8 +218,11 @@ private:
     // its shape over the bins (band and Low / High Limit).
     double deEssTarget = 0.0, deEssLevel = 0.0, aDeEssRelease = 0.0, deEssLowHz = -1.0, deEssHighHz = -1.0;
     std::vector<float> deEssShape;
-    // Zero Latency: the bells follow the curves; the STFT only analyses.
+    // Zero Latency (and since v0.4 Low Latency): the bells follow the curves; the STFT only analyses. Low Latency delays
+    // the audio that goes into the bells by its latency (bellDelay).
     bool zeroLatency = false;
+    int bellDelay = 0;
+    DelayLine bellInput;
     DynamicBank bank;
     // Its analysis is half a window (21 ms) behind the sound. Two things make up for that whenever a sound begins:
     // what is known about a place stays in the filter between two notes (`known`), and a second, short analysis
@@ -246,7 +249,7 @@ private:
     std::array<Biquad, kMaxChannels> listenFilter;
     double listenHz = 0.0, listenOct = 0.0;
     // Monitoring (Reduction Only, Enhancement Only, band listen) needs a second version of the signal.
-    std::vector<std::vector<float>> pieceIn, monitored;
+    std::vector<std::vector<float>> pieceIn, monitored, pieceDelayed;
     bool split = false;
     int splitMute = 0;                              // samples until that second synthesis is complete
     bool exciterRunning = false;                    // idle while its output gain is zero

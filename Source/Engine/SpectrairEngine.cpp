@@ -27,7 +27,7 @@ void SpectrairEngine::qualityGeometry (QualityMode q, double sampleRate, int& ff
     switch (q)
     {
         case QualityMode::Eco:         fftOrder = 10; overlap = 2; break;
-        case QualityMode::LowLatency:  fftOrder = 8;  overlap = 4; break;
+        case QualityMode::LowLatency:  fftOrder = 11; overlap = 8; break; // v0.4: the analysis of Zero Latency (filters + 6 ms ahead)
         case QualityMode::Balanced:    fftOrder = 11; overlap = 4; break;
         case QualityMode::HighQuality: fftOrder = 11; overlap = 8; break;
         case QualityMode::Ultra:       fftOrder = 12; overlap = 8; break;
@@ -40,6 +40,12 @@ int SpectrairEngine::latencyFor (QualityMode q, double sampleRate) noexcept
 {
     if (q == QualityMode::ZeroLatency)
         return 0;
+    if (q == QualityMode::LowLatency)
+    {
+        // As in v0.3 (a 256-point STFT and the short harmonic filters), so that sessions keep their delay compensation.
+        const int rateSteps = std::clamp ((int) std::lround (std::log2 (std::max (sampleRate, 8000.0) / 48000.0)), 0, 2);
+        return (1 << (8 + rateSteps)) - 1 + HarmonicExciter::latencySamples (false);
+    }
     int order = 0, overlap = 0;
     qualityGeometry (q, sampleRate, order, overlap);
     return (1 << order) - 1 + HarmonicExciter::latencySamples (longExciterFilters (q));
@@ -53,7 +59,10 @@ void SpectrairEngine::prepare (double sampleRate, int maxBlockSize, int numChann
     quality = q;
     int order = 11, overlap = 4;
     qualityGeometry (q, fs, order, overlap);
-    zeroLatency = q == QualityMode::ZeroLatency;
+    // Zero Latency and Low Latency send the audio through filters that follow the analysis; Low Latency delays the audio
+    // by its latency first, so that the analysis is that much ahead of what it cuts.
+    zeroLatency = q == QualityMode::ZeroLatency || q == QualityMode::LowLatency;
+    bellDelay = q == QualityMode::LowLatency ? latencyFor (q, fs) : 0;
     // Spectral path: twice the channels, so that Enhancement Only can also synthesise the signal without the air.
     // Zero Latency: nothing is synthesised, the channels are analysis inputs next to the sidechain.
     stft.prepare (zeroLatency ? 1 : 2 * maxChannels, order, overlap, zeroLatency ? maxChannels + 1 : 1);
@@ -196,7 +205,9 @@ void SpectrairEngine::prepare (double sampleRate, int maxBlockSize, int numChann
         exciters[(std::size_t) p].prepare (fs, longExciterFilters (q));
     exciterDelay = HarmonicExciter::latencySamples (longExciterFilters (q));
     restorer.prepare (fs, stft.fftSize(), analysisHop, maxChannels, longExciterFilters (q)); // same latency
-    const int processing = zeroLatency ? 0 : stft.latencySamples() + exciterDelay; // the dry path joins before the limiter
+    const int processing = zeroLatency ? bellDelay : stft.latencySamples() + exciterDelay; // the dry path joins before the limiter
+    bellInput.prepare (maxChannels, bellDelay + 1);
+    bellInput.setDelay (bellDelay);
     dryDelay.prepare (maxChannels, processing + 1);
     dryDelay.setDelay (processing);
     limiter.prepare (fs, maxChannels);
@@ -219,7 +230,7 @@ void SpectrairEngine::prepare (double sampleRate, int maxBlockSize, int numChann
     bank.prepare (n, fs, fs / stft.fftSize(), stft.hopSize());
     listenHz = 0.0;
     scMono.assign ((std::size_t) std::max (1, maxBlockSize), 0.0f);
-    for (auto* b : { &dryBuffer, &harmonics, &restored, &pieceIn, &monitored })
+    for (auto* b : { &dryBuffer, &harmonics, &restored, &pieceIn, &monitored, &pieceDelayed })
         b->assign ((std::size_t) maxChannels, std::vector<float> ((std::size_t) std::max (1, maxBlockSize), 0.0f));
     aExciterGain = onePoleCoefficient (0.010, fs);
     aGainMatch = onePoleCoefficient (1.5, fs);
@@ -304,6 +315,7 @@ void SpectrairEngine::reset() noexcept
     restorer.reset();
     dryDelay.reset();
     mainDelay.reset();
+    bellInput.reset();
     for (auto& f : scHp) f.reset();
     for (auto& f : scLp) f.reset();
     lambdaR = lambdaE = 1.0;
@@ -1287,6 +1299,17 @@ void SpectrairEngine::mainPath (float* const* piece, int numChannels, int run, c
         inputs[numChannels] = sidechain;
     float* none[1] = { nullptr };
     stft.process (none, 0, run, *this, inputs, numChannels + (sidechain != nullptr ? 1 : 0));
+    if (bellDelay > 0) // Low Latency: the filters work on the input of bellDelay samples ago
+    {
+        for (int i = 0; i < run; ++i)
+        {
+            for (int c = 0; c < numChannels; ++c)
+                pieceDelayed[(std::size_t) c][(std::size_t) i] = bellInput.process (c, pieceIn[(std::size_t) c][(std::size_t) i]);
+            bellInput.advance();
+        }
+        for (int c = 0; c < numChannels; ++c)
+            inputs[c] = pieceDelayed[(std::size_t) c].data();
+    }
     bank.process (inputs, piece, second, numChannels, run); // second: with the cuts, without the air
     if (listening)
     {
