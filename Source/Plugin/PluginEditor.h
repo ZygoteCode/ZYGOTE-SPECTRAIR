@@ -53,7 +53,7 @@ public:
     void openPresetBrowser() { browser.open(); }
     void showHistory (bool show) { spectrum.setHistory (show); }
 
-    static constexpr int kPages = 7;
+    static constexpr int kPages = 8;
 
     /** Audio files dropped on the window: on its left half they teach the song, on its right half they become the
         reference. */
@@ -67,6 +67,7 @@ private:
     void updateSlots();
     void updateLearn();
     void updateSong();
+    void updateLink();
     void chooseFile (const juce::String& title, std::function<void (const juce::File&)> then);
     void setColourBlindSafe (bool safe);
     void copySettings();
@@ -83,8 +84,9 @@ private:
     ui::SpectrumDisplay spectrum;
     ActivityPanel activity;
     juce::TextButton abButton { "A" }, undoButton { "UNDO" }, redoButton { "REDO" }, copyButton { "COPY" }, pasteButton { "PASTE" };
-    juce::ComboBox quality, detection, scMode, stereoMode, monitor, limiterMode;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> qualityAtt, detectionAtt, scModeAtt, stereoModeAtt, monitorAtt, limiterAtt;
+    juce::ComboBox quality, detection, scMode, stereoMode, monitor, limiterMode, linkGroup, linkRole, surroundLink;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> qualityAtt, detectionAtt, scModeAtt, stereoModeAtt, monitorAtt, limiterAtt,
+        linkGroupAtt, linkRoleAtt, surroundLinkAtt;
     ui::Toggle bypass, gainMatch, restoreAuto, adaptiveLink;
     juce::OwnedArray<ui::Knob> macro;
     std::array<juce::OwnedArray<ui::Knob>, (std::size_t) kPages> pages;
@@ -108,10 +110,11 @@ private:
     juce::TextButton songLearn { "LEARN SONG" }, songFile { "FROM FILE..." }, songClear { "CLEAR" };
     juce::TextButton refLoad { "LOAD REFERENCE..." }, refClear { "CLEAR" };
     ui::Toggle useSong;
-    juce::Label songText, refText;
+    juce::Label songText, refText, linkText;
     std::unique_ptr<juce::FileChooser> chooser;
     std::array<float, ToneMatchCurve::kBells> matchShown {};
     double matchOffsetShown = 0.0;
+    int linkFrames = 0;
     presets::SettingsSlots& slots; // the processor's: A/B survives closing the window
     ui::PresetBrowser browser;
 

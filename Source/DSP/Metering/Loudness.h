@@ -57,11 +57,19 @@ private:
 };
 
 /** Momentary (400 ms), short-term (3 s) and integrated (gated: -70 LUFS absolute, -10 LU relative) loudness of
-    a mono or stereo programme, BS.1770-5 / EBU Tech 3341, updated every 100 ms. Channel weights are 1 (L, R).
+    a programme of up to 16 channels, BS.1770-5 / EBU Tech 3341, updated every 100 ms. Channel weights are 1 unless
+    set (BS.1770: 1.41 for the surround channels, 0 for the LFE).
     Fixed memory: the integrated value uses a histogram of 0.1 LU bins instead of the list of all blocks. */
 class LoudnessMeter
 {
 public:
+    static constexpr int kMaxChannels = 16;
+    /** Weights of the first n channels (the others keep theirs). */
+    void setWeights (const double* w, int n) noexcept
+    {
+        for (int c = 0; c < std::min (n, kMaxChannels); ++c)
+            weights[(std::size_t) c] = w[c];
+    }
     void prepare (double sampleRate) noexcept
     {
         blockLength = std::max (1, (int) std::lround (0.1 * sampleRate));
@@ -84,10 +92,10 @@ public:
     double process (const float* frame, int numChannels) noexcept
     {
         double e = 0.0;
-        for (int c = 0; c < std::min (numChannels, 2); ++c)
+        for (int c = 0; c < std::min (numChannels, kMaxChannels); ++c)
         {
             const double z = filters[(std::size_t) c].process (frame[c]);
-            e += z * z;
+            e += weights[(std::size_t) c] * (z * z);
         }
         acc += e;
         if (++inBlock >= blockLength)
@@ -137,7 +145,8 @@ private:
         const double ungated = gated (-70.0);
         integrated = ungated > -100.0 ? gated (ungated - 10.0) : -120.0;
     }
-    std::array<KWeighting, 2> filters;
+    std::array<KWeighting, kMaxChannels> filters;
+    std::array<double, kMaxChannels> weights { 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0 };
     std::array<double, 30> blocks {};
     std::array<long long, 900> counts {};
     std::array<double, 900> energies {};

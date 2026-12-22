@@ -6,6 +6,7 @@
 #include "DSP/Dynamics/TruePeakLimiter.h"
 #include "DSP/Filtering/Biquad.h"
 #include "DSP/Metering/Loudness.h"
+#include "Engine/Channels.h"
 #include "Engine/EngineSettings.h"
 #include "Engine/LearnCollector.h"
 #include "Engine/SongProfile.h"
@@ -14,6 +15,7 @@
 #include "Engine/ZAPE/SpectralAnalyzer.h"
 #include "Engine/ZHRE/BandRestorer.h"
 #include "Engine/ZHRE/HarmonicExciter.h"
+#include "Engine/ZLINK/LinkBoard.h"
 #include "Engine/ZRM/SpectrumAverage.h"
 #include "Engine/ZRM/ToneMatch.h"
 #include "Engine/ZRCS/BandCurves.h"
@@ -47,14 +49,22 @@ struct FrameTelemetry
 /** Z-SPECTRA engine: ZAPE analysis -> ZRCE/ZRCS reduction targets, ZHRE/ZAPEI enhancement targets ->
     ZSCI coordination -> ZSB budget -> ZTCE smoothing -> STFT gain application, then the band-limited
     harmonic generator, stereo decoding, latency-compensated dry/wet mix, output and monitoring.
+    Mono, stereo and discrete layouts up to 16 channels (9.1.6): with more than two channels, setChannelRoles() groups
+    them (one analysis and one cut per group) and leaves the LFE untouched.
     JUCE-independent. prepare() allocates; process() is real-time safe. */
 class SpectrairEngine final : private StftProcessor::Client
 {
 public:
-    static constexpr int kMaxChannels = 2;
+    static constexpr int kMaxChannels = spectrair::kMaxChannels;
 
     void prepare (double sampleRate, int maxBlockSize, int numChannels, QualityMode quality, LimiterMode limiter = LimiterMode::Off);
     void reset() noexcept;
+
+    /** More than two channels: the group, the processing and the loudness weight of each (see ChannelRole). Call after
+        prepare() and before process(); prepare() resets every channel to group 0, processed, weight 1. Groups must be
+        numbered from 0 without gaps. Mono and stereo ignore the groups. */
+    void setChannelRoles (const ChannelRole* roles, int numChannels) noexcept;
+    [[nodiscard]] int channelGroups() const noexcept { return groupCount; }
 
     /** Settings are copied on the audio thread before each block (quality changes need prepare()). */
     void setSettings (const EngineSettings& s) noexcept;
@@ -109,6 +119,13 @@ public:
     /** The match with a reference (between two calls of process()): a curve from designToneMatch(), reached within 2 s,
         at once before anything has been processed since reset(). Applied to what is heard at the output (Output, Delta). */
     void setToneMatch (const ToneMatchCurve& curve) noexcept;
+
+    /** Instances that talk (between two calls of process()): the combined spectrum of the instances this one makes room
+        for, on LinkBoard's grid (dBFS per Hz), or nullptr when none is heard; amount 0..1 (Make Room). It works like the
+        sidechain's Unmask rule, on the processed channels. */
+    void setLinkKey (const float* levelDb, const float* floorDb, double amount) noexcept;
+    /** The spectrum of this instance's input (all processed channels) on LinkBoard's grid, for the board. */
+    void linkSpectrum (float* densityDb, float* floorDb) const noexcept;
 
     /** FFT order and overlap of a quality mode at a sample rate (sizes scale with the rate). */
     static void qualityGeometry (QualityMode q, double sampleRate, int& fftOrder, int& overlap) noexcept;
@@ -185,7 +202,18 @@ private:
     // Adaptive link: smoothed cross- and auto-spectra of the two channels (coherence per bin).
     std::vector<float> crossRe, crossIm, autoA, autoB, linkPerBin;
     double aCoherence = 0.0;
-    HarmonicExciter exciter;
+    std::vector<HarmonicExciter> exciters;          // one per pair of channels (allocated in prepare)
+    int exciterPairs = 0;
+    // Surround: the role of each channel, how many link groups there are, the power of the group being analysed.
+    std::array<ChannelRole, kMaxChannels> roles {};
+    int groupCount = 1, preparedOwn = 2;
+    std::vector<float> groupPower;
+    // Instances that talk: the combined spectrum of the ones this instance makes room for, and where each bin falls on
+    // the board's grid.
+    std::array<float, LinkBoard::kPoints> linkLevel {}, linkFloor {};
+    double linkAmount = 0.0, linkPeak = -300.0;
+    bool linkHeard = false;
+    std::vector<float> linkBinPosition;
     // Zero Latency: the bells follow the curves; the STFT only analyses.
     bool zeroLatency = false;
     DynamicBank bank;
@@ -199,7 +227,7 @@ private:
     std::vector<float> mainToFastFraction, mainBlend;     // position between it and the next one; fastBlend on the main bins
     std::vector<float> knownReduction, lowKnown, lowKnownMapped, audibleMemory, audibleMemoryLow;
     std::vector<float> overlay;                      // the larger of the two, on the main bins
-    std::array<float, kMaxChannels> overlayShare { 1.0f, 1.0f };
+    std::array<float, kMaxChannels> overlayShare {};
     bool primePending = false;
     BandCurves curvesFast;
     std::array<Biquad, kMaxChannels> listenFilter;
@@ -218,14 +246,14 @@ private:
     bool sidechainActive = false;
 
     BandCurves curves, curvesLow;                    // user bands and tilted Max Cut, main and long analysis
-    std::array<KWeighting, 2> kWet;                  // loudness-based gain match (the dry side: meterIn)
+    std::array<KWeighting, kMaxChannels> kWet;       // loudness-based gain match (the dry side: meterIn)
     bool matching = false;
     int matchWarmup = 0;
     LoudnessMeter meterIn, meterOut;
     TruePeakLimiter limiter;
     LimiterMode limiterMode = LimiterMode::Off;
     LearnCollector learnCollector;
-    std::array<double, kMaxChannels> airChannel { 1.0, 1.0 }; // M/S balance of the generated harmonics
+    std::array<double, kMaxChannels> airChannel {};  // M/S balance of the generated harmonics (0: the LFE)
 
     // Frame-level coordination results.
     double lambdaR = 1.0, lambdaE = 1.0, exciterGainTarget = 0.0, exciterGain = 0.0, airScale = 0.0;

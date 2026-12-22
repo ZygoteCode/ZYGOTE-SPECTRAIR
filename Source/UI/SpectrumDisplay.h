@@ -34,6 +34,9 @@ public:
     [[nodiscard]] bool isHistory() const noexcept { return history; }
     /** The correction of the match with a reference, dB at the display's points (empty: none). */
     void setMatchCurve (std::vector<float> db) { match = std::move (db); repaint(); }
+    /** Instances that talk: the shape of what this instance makes room for, dB below its highest point at the display's
+        points (empty: none). */
+    void setLinkSpectrum (std::vector<float> db) { if (db != linked) { linked = std::move (db); repaint(); } }
     /** Called when the user selects a band here (0-based). */
     std::function<void (int)> onBandSelected;
 
@@ -84,6 +87,6 @@ private:
     int selected = 0, hoverBand = -1;
     Drag drag = Drag::None;
     bool history = false, bandEditing = false;
-    std::vector<float> match;
+    std::vector<float> match, linked;
 };
 } // namespace spectrair::ui

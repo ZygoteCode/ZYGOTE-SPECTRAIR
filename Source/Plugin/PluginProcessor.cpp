@@ -23,11 +23,13 @@ SpectrairProcessor::SpectrairProcessor()
       reader (state)
 {
     bypassParameter = dynamic_cast<juce::AudioParameterBool*> (state.getParameter (params::id::bypass));
+    boardSlot = LinkBoard::shared().join();
     startTimerHz (10);
 }
 
 SpectrairProcessor::~SpectrairProcessor()
 {
+    LinkBoard::shared().leave (boardSlot);
     stopTimer();
     jobCancel = searchCancel = true;
     jobs.removeAllJobs (true, 30000);
@@ -43,9 +45,7 @@ presets::PresetManager& SpectrairProcessor::getPresetManager()
 bool SpectrairProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
 {
     const auto in = layouts.getMainInputChannelSet(), out = layouts.getMainOutputChannelSet();
-    if (in != out)
-        return false;
-    if (in != juce::AudioChannelSet::mono() && in != juce::AudioChannelSet::stereo())
+    if (in != out || ! isSupportedMainLayout (in))
         return false;
     if (layouts.inputBuses.size() > 1)
     {
@@ -60,7 +60,14 @@ void SpectrairProcessor::prepareToPlay (double sampleRate, int maximumExpectedSa
 {
     preparedRate = sampleRate;
     preparedBlock = juce::jmax (1, maximumExpectedSamplesPerBlock);
-    preparedChannels = juce::jlimit (1, 2, getMainBusNumInputChannels());
+    preparedChannels = juce::jlimit (1, kMaxChannels, getMainBusNumInputChannels());
+    const auto layout = getChannelLayoutOfBus (true, 0);
+    for (int m = 0; m < 3; ++m)
+    {
+        rolesByLink[(std::size_t) m] = {};
+        if (layout.size() == preparedChannels)
+            channelRoles (layout, (params::SurroundLink) m, rolesByLink[(std::size_t) m].data());
+    }
     applyQuality (reader.quality(), reader.limiter());
 }
 
@@ -75,6 +82,8 @@ void SpectrairProcessor::applyQuality (QualityMode q, LimiterMode limiter)
     if (capturing.exchange (false) || learnState.load() == (int) LearnPhase::Listening)
         learnState = (int) LearnPhase::Idle;
     engine.prepare (preparedRate, preparedBlock, preparedChannels, q, limiter);
+    rolesApplied = (int) reader.surroundLink();
+    engine.setChannelRoles (rolesByLink[(std::size_t) rolesApplied].data(), preparedChannels);
     engine.setToneMatch (curve);
     publishSong();
     reader.read (settings);
@@ -89,6 +98,12 @@ void SpectrairProcessor::applyQuality (QualityMode q, LimiterMode limiter)
 }
 
 void SpectrairProcessor::releaseResources() {}
+
+void SpectrairProcessor::updateTrackProperties (const TrackProperties& properties)
+{
+    if (properties.name.has_value())
+        LinkBoard::shared().setName (boardSlot, properties.name->toRawUTF8());
+}
 
 void SpectrairProcessor::updateSetup()
 {
@@ -109,7 +124,8 @@ void SpectrairProcessor::startLearn (double seconds)
         return;
     capturing = false;
     captureWanted = (int) (seconds * preparedRate);
-    capture.assign ((std::size_t) preparedChannels, std::vector<float> ((std::size_t) captureWanted, 0.0f)); // before the audio thread may write
+    // The first two channels (a surround layout: its front left and right): the search runs the engine on them.
+    capture.assign ((std::size_t) juce::jmin (2, preparedChannels), std::vector<float> ((std::size_t) captureWanted, 0.0f)); // before the audio thread may write
     captureWritten = 0;
     rules = {};
     engine.learn().start (seconds, preparedRate / engine.hopSize()); // the rules for De-Ess and air listen at the same time
@@ -202,6 +218,11 @@ void SpectrairProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
 
     reader.read (settings);
     engine.setSettings (settings);
+    if (const int link = (int) reader.surroundLink(); link != rolesApplied)
+    {
+        engine.setChannelRoles (rolesByLink[(std::size_t) link].data(), preparedChannels);
+        rolesApplied = link;
+    }
     if (loudnessResetRequested.exchange (false))
         engine.resetLoudness();
 
@@ -236,6 +257,7 @@ void SpectrairProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
         snapshotIn = (int) (0.5 * preparedRate);
     }
     // With a song profile in use every playback starts from scratch: the same bounce, the same result.
+    long long blockStart = -1; // timeline position while playing (instances that talk)
     if (auto* head = getPlayHead())
         if (const auto position = head->getPosition())
         {
@@ -243,7 +265,18 @@ void SpectrairProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
             if (playing && ! wasPlaying)
                 resetRequested = true;
             wasPlaying = playing;
+            if (playing && position->getTimeInSamples().hasValue())
+                blockStart = *position->getTimeInSamples();
         }
+    // Instances that talk: the members of the group that rank above this one, heard as a sidechain.
+    const int group = reader.linkGroup();
+    LinkBoard::shared().setMembership (boardSlot, group, (int) reader.linkRole());
+    {
+        const int heard = group > 0 ? LinkBoard::shared().combine (boardSlot, group, (int) reader.linkRole(), blockStart, preparedRate,
+                                                                    keyLevel.data(), keyFloor.data()) : 0;
+        engine.setLinkKey (heard > 0 ? keyLevel.data() : nullptr, keyFloor.data(), reader.makeRoom());
+        meters.linkHeard.store (heard, std::memory_order_relaxed);
+    }
     if (resetRequested.exchange (false) && songUsed)
         engine.reset();
     if (curveToEngine.read (curveAudio))
@@ -283,14 +316,15 @@ void SpectrairProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
     // 10 ms, to the dry signal delayed by the same latency (the delay line is always fed).
     const float targetMix = reader.bypassed() ? 1.0f : 0.0f;
     const float step = 1.0f / (0.01f * (float) preparedRate);
-    float dryCopy[2][512];
     for (int start = 0; start < numSamples; start += 512)
     {
         const int len = juce::jmin (512, numSamples - start);
         for (int c = 0; c < numChannels; ++c)
             for (int i = 0; i < len; ++i)
-                dryCopy[c][i] = main.getSample (c, start + i);
-        float* ptr[2] { main.getWritePointer (0) + start, numChannels > 1 ? main.getWritePointer (1) + start : nullptr };
+                dryCopy[(std::size_t) c][(std::size_t) i] = main.getSample (c, start + i);
+        float* ptr[kMaxChannels] {};
+        for (int c = 0; c < numChannels; ++c)
+            ptr[c] = main.getWritePointer (c) + start;
         const float* scBlock[2] { scPtr[0] != nullptr ? scPtr[0] + start : nullptr, scPtr[1] != nullptr ? scPtr[1] + start : nullptr };
         engine.process (ptr, numChannels, len, scChannels > 0 ? scBlock : nullptr, scChannels);
         for (int i = 0; i < len; ++i)
@@ -298,7 +332,7 @@ void SpectrairProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
             bypassMix = juce::jlimit (0.0f, 1.0f, bypassMix + (targetMix > bypassMix ? step : (targetMix < bypassMix ? -step : 0.0f)));
             for (int c = 0; c < numChannels; ++c)
             {
-                const float dry = bypassDelay.process (c, dryCopy[c][i]);
+                const float dry = bypassDelay.process (c, dryCopy[(std::size_t) c][(std::size_t) i]);
                 if (bypassMix > 0.0f)
                     ptr[c][i] = (1.0f - bypassMix) * ptr[c][i] + bypassMix * dry;
             }
@@ -306,6 +340,11 @@ void SpectrairProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
         }
     }
 
+    if (group > 0)
+    {
+        engine.linkSpectrum (ownLevel.data(), ownFloor.data());
+        LinkBoard::shared().publish (boardSlot, blockStart >= 0 ? blockStart + numSamples : -1, ownLevel.data(), ownFloor.data());
+    }
     for (int c = 0; c < juce::jmin (2, numChannels); ++c)
         MeterState::raise (meters.outputPeak[c], main.getMagnitude (c, 0, numSamples));
     const LoudnessMeter* loudness[2] { &engine.inputLoudness(), &engine.outputLoudness() };

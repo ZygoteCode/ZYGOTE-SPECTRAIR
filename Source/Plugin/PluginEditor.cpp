@@ -184,6 +184,9 @@ SpectrairEditor::SpectrairEditor (SpectrairProcessor& p)
     bindCombo (stereoMode, params::id::stereoMode, stereoModeAtt, {}, "Process left/right or mid/side");
     bindCombo (monitor, params::id::monitor, monitorAtt, "Listen: ", "Listen to the output, the difference, only what is removed or only what is added");
     bindCombo (limiterMode, params::id::limiter, limiterAtt, "Limiter: ", "Output protection: soft clipper (no latency) or true-peak limiter (adds 1.8 ms)");
+    bindCombo (linkGroup, params::id::linkGroup, linkGroupAtt, "Group: ", "Instances that talk: instances of ZYGOTE SPECTRAIR in the same group make room for each other, without sidechain routing");
+    bindCombo (linkRole, params::id::linkRole, linkRoleAtt, "Role: ", "Lead: the others make room for it. Support: makes room for the Leads. Background: makes room for Leads and Supports");
+    bindCombo (surroundLink, params::id::surroundLink, surroundLinkAtt, "Surround: ", "More than two channels: one analysis for all of them, one per pair of mirrored speakers, or one per channel. The LFE is never processed");
 
     abButton.setTooltip ("Switch between two settings (A/B). The other slot starts as a copy of the current settings");
     undoButton.setTooltip ("Undo the last parameter change");
@@ -248,6 +251,7 @@ SpectrairEditor::SpectrairEditor (SpectrairProcessor& p)
           { params::id::limiterCeiling, "Limiter Ceiling", &colours::meterHigh, "Ceiling of the output protection (dBTP for the true-peak limiter)" } },
         { { params::id::matchAmount, "Match Amount", &colours::sidechain, "How much of the difference from the reference's tonal balance is corrected" },
           { params::id::matchRange, "Match Range", &colours::sidechain, "The largest change at any frequency (two thirds of it below 100 Hz)" } },
+        { { params::id::makeRoom, "Make Room", &colours::sidechain, "How much room this instance makes where the instances above it in its group play (like Unmask)" } },
     };
     for (int i = 0; i < kPages; ++i)
         for (const auto& k : pageKnobs[i])
@@ -334,7 +338,7 @@ SpectrairEditor::SpectrairEditor (SpectrairProcessor& p)
     loudnessReset.setTooltip ("Restart the integrated loudness measurement");
     loudnessReset.onClick = [this] { processor.resetLoudness(); };
 
-    for (auto* l : { &learnText, &cutoffText, &bandText, &morphLabel, &songText, &refText })
+    for (auto* l : { &learnText, &cutoffText, &bandText, &morphLabel, &songText, &refText, &linkText })
     {
         l->setFont (font (12.0f));
         l->setColour (juce::Label::textColourId, colours::textSecondary);
@@ -348,7 +352,7 @@ SpectrairEditor::SpectrairEditor (SpectrairProcessor& p)
         { &learnPick[1], 3 }, { &learnPick[2], 3 }, { &learnText, 3 }, { &scMode, 4 }, { &stereoMode, 4 }, { &adaptiveLink, 4 }, { &monitor, 5 },
         { &limiterMode, 5 }, { &gainMatch, 5 }, { &copyButton, 5 }, { &pasteButton, 5 }, { &morphSlider, 5 }, { &morphLabel, 5 }, { &safeColours, 5 },
         { &loudnessReset, 5 }, { &songLearn, 6 }, { &songFile, 6 }, { &songClear, 6 }, { &useSong, 6 }, { &songText, 6 }, { &refLoad, 6 },
-        { &refClear, 6 }, { &refText, 6 }
+        { &refClear, 6 }, { &refText, 6 }, { &linkGroup, 7 }, { &linkRole, 7 }, { &surroundLink, 7 }, { &linkText, 7 }
     };
     for (const auto& e : extras)
     {
@@ -356,7 +360,8 @@ SpectrairEditor::SpectrairEditor (SpectrairProcessor& p)
         pageExtras.push_back (e);
     }
 
-    const char* pageNames[] = { "RESONANCE", "BANDS", "AIR & RESTORE", "INTELLIGENCE", "SIDECHAIN & STEREO", "OUTPUT & MONITOR", "SONG & REFERENCE" };
+    const char* pageNames[] = { "RESONANCE", "BANDS", "AIR & RESTORE", "INTELLIGENCE", "SIDECHAIN & STEREO", "OUTPUT & MONITOR", "SONG & REFERENCE",
+                                "LINK & SURROUND" };
     for (int i = 0; i < kPages; ++i)
     {
         auto* b = pageButtons.add (new juce::TextButton (pageNames[i]));
@@ -551,6 +556,65 @@ void SpectrairEditor::updateSong()
     refText.setText (r, juce::dontSendNotification);
 }
 
+void SpectrairEditor::updateLink()
+{
+    const int group = juce::roundToInt (state.getRawParameterValue (params::id::linkGroup)->load());
+    const int role = juce::roundToInt (state.getRawParameterValue (params::id::linkRole)->load());
+    const char* roles[] = { "Lead", "Support", "Background" };
+    juce::String t;
+    std::vector<float> overlay;
+    if (group <= 0)
+        t << "Instances that talk: choose a group (A to H) on every instance that should make room for another, and a role: the Leads "
+             "are made room for, the Backgrounds make room. No sidechain routing.";
+    else
+    {
+        LinkBoard::Member members[LinkBoard::kSlots];
+        const int n = LinkBoard::shared().members (group, members, LinkBoard::kSlots);
+        t << "Group " << juce::String::charToString ((juce::juce_wchar) ('A' + group - 1)) << ": " << n << (n == 1 ? " instance" : " instances");
+        for (int i = 0; i < n; ++i)
+        {
+            const auto& m = members[i];
+            juce::String name = juce::String::fromUTF8 (m.name);
+            if (m.slot == processor.linkSlot())
+                name = name.isEmpty() ? juce::String ("this one") : name + " (this one)";
+            else if (name.isEmpty())
+                name = "an instance";
+            t << (i == 0 ? " - " : ", ") << name << ": " << roles[juce::jlimit (0, 2, m.role)] << (m.fresh ? "" : " (silent)");
+        }
+        const int heard = processor.getMeters().linkHeard.load();
+        t << ".\n" << (role == 0 ? juce::String ("As a Lead it makes room for nobody.")
+                                  : heard > 0 ? "It makes room where " + juce::String (heard) + (heard == 1 ? " instance" : " instances") + " above it play (dashed line)."
+                                              : juce::String ("Nothing above it in this group is playing."));
+        // The combined spectrum of what it makes room for, as a shape in the display.
+        float level[LinkBoard::kPoints], floor[LinkBoard::kPoints];
+        const double rate = processor.getSampleRate() > 0.0 ? processor.getSampleRate() : 48000.0;
+        if (role > 0 && LinkBoard::shared().combine (processor.linkSlot(), group, role, -1, rate, level, floor) > 0)
+        {
+            float top = -300.0f;
+            for (float v : level)
+                top = juce::jmax (top, v);
+            for (int i = 0; i < DisplayFrame::kPoints; ++i)
+            {
+                const double pos = juce::jlimit (0.0, LinkBoard::kPoints - 1.001, std::log2 (DisplayFrame::frequencyOf (i) / LinkBoard::kLowestHz) / LinkBoard::kStepOct);
+                const int j = (int) pos;
+                const float a = (float) (pos - j);
+                overlay.push_back (level[j] + a * (level[j + 1] - level[j]) - top);
+            }
+        }
+    }
+    const int channels = processor.getMeters().numChannels.load();
+    if (channels > 2)
+    {
+        const char* linkModes[] = { "one analysis for all of them", "one analysis per pair of mirrored speakers", "one analysis per channel" };
+        const int link = juce::roundToInt (state.getRawParameterValue (params::id::surroundLink)->load());
+        t << "\n\nSurround: " << channels << " channels, " << linkModes[juce::jlimit (0, 2, link)] << "; the LFE passes untouched.";
+    }
+    else
+        t << "\n\nSurround Link applies to layouts with more than two channels (5.1 up to 9.1.6).";
+    linkText.setText (t, juce::dontSendNotification);
+    spectrum.setLinkSpectrum (std::move (overlay));
+}
+
 void SpectrairEditor::chooseFile (const juce::String& title, std::function<void (const juce::File&)> then)
 {
     chooser = std::make_unique<juce::FileChooser> (title, juce::File(), "*.wav;*.aif;*.aiff;*.flac;*.ogg;*.mp3");
@@ -645,6 +709,11 @@ void SpectrairEditor::refreshFromProcessor()
     {
         songFrames = 0;
         updateSong();
+    }
+    if (++linkFrames >= 6) // five times a second: the other instances of the group, in the text and in the display
+    {
+        linkFrames = 0;
+        updateLink();
     }
     // The match curve in the display, when it changes.
     const auto& curve = processor.matchCurve();
@@ -795,6 +864,12 @@ void SpectrairEditor::resized()
     for (auto* c : pages[(std::size_t) currentPage])
         c->setBounds (pageArea.removeFromLeft (kw));
     pageArea.removeFromLeft (10);
+    if (currentPage == 7)
+    {
+        rows (pageArea.removeFromLeft (200), { &linkGroup, &linkRole, &surroundLink });
+        pageArea.removeFromLeft (16);
+        linkText.setBounds (pageArea.reduced (0, 6));
+    }
     if (currentPage == 0)
         rows (pageArea, { &detection });
     if (currentPage == 2)

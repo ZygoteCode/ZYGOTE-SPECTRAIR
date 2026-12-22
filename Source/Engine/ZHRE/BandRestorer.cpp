@@ -24,7 +24,10 @@ void BandRestorer::prepare (double sampleRate, int fftSize, int hop, int maxChan
     aLtas = onePoleCoefficient (3.0, frameRate);
     aFast = onePoleCoefficient (0.005, fs);
     aGain = onePoleCoefficient (0.005, fs);
-    generator.prepare (fs, longFilters);
+    pairs = std::clamp ((maxChannels + 1) / 2, 1, (kMaxChannels + 1) / 2);
+    generators.resize ((std::size_t) pairs);
+    for (int p = 0; p < pairs; ++p)
+        generators[(std::size_t) p].prepare (fs, longFilters);
     sourceHp.assign ((std::size_t) maxChannels, Biquad {});
     cutoff = 0.0;
     reset();
@@ -35,7 +38,8 @@ void BandRestorer::reset() noexcept
     std::fill (ltas.begin(), ltas.end(), 0.0);
     detected = candidate = ratio = heldFor = missingFor = loudness = 0.0;
     sourcePower = generatedPower = gain = 0.0;
-    generator.reset();
+    for (int p = 0; p < pairs; ++p)
+        generators[(std::size_t) p].reset();
     for (auto& f : sourceHp)
         f.reset();
     if (expected > 0.0)
@@ -50,7 +54,8 @@ void BandRestorer::selectCutoff (double hz) noexcept
 {
     if (hz > 0.0 && std::abs (hz - cutoff) > 1.0)
     {
-        generator.setParameters (0.5, 0.5 * hz, 1.0, hz, true);
+        for (int p = 0; p < pairs; ++p)
+            generators[(std::size_t) p].setParameters (0.5, 0.5 * hz, 1.0, hz, true);
         for (auto& f : sourceHp)
             f.design (Biquad::Type::HighPass, 0.5 * hz, 0.7071, 0.0, fs);
     }
@@ -169,14 +174,15 @@ void BandRestorer::process (const float* const* in, float* const* out, int numCh
             // square of the input, so without this a quiet recording would get almost nothing.
             level[i] = (float) std::min (1.0e4, 0.2 / std::sqrt (sourcePower + 1.0e-12));
         }
-        float* piece[2] {};
+        float* piece[kMaxChannels] {};
         for (int c = 0; c < numChannels; ++c)
         {
             piece[c] = out[c] + start;
             for (int i = 0; i < m; ++i)
                 piece[c][i] = level[i] * in[c][start + i];
         }
-        generator.process (piece, piece, numChannels, m);
+        for (int first = 0; first < numChannels; first += 2)
+            generators[(std::size_t) (first / 2)].process (piece + first, piece + first, std::min (2, numChannels - first), m);
         for (int i = 0; i < m; ++i)
         {
             double pg = 0.0;

@@ -16,6 +16,8 @@ add_executable(spectrair_tests
     Unit/SongProfileTests.cpp
     Unit/ToneMatchTests.cpp
     Unit/LearnAndSessionTests.cpp
+    Unit/SurroundTests.cpp
+    Unit/LinkTests.cpp
 )
 target_include_directories(spectrair_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(spectrair_tests PRIVATE spectrair_dsp Catch2::Catch2WithMain)

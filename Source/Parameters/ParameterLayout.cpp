@@ -112,6 +112,14 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
     l.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { id::useSong, 3 }, "Use Song Profile", true));
     l.add (std::make_unique<F> (juce::ParameterID { id::matchAmount, 3 }, "Match Amount", Range (0.0f, 1.0f, 0.001f), 0.5f, A().withStringFromValueFunction (percent)));
     l.add (std::make_unique<F> (juce::ParameterID { id::matchRange, 3 }, "Match Range", Range (1.0f, 12.0f, 0.1f), 6.0f, A().withStringFromValueFunction (db1)));
+    // v0.4: surround layouts and instances that talk.
+    l.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { id::surroundLink, 4 }, "Surround Link",
+                                                         juce::StringArray { "All Channels", "Mirrored Pairs", "Each Channel" }, 1));
+    l.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { id::linkGroup, 4 }, "Link Group",
+                                                         juce::StringArray { "Off", "A", "B", "C", "D", "E", "F", "G", "H" }, 0));
+    l.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { id::linkRole, 4 }, "Link Role",
+                                                         juce::StringArray { "Lead", "Support", "Background" }, 2));
+    l.add (std::make_unique<F> (juce::ParameterID { id::makeRoom, 4 }, "Make Room", Range (0.0f, 1.0f, 0.001f), 0.5f, A().withStringFromValueFunction (percent)));
     const float centres[kNumBands] = { 120.0f, 350.0f, 1000.0f, 2500.0f, 5000.0f, 10000.0f };
     for (int b = 0; b < kNumBands; ++b)
     {
@@ -133,7 +141,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
 bool isExcludedFromPresets (const juce::String& pid)
 {
     return pid == id::bypass || pid == id::monitor || pid == id::quality || pid == id::gainMatch || pid == id::listenBand
-           || pid == id::limiter || pid == id::limiterCeiling || pid == id::useSong || pid == id::matchAmount || pid == id::matchRange;
+           || pid == id::limiter || pid == id::limiterCeiling || pid == id::useSong || pid == id::matchAmount || pid == id::matchRange
+           || pid == id::surroundLink || pid == id::linkGroup || pid == id::linkRole || pid == id::makeRoom;
 }
 
 ParameterReader::ParameterReader (juce::AudioProcessorValueTreeState& s) : state (s)
@@ -153,6 +162,7 @@ ParameterReader::ParameterReader (juce::AudioProcessorValueTreeState& s) : state
     restoreAuto = p (id::restoreAuto); restoreHz = p (id::restoreHz); adaptiveLink = p (id::adaptiveLink); msDepth = p (id::msDepth);
     msAir = p (id::msAir); listenBand = p (id::listenBand); limiterP = p (id::limiter); limiterCeiling = p (id::limiterCeiling);
     useSongP = p (id::useSong); matchAmountP = p (id::matchAmount); matchRangeP = p (id::matchRange);
+    surroundLinkP = p (id::surroundLink); linkGroupP = p (id::linkGroup); linkRoleP = p (id::linkRole); makeRoomP = p (id::makeRoom);
     for (int b = 0; b < kNumBands; ++b)
         for (int i = 0; i < 7; ++i)
         {
@@ -202,4 +212,8 @@ bool ParameterReader::bypassed() const noexcept { return bypass->load (std::memo
 bool ParameterReader::useSong() const noexcept { return useSongP->load (std::memory_order_relaxed) > 0.5f; }
 double ParameterReader::matchAmount() const noexcept { return matchAmountP->load (std::memory_order_relaxed); }
 double ParameterReader::matchRange() const noexcept { return matchRangeP->load (std::memory_order_relaxed); }
+SurroundLink ParameterReader::surroundLink() const noexcept { return (SurroundLink) std::clamp ((int) std::lround (surroundLinkP->load (std::memory_order_relaxed)), 0, 2); }
+int ParameterReader::linkGroup() const noexcept { return std::clamp ((int) std::lround (linkGroupP->load (std::memory_order_relaxed)), 0, kLinkGroups); }
+LinkRole ParameterReader::linkRole() const noexcept { return (LinkRole) std::clamp ((int) std::lround (linkRoleP->load (std::memory_order_relaxed)), 0, 2); }
+double ParameterReader::makeRoom() const noexcept { return makeRoomP->load (std::memory_order_relaxed); }
 } // namespace spectrair::params

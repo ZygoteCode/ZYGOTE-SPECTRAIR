@@ -43,7 +43,7 @@ void DynamicBank::reset() noexcept
     bells = {};
     midAir = highAir = {};
     left = 0;
-    for (int c = 0; c < 2; ++c)
+    for (int c = 0; c < kMaxChannels; ++c)
     {
         midAir.g[c] = midAir.gTo[c] = std::tan (kPi * std::min (kMidAirHz / fs, 0.45));
         midAir.iq[c] = midAir.iqTo[c] = 1.0 / kMidAirQ;
@@ -246,13 +246,14 @@ void DynamicBank::update (int c, const float* cutDb, const float* liftDb, float*
     }
 }
 
-void DynamicBank::copyUpdate() noexcept
+void DynamicBank::copyUpdate (int to) noexcept
 {
-    slots[1] = slots[0];
-    auto copy = [] (Section& s) {
-        s.g[1] = s.g[0]; s.iq[1] = s.iq[0]; s.a[1] = s.a[0];
-        s.gTo[1] = s.gTo[0]; s.iqTo[1] = s.iqTo[0]; s.aTo[1] = s.aTo[0];
-        s.dg[1] = s.dg[0]; s.diq[1] = s.diq[0]; s.da[1] = s.da[0];
+    const auto t = (std::size_t) to;
+    slots[t] = slots[0];
+    auto copy = [t] (Section& s) {
+        s.g[t] = s.g[0]; s.iq[t] = s.iq[0]; s.a[t] = s.a[0];
+        s.gTo[t] = s.gTo[0]; s.iqTo[t] = s.iqTo[0]; s.aTo[t] = s.aTo[0];
+        s.dg[t] = s.dg[0]; s.diq[t] = s.diq[0]; s.da[t] = s.da[0];
     };
     for (auto& b : bells) copy (b);
     copy (midAir);
@@ -268,14 +269,22 @@ void DynamicBank::runBell (Section& s, float* const* io, int numChannels, int n)
 {
     if (s.idle())
     {
-        s.s1[0] = s.s1[1] = s.s2[0] = s.s2[1] = 0.0;
+        s.s1.fill (0.0);
+        s.s2.fill (0.0);
         return;
     }
+    for (int first = 0; first < numChannels; first += 2)
+        runBellPair (s, io, numChannels, n, first);
+}
+
+void DynamicBank::runBellPair (Section& s, float* const* io, int numChannels, int n, int first) noexcept
+{
+    const auto c0 = (std::size_t) first, c1 = c0 + 1;
     const Lanes one (1.0), two (2.0);
-    Lanes g (s.g[0], s.g[1]), iq (s.iq[0], s.iq[1]), a (s.a[0], s.a[1]), s1 (s.s1[0], s.s1[1]), s2 (s.s2[0], s.s2[1]);
-    const Lanes dg (s.dg[0], s.dg[1]), diq (s.diq[0], s.diq[1]), da (s.da[0], s.da[1]);
-    float* x0 = io[0];
-    float* x1 = numChannels > 1 ? io[1] : nullptr;
+    Lanes g (s.g[c0], s.g[c1]), iq (s.iq[c0], s.iq[c1]), a (s.a[c0], s.a[c1]), s1 (s.s1[c0], s.s1[c1]), s2 (s.s2[c0], s.s2[c1]);
+    const Lanes dg (s.dg[c0], s.dg[c1]), diq (s.diq[c0], s.diq[c1]), da (s.da[c0], s.da[c1]);
+    float* x0 = io[first];
+    float* x1 = numChannels > first + 1 ? io[first + 1] : nullptr;
     float unused = 0.0f;
     for (int i = 0; i < n; ++i)
     {
@@ -293,27 +302,36 @@ void DynamicBank::runBell (Section& s, float* const* io, int numChannels, int n)
         s2 = two * v2 - s2;
         (x + iq * (a - inverse) * v1).store (x0[i], x1 != nullptr ? x1[i] : unused);
     }
-    g.get (s.g[0], s.g[1]);
-    iq.get (s.iq[0], s.iq[1]);
-    a.get (s.a[0], s.a[1]);
-    s1.get (s.s1[0], s.s1[1]);
-    s2.get (s.s2[0], s.s2[1]);
+    g.get (s.g[c0], s.g[c1]);
+    iq.get (s.iq[c0], s.iq[c1]);
+    a.get (s.a[c0], s.a[c1]);
+    s1.get (s.s1[c0], s.s1[c1]);
+    s2.get (s.s2[c0], s.s2[c1]);
 }
 
 void DynamicBank::runShelf (float* const* io, int numChannels, int n) noexcept
 {
-    // High shelf: g = tan(pi f / fs) sqrt(A), k = 1/Q, y = A^2 x + k (1 - A) A v1 + (1 - A^2) v2.
     Section& s = highAir;
     if (s.idle())
     {
-        s.s1[0] = s.s1[1] = s.s2[0] = s.s2[1] = 0.0;
+        s.s1.fill (0.0);
+        s.s2.fill (0.0);
         return;
     }
-    const Lanes one (1.0), two (2.0), k (s.iq[0], s.iq[1]), g0 (s.g[0], s.g[1]);
-    Lanes a (s.a[0], s.a[1]), s1 (s.s1[0], s.s1[1]), s2 (s.s2[0], s.s2[1]);
-    const Lanes da (s.da[0], s.da[1]);
-    float* x0 = io[0];
-    float* x1 = numChannels > 1 ? io[1] : nullptr;
+    for (int first = 0; first < numChannels; first += 2)
+        runShelfPair (io, numChannels, n, first);
+}
+
+void DynamicBank::runShelfPair (float* const* io, int numChannels, int n, int first) noexcept
+{
+    // High shelf: g = tan(pi f / fs) sqrt(A), k = 1/Q, y = A^2 x + k (1 - A) A v1 + (1 - A^2) v2.
+    Section& s = highAir;
+    const auto c0 = (std::size_t) first, c1 = c0 + 1;
+    const Lanes one (1.0), two (2.0), k (s.iq[c0], s.iq[c1]), g0 (s.g[c0], s.g[c1]);
+    Lanes a (s.a[c0], s.a[c1]), s1 (s.s1[c0], s.s1[c1]), s2 (s.s2[c0], s.s2[c1]);
+    const Lanes da (s.da[c0], s.da[c1]);
+    float* x0 = io[first];
+    float* x1 = numChannels > first + 1 ? io[first + 1] : nullptr;
     float unused = 0.0f;
     for (int i = 0; i < n; ++i)
     {
@@ -327,9 +345,9 @@ void DynamicBank::runShelf (float* const* io, int numChannels, int n) noexcept
         s2 = two * v2 - s2;
         (square * x + k * (one - a) * a * v1 + (one - square) * v2).store (x0[i], x1 != nullptr ? x1[i] : unused);
     }
-    a.get (s.a[0], s.a[1]);
-    s1.get (s.s1[0], s.s1[1]);
-    s2.get (s.s2[0], s.s2[1]);
+    a.get (s.a[c0], s.a[c1]);
+    s1.get (s.s1[c0], s.s1[c1]);
+    s2.get (s.s2[c0], s.s2[c1]);
 }
 
 void DynamicBank::process (const float* const* in, float* const* out, float* const* cutOnly, int numChannels, int n) noexcept

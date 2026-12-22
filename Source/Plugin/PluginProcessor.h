@@ -4,6 +4,7 @@
 #include "Engine/SpectrairEngine.h"
 #include "Engine/ZLS/SettingsSearch.h"
 #include "Parameters/ParameterLayout.h"
+#include "Plugin/ChannelLayout.h"
 #include "Plugin/DisplayData.h"
 #include "Presets/PresetManager.h"
 #include "Presets/SettingsSlots.h"
@@ -22,6 +23,7 @@ struct MeterState
     std::atomic<float> transient {}, sibilance {};
     std::atomic<int> latencySamples { 0 }, fftSize { 0 }, numChannels { 2 };
     std::atomic<bool> sidechainConnected { false };
+    std::atomic<int> linkHeard { 0 };   // instances of the group heard in the last block (instances that talk)
     /** LUFS of input (0) and output (1): momentary, short-term, integrated. */
     std::atomic<float> momentary[2] { -120.0f, -120.0f }, shortTerm[2] { -120.0f, -120.0f }, integrated[2] { -120.0f, -120.0f };
     std::atomic<float> limiterGainDb { 0.0f }, detectedCutoffHz { 0.0f }, voiceConfidence { 0.0f };
@@ -120,6 +122,11 @@ public:
     /** The A/B settings: kept here so that they survive closing the window. */
     presets::SettingsSlots& getSlots() noexcept { return slots; }
 
+    /** Instances that talk: this instance's place on the shared board (-1: the board was full). */
+    [[nodiscard]] int linkSlot() const noexcept { return boardSlot; }
+    /** The host's name for the track (shown to the other instances of the group). */
+    void updateTrackProperties (const TrackProperties& properties) override;
+
 protected:
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
 
@@ -177,6 +184,13 @@ private:
     LearnSuggestion rules;
     double preparedRate = 0.0;
     int preparedBlock = 0, preparedChannels = 2;
+    // Surround: the channels' roles for each Surround Link mode (computed in prepareToPlay), the mode in use.
+    std::array<std::array<ChannelRole, kMaxChannels>, 3> rolesByLink {};
+    int rolesApplied = -1;
+    std::array<std::array<float, 512>, kMaxChannels> dryCopy {}; // audio thread: the input of the current piece
+    // Instances that talk: the board slot, what is heard from the group and what is published to it (audio thread).
+    int boardSlot = -1;
+    std::array<float, LinkBoard::kPoints> keyLevel {}, keyFloor {}, ownLevel {}, ownFloor {};
     long long lastDisplayFrame = -1;
     float bypassMix = 0.0f; // 0 = processed, 1 = bypassed (click-free ramp)
     bool hostBypassedLastBlock = false;

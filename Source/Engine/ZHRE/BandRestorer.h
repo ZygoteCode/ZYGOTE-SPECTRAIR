@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Engine/Channels.h"
 #include "DSP/Filtering/Biquad.h"
 #include "Engine/ZHRE/HarmonicExciter.h"
 
@@ -56,7 +57,8 @@ private:
     int bands = 0;
     std::vector<double> ltas, levelDb;
     std::vector<int> firstBin, lastBin;
-    HarmonicExciter generator;
+    std::vector<HarmonicExciter> generators; // one per pair of channels (allocated in prepare)
+    int pairs = 0; // prepared pairs of channels
     std::vector<Biquad> sourceHp;
     std::array<double, 64> sourceHistory {}; // source power at every sample of the current piece
 };

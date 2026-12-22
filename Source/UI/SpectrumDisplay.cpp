@@ -249,6 +249,25 @@ void SpectrumDisplay::paintSpectra (juce::Graphics& g)
         g.setFont (font (10.0f));
         g.drawText ("match", juce::Rectangle<float> (plot.getRight() - 44.0f, yChange (match.back()) - 14.0f, 40.0f, 12.0f), juce::Justification::centredRight);
     }
+    if (linked.size() == (std::size_t) DisplayFrame::kPoints)
+    {
+        // Instances that talk: where the instances above this one play, as a shape over the top of the plot (48 dB).
+        juce::Path shape;
+        const float top = plot.getY() + 4.0f, depth = 0.45f * plot.getHeight();
+        for (int i = 0; i < DisplayFrame::kPoints; ++i)
+        {
+            const float x = xOf (DisplayFrame::frequencyOf (i));
+            const float y = top + depth * juce::jlimit (0.0f, 1.0f, -linked[(std::size_t) i] / 48.0f);
+            if (i == 0) shape.startNewSubPath (x, y); else shape.lineTo (x, y);
+        }
+        juce::Path dashed;
+        const float dashes[] = { 2.0f, 3.0f };
+        juce::PathStrokeType (1.4f).createDashedStroke (dashed, shape, dashes, 2);
+        g.setColour (colours::accent.withAlpha (0.85f));
+        g.fillPath (dashed);
+        g.setFont (font (10.0f));
+        g.drawText ("room for", juce::Rectangle<float> (plot.getX() + 6.0f, top, 70.0f, 12.0f), juce::Justification::centredLeft);
+    }
 }
 
 void SpectrumDisplay::paintBands (juce::Graphics& g)

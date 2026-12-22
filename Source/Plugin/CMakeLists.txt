@@ -18,6 +18,7 @@ set(SRC "${PROJECT_SOURCE_DIR}/Source")
 target_sources(spectrair_plugin_shared INTERFACE
     "${SRC}/Plugin/PluginProcessor.cpp"
     "${SRC}/Plugin/PluginEditor.cpp"
+    "${SRC}/Plugin/ChannelLayout.cpp"
     "${SRC}/Parameters/ParameterLayout.cpp"
     "${SRC}/Presets/PresetManager.cpp"
     "${SRC}/UI/PresetBar.cpp"

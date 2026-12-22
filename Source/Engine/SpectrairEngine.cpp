@@ -151,9 +151,21 @@ void SpectrairEngine::prepare (double sampleRate, int maxBlockSize, int numChann
     analyzerLinked.prepare (ac);
     analyzerSidechain.prepare (ac);
     songLearning = songApplied = false; // the averages belong to the old analysis; a loaded profile fits any
+    preparedOwn = std::max (2, maxChannels); // one per channel (stereo, Link below 100 %) or per group (surround)
+    linkBinPosition.assign ((std::size_t) n, 0.0f);
+    for (int k = 0; k < n; ++k)
+    {
+        const double f = std::max (k * fs / stft.fftSize(), LinkBoard::kLowestHz);
+        linkBinPosition[(std::size_t) k] = (float) std::clamp (std::log2 (f / LinkBoard::kLowestHz) / LinkBoard::kStepOct, 0.0, LinkBoard::kPoints - 1.001);
+    }
+    linkHeard = false;
+    roles = {};
+    groupCount = 1;
+    groupPower.assign ((std::size_t) n, 0.0f);
     for (int c = 0; c < kMaxChannels; ++c)
     {
-        analyzerOwn[(std::size_t) c].prepare (ac);
+        if (c < preparedOwn)
+            analyzerOwn[(std::size_t) c].prepare (ac);
         smoothReduction[(std::size_t) c].prepare (n, fs, stft.fftSize(), stft.hopSize());
         smoothEnhance[(std::size_t) c].prepare (n, fs, stft.fftSize(), stft.hopSize());
         for (auto* v : { &targetReduction, &targetEnhance, &appliedReduction, &appliedEnhance, &powerOwn })
@@ -173,7 +185,10 @@ void SpectrairEngine::prepare (double sampleRate, int maxBlockSize, int numChann
     scratch.assign ((std::size_t) n, 0.0f);
     linkedReduction.assign ((std::size_t) n, 0.0f);
     confirmedFixed.assign ((std::size_t) n, 0.0f);
-    exciter.prepare (fs, longExciterFilters (q));
+    exciterPairs = (maxChannels + 1) / 2;
+    exciters.resize ((std::size_t) exciterPairs);
+    for (int p = 0; p < exciterPairs; ++p)
+        exciters[(std::size_t) p].prepare (fs, longExciterFilters (q));
     exciterDelay = HarmonicExciter::latencySamples (longExciterFilters (q));
     restorer.prepare (fs, stft.fftSize(), analysisHop, maxChannels, longExciterFilters (q)); // same latency
     const int processing = zeroLatency ? 0 : stft.latencySamples() + exciterDelay; // the dry path joins before the limiter
@@ -188,6 +203,12 @@ void SpectrairEngine::prepare (double sampleRate, int maxBlockSize, int numChann
         k.prepare (fs);
     meterIn.prepare (fs);
     meterOut.prepare (fs);
+    {
+        double ones[kMaxChannels];
+        std::fill (std::begin (ones), std::end (ones), 1.0);
+        meterIn.setWeights (ones, kMaxChannels);
+        meterOut.setWeights (ones, kMaxChannels);
+    }
     mainDelay.prepare (maxChannels, exciterDelay + 1);
     mainDelay.setDelay (zeroLatency ? 0 : exciterDelay); // there the harmonics, new frequencies, may come 0.8 ms late
     bank.prepare (n, fs, fs / stft.fftSize(), stft.hopSize());
@@ -220,7 +241,14 @@ void SpectrairEngine::reset() noexcept
         std::fill (v->begin(), v->end(), 0.0f);
     for (auto* v : { &audibleMemory, &audibleMemoryLow }) // audible until heard otherwise
         std::fill (v->begin(), v->end(), 1.0f);
-    overlayShare = { 1.0f, 1.0f };
+    overlayShare.fill (1.0f);
+    airChannel.fill (1.0);
+    for (int c = 0; c < kMaxChannels; ++c)
+        if (! roles[(std::size_t) c].processed)
+        {
+            overlayShare[(std::size_t) c] = 0.0f;
+            airChannel[(std::size_t) c] = 0.0;
+        }
     primePending = true;
     formants.reset();
     for (auto& r : lowRing)
@@ -232,7 +260,8 @@ void SpectrairEngine::reset() noexcept
         std::fill (v->begin(), v->end(), 0.0f);
     for (int c = 0; c < kMaxChannels; ++c)
     {
-        analyzerOwn[(std::size_t) c].reset();
+        if (c < preparedOwn)
+            analyzerOwn[(std::size_t) c].reset();
         smoothReduction[(std::size_t) c].reset();
         smoothEnhance[(std::size_t) c].reset();
         std::fill (appliedReduction[(std::size_t) c].begin(), appliedReduction[(std::size_t) c].end(), 0.0f);
@@ -261,7 +290,8 @@ void SpectrairEngine::reset() noexcept
     std::fill (formantMaskLow.begin(), formantMaskLow.end(), 0.0f);
     meterIn.reset();
     meterOut.reset();
-    exciter.reset();
+    for (int p = 0; p < exciterPairs; ++p)
+        exciters[(std::size_t) p].reset();
     restorer.reset();
     dryDelay.reset();
     mainDelay.reset();
@@ -331,11 +361,62 @@ void SpectrairEngine::applySong (bool use) noexcept
     const auto part = [&] (int i) { return use ? &song.parts[(std::size_t) i] : nullptr; };
     analyzerLinked.useSong (part (SongProfile::Linked), &song.floor, song.hfLevelDb);
     analyzerLow.useSong (part (SongProfile::Low), &song.floor);
-    // The channels on their own, if they were left / right (or mid / side) then too.
-    const bool same = song.stereoMode == (int) settings.stereo;
+    // The channels on their own, if they were left / right (or mid / side) then too. The groups of a surround layout
+    // start from what all the channels together know.
+    const bool same = song.stereoMode == (int) settings.stereo && maxChannels <= 2;
     analyzerOwn[0].useSong (part (same ? SongProfile::First : SongProfile::Linked), &song.floor, song.hfLevelDb);
     analyzerOwn[1].useSong (part (same ? SongProfile::Second : SongProfile::Linked), &song.floor, song.hfLevelDb);
+    for (int g = 2; g < preparedOwn; ++g)
+        analyzerOwn[(std::size_t) g].useSong (part (SongProfile::Linked), &song.floor, song.hfLevelDb);
     restorer.expect (use ? song.cutoffHz : 0.0);
+}
+
+void SpectrairEngine::setChannelRoles (const ChannelRole* r, int numChannels) noexcept
+{
+    roles = {};
+    double weights[kMaxChannels];
+    std::fill (std::begin (weights), std::end (weights), 1.0);
+    int highest = 0;
+    for (int c = 0; c < std::min (numChannels, kMaxChannels); ++c)
+    {
+        roles[(std::size_t) c] = r[c];
+        roles[(std::size_t) c].group = std::clamp (r[c].group, 0, preparedOwn - 1);
+        weights[c] = r[c].processed ? r[c].loudnessWeight : 0.0;
+        if (r[c].processed)
+            highest = std::max (highest, roles[(std::size_t) c].group);
+    }
+    groupCount = highest + 1;
+    meterIn.setWeights (weights, kMaxChannels);
+    meterOut.setWeights (weights, kMaxChannels);
+    for (int c = 0; c < kMaxChannels; ++c)
+    {
+        overlayShare[(std::size_t) c] = roles[(std::size_t) c].processed ? 1.0f : 0.0f;
+        airChannel[(std::size_t) c] = roles[(std::size_t) c].processed ? 1.0 : 0.0;
+    }
+}
+
+void SpectrairEngine::setLinkKey (const float* levelDb, const float* floorDb, double amount) noexcept
+{
+    linkHeard = levelDb != nullptr && floorDb != nullptr && amount > 0.0;
+    linkAmount = amount;
+    if (linkHeard)
+    {
+        std::copy_n (levelDb, LinkBoard::kPoints, linkLevel.begin());
+        std::copy_n (floorDb, LinkBoard::kPoints, linkFloor.begin());
+        linkPeak = *std::max_element (linkLevel.begin(), linkLevel.end());
+    }
+}
+
+void SpectrairEngine::linkSpectrum (float* densityDb, float* floorDb) const noexcept
+{
+    const int bins = analyzerLinked.numBins();
+    const double offset = analyzerLinked.densityOffsetDb();
+    for (int j = 0; j < LinkBoard::kPoints; ++j)
+    {
+        const int k = std::clamp ((int) std::lround (LinkBoard::pointHz (j) / analyzerLinked.binHz()), 1, bins - 1);
+        densityDb[j] = (float) analyzerLinked.regionDbFs (k);
+        floorDb[j] = (float) (analyzerLinked.floorDb()[k] + offset);
+    }
 }
 
 void SpectrairEngine::setSettings (const EngineSettings& s) noexcept
@@ -367,7 +448,8 @@ void SpectrairEngine::setSettings (const EngineSettings& s) noexcept
         smoothReduction[(std::size_t) c].setTimes (attack, settings.releaseMs, curves.attackScale(), curves.releaseScale(), curvesChanged);
         smoothEnhance[(std::size_t) c].setTimes (40.0, 250.0);
     }
-    exciter.setParameters (settings.excitation, 3000.0, settings.timbre);
+    for (int p = 0; p < exciterPairs; ++p)
+        exciters[(std::size_t) p].setParameters (settings.excitation, 3000.0, settings.timbre);
     restorer.setParameters (settings.mode == ProcessingMode::SpectralControl ? 0.0 : settings.restore * clamp01 (settings.amount),
                             settings.restoreAuto, settings.restoreHz);
     if (scFiltersChanged)
@@ -395,12 +477,16 @@ void SpectrairEngine::processFrame (std::complex<float>* const* synthesis, int n
     // --- ZAPE: power spectra (detector drive applies to the analysis only) ---
     std::fill (powerLinked.begin(), powerLinked.end(), 0.0f);
     for (int c = 0; c < numChannels; ++c)
+    {
+        const bool linked = roles[(std::size_t) c].processed; // the LFE takes no part in the analysis
         for (int k = 0; k < numBins; ++k)
         {
             const float p = (float) (std::norm (spectra[c][k]) * drive);
             powerOwn[(std::size_t) c][(std::size_t) k] = p;
-            powerLinked[(std::size_t) k] = std::max (powerLinked[(std::size_t) k], p);
+            if (linked)
+                powerLinked[(std::size_t) k] = std::max (powerLinked[(std::size_t) k], p);
         }
+    }
     const bool haveSidechain = side != nullptr;
     if (haveSidechain)
         for (int k = 0; k < numBins; ++k)
@@ -412,7 +498,9 @@ void SpectrairEngine::processFrame (std::complex<float>* const* synthesis, int n
     for (int k = 1; k < numBins; ++k)
         total += powerLinked[(std::size_t) k];
     silentFor = total < silencePower ? silentFor + stft.hopSize() / fs : 0.0;
-    const bool idle = smoothReduction[0].isIdle() && smoothReduction[1].isIdle() && smoothEnhance[0].isIdle() && smoothEnhance[1].isIdle();
+    bool idle = true;
+    for (int c = 0; c < std::max (2, numChannels); ++c)
+        idle = idle && smoothReduction[(std::size_t) c].isIdle() && smoothEnhance[(std::size_t) c].isIdle();
     if (silentFor > 1.0 && (idle || zeroLatency))
     {
         exciterGainTarget = 0.0;
@@ -439,7 +527,8 @@ void SpectrairEngine::processFrame (std::complex<float>* const* synthesis, int n
     // not depend on the host's block size.
     const bool exciterNeeded = exciterGainTarget > 0.0 || exciterGain > 1.0e-6;
     if (exciterNeeded && ! exciterRunning)
-        exciter.reset(); // its filters still hold audio from before the pause
+        for (int p = 0; p < exciterPairs; ++p)
+            exciters[(std::size_t) p].reset(); // their filters still hold audio from before the pause
     exciterRunning = exciterNeeded;
 
     // --- ZTCE + application ---
@@ -454,7 +543,7 @@ void SpectrairEngine::processFrame (std::complex<float>* const* synthesis, int n
         {
             if (c == 1 && copied)
             {
-                bank.copyUpdate();
+                bank.copyUpdate (1);
                 std::copy (appliedReduction[0].begin(), appliedReduction[0].end(), r);
             }
             else
@@ -578,10 +667,27 @@ void SpectrairEngine::analyseFrame (const std::complex<float>* const* spectra, i
     // when Selectivity asks for resonances that stay (from 50 %, fully at 75 %).
     const double melodic = s.noteProfile ? (1.0 - voiceShare) * smoothstep (s.selectivity, 0.5, 0.75) : 0.0;
     analyzerLinked.analyse (keyed ? powerSidechain.data() : powerLinked.data(), detail, persistTau, s.eventPersistence, melodic, voiceShare);
-    const bool perChannel = link < 0.999 && numChannels > 1 && ! keyed;
-    if (perChannel || (songLearning && numChannels > 1 && ! keyed)) // a profile knows the channels too, whatever Link is
+    // Stereo: Link below 100 % gives each channel its own analysis. More channels: one analysis per group (mirrored
+    // pairs of speakers by default, ChannelRole), on the larger power of its members; Link does not apply.
+    const bool surround = numChannels > 2;
+    const bool perChannel = ! surround && link < 0.999 && numChannels > 1 && ! keyed;
+    if (perChannel || (songLearning && numChannels == 2 && ! keyed)) // a profile knows the channels too, whatever Link is
         for (int c = 0; c < numChannels; ++c)
             analyzerOwn[(std::size_t) c].analyse (powerOwn[(std::size_t) c].data(), detail, persistTau, s.eventPersistence, melodic, voiceShare);
+    const bool grouped = surround && groupCount > 1 && ! keyed;
+    if (grouped)
+    {
+        SPECTRAIR_SCOPE ("analysis (groups)");
+        for (int g = 0; g < groupCount; ++g)
+        {
+            std::fill (groupPower.begin(), groupPower.end(), 0.0f);
+            for (int c = 0; c < numChannels; ++c)
+                if (roles[(std::size_t) c].processed && roles[(std::size_t) c].group == g)
+                    for (int k = 0; k < numBins; ++k)
+                        groupPower[(std::size_t) k] = std::max (groupPower[(std::size_t) k], powerOwn[(std::size_t) c][(std::size_t) k]);
+            analyzerOwn[(std::size_t) g].analyse (groupPower.data(), detail, persistTau, s.eventPersistence, melodic, voiceShare);
+        }
+    }
     const bool unmask = s.sidechain == SidechainMode::Unmask && haveSidechain;
     if (unmask)
         analyzerSidechain.analyse (powerSidechain.data(), detail, persistTau, s.eventPersistence, melodic, voiceShare);
@@ -665,9 +771,26 @@ void SpectrairEngine::analyseFrame (const std::complex<float>* const* spectra, i
             linkPerBin[(std::size_t) k] = (float) (1.0 - (1.0 - link) * (1.0 - coherence));
         }
     }
+    if (grouped)
+        for (int g = 0; g < groupCount; ++g)
+        {
+            SPECTRAIR_SCOPE ("targets (groups)");
+            ResonanceControl::computeTargets (analyzerOwn[(std::size_t) g], s, curves, scratch.data(), now, protection, audible);
+            blendLowBand (scratch.data());
+            for (int c = 0; c < numChannels; ++c)
+                if (roles[(std::size_t) c].processed && roles[(std::size_t) c].group == g)
+                    std::copy (scratch.begin(), scratch.end(), targetReduction[(std::size_t) c].begin());
+        }
     for (int c = 0; c < numChannels; ++c)
     {
         float* r = targetReduction[(std::size_t) c].data();
+        if (! roles[(std::size_t) c].processed)
+        {
+            std::fill (r, r + numBins, 0.0f);
+            continue;
+        }
+        if (grouped)
+            continue;
         if (perChannel)
         {
             SPECTRAIR_SCOPE ("targets (own)");
@@ -695,7 +818,33 @@ void SpectrairEngine::analyseFrame (const std::complex<float>* const* spectra, i
             const double competition = smoothstep (lm[k] - lsc[k], -9.0, 3.0);
             const float extra = (float) (amt * presence * competition);
             for (int c = 0; c < numChannels; ++c)
-                targetReduction[(std::size_t) c][(std::size_t) k] = std::min (curves.maxCutDb()[k], targetReduction[(std::size_t) c][(std::size_t) k] + extra);
+                if (roles[(std::size_t) c].processed)
+                    targetReduction[(std::size_t) c][(std::size_t) k] = std::min (curves.maxCutDb()[k], targetReduction[(std::size_t) c][(std::size_t) k] + extra);
+        }
+    }
+
+    // Instances that talk: the instances of the group that rank above this one take the place of a sidechain (Unmask).
+    if (linkHeard)
+    {
+        const double amt = 9.0 * clamp01 (linkAmount) * clamp01 (s.amount);
+        constexpr int last = LinkBoard::kPoints - 1;
+        for (int k = 0; k < numBins; ++k)
+        {
+            const float pos = linkBinPosition[(std::size_t) k];
+            const int j = std::min ((int) pos, last - 1);
+            const float t = pos - (float) j;
+            const double key = linkLevel[(std::size_t) j] + t * (linkLevel[(std::size_t) j + 1] - linkLevel[(std::size_t) j]);
+            const double keyFloor = linkFloor[(std::size_t) j] + t * (linkFloor[(std::size_t) j + 1] - linkFloor[(std::size_t) j]);
+            // Present above its own background (as for the sidechain), and part of what makes it up: a region more than
+            // 20 to 40 dB below its strongest one (leakage, the far skirts of a voice) does not ask for room.
+            const double presence = smoothstep (key - keyFloor, 6.0, 18.0) * smoothstep (key - linkPeak, -40.0, -20.0);
+            const double competition = smoothstep (analyzerLinked.regionDbFs (k) - key, -9.0, 3.0);
+            const float extra = (float) (amt * presence * competition);
+            if (extra <= 0.0f)
+                continue;
+            for (int c = 0; c < numChannels; ++c)
+                if (roles[(std::size_t) c].processed)
+                    targetReduction[(std::size_t) c][(std::size_t) k] = std::min (curves.maxCutDb()[k], targetReduction[(std::size_t) c][(std::size_t) k] + extra);
         }
     }
 
@@ -714,6 +863,11 @@ void SpectrairEngine::analyseFrame (const std::complex<float>* const* spectra, i
     for (int c = 0; c < numChannels; ++c)
     {
         float* e = targetEnhance[(std::size_t) c].data();
+        if (! roles[(std::size_t) c].processed)
+        {
+            std::fill (e, e + numBins, 0.0f);
+            continue;
+        }
         const float* r = targetReduction[(std::size_t) c].data();
         const float hold = s.coordination ? (float) smoothstep (s.depth * s.amount, 0.0, 0.5) : 0.0f;
         for (int k = 0; k < numBins; ++k)
@@ -722,8 +876,12 @@ void SpectrairEngine::analyseFrame (const std::complex<float>* const* spectra, i
     }
 
     // Mid/Side balance: -1 works on the Mid only, +1 on the Side only.
-    airChannel = { 1.0, 1.0 };
-    overlayShare = { 1.0f, 1.0f };
+    for (int c = 0; c < kMaxChannels; ++c)
+    {
+        const bool processed = roles[(std::size_t) c].processed;
+        airChannel[(std::size_t) c] = processed ? 1.0 : 0.0;
+        overlayShare[(std::size_t) c] = processed ? 1.0f : 0.0f;
+    }
     if (s.stereo == StereoMode::MidSide && numChannels == 2)
     {
         const double depthShare[2] = { std::min (1.0, 1.0 - s.msDepth), std::min (1.0, 1.0 + s.msDepth) };
@@ -768,6 +926,8 @@ void SpectrairEngine::trackFormants (int numChannels, bool keyed, double drive) 
     std::fill (formantPower.begin(), formantPower.end(), 0.0f);
     for (int c = 0; c < (keyed ? 1 : numChannels); ++c)
     {
+        if (! keyed && ! roles[(std::size_t) c].processed)
+            continue;
         const auto& ring = lowRing[keyed ? (std::size_t) kMaxChannels : (std::size_t) c];
         int at = lowRingPos - nf;
         if (at < 0) at += nl;
@@ -822,6 +982,8 @@ void SpectrairEngine::runLowBandAnalysis (int numChannels, bool keyed, double dr
         if (measure)
             for (int c = 0; c < numChannels; ++c)
             {
+                if (! roles[(std::size_t) c].processed)
+                    continue;
                 transform (lowRing[(std::size_t) c]);
                 for (std::size_t k = 0; k < spectrumPower.size(); ++k)
                     spectrumPower[k] += std::norm (lowSpectrum[k]);
@@ -829,7 +991,8 @@ void SpectrairEngine::runLowBandAnalysis (int numChannels, bool keyed, double dr
     }
     else
         for (int c = 0; c < numChannels; ++c)
-            accumulate (lowRing[(std::size_t) c], measure);
+            if (roles[(std::size_t) c].processed)
+                accumulate (lowRing[(std::size_t) c], measure);
     if (measure)
         songSpectrum.add (spectrumPower.data());
     analyzerLow.analyse (lowPower.data(), detail, persistTau, settings.eventPersistence, melodic, voiceShare);
@@ -918,6 +1081,8 @@ void SpectrairEngine::primeKnown (int numChannels) noexcept
     }
     for (int c = 0; c < numChannels; ++c)
     {
+        if (! roles[(std::size_t) c].processed)
+            continue;
         auto& r = appliedReduction[(std::size_t) c];
         smoothReduction[(std::size_t) c].prime (overlay.data());
         std::copy_n (smoothReduction[(std::size_t) c].current(), r.size(), r.begin());
@@ -935,6 +1100,8 @@ void SpectrairEngine::analyseMoment (int numChannels) noexcept
     std::fill (fastPower.begin(), fastPower.end(), 0.0f);
     for (int c = 0; c < (keyed ? 1 : numChannels); ++c)
     {
+        if (! keyed && ! roles[(std::size_t) c].processed)
+            continue;
         const auto& ring = lowRing[keyed ? (std::size_t) kMaxChannels : (std::size_t) c];
         int at = lowRingPos - n;
         if (at < 0) at += size;
@@ -1231,7 +1398,8 @@ void SpectrairEngine::process (float* const* io, int numChannels, int numSamples
                     restoredOut[c] = restored[(std::size_t) c].data();
                 }
                 if (exciterRunning)
-                    exciter.process (in, harmonicsOut, numChannels, run);
+                    for (int first = 0; first < numChannels; first += 2)
+                        exciters[(std::size_t) (first / 2)].process (in + first, harmonicsOut + first, std::min (2, numChannels - first), run);
                 if (restoring)
                     restorer.process (in, restoredOut, numChannels, run);
             }
@@ -1302,8 +1470,9 @@ void SpectrairEngine::process (float* const* io, int numChannels, int numSamples
                 double eWet = 0.0;
                 for (int c = 0; c < numChannels; ++c)
                 {
-                    const double kw = kWet[(std::size_t) c].process (ch[c][i]);
-                    eWet += kw * kw;
+                    const auto& role = roles[(std::size_t) c];
+                    const double kw = kWet[(std::size_t) c].process (role.processed ? ch[c][i] : dryS[c]);
+                    eWet += (role.processed ? role.loudnessWeight : 0.0) * (kw * kw);
                 }
                 if (matchWarmup > 0)
                     --matchWarmup;
@@ -1317,7 +1486,7 @@ void SpectrairEngine::process (float* const* io, int numChannels, int numSamples
             gainMatchState = matchTarget + aGainMatchApply * (gainMatchState - matchTarget);
             for (int c = 0; c < numChannels; ++c)
             {
-                const float wet = ch[c][i];
+                const float wet = roles[(std::size_t) c].processed ? ch[c][i] : dryS[c]; // the LFE passes untouched
                 float y = wet;
                 if (output)
                     y = (float) (mix * gainMatchState * wet + (1.0 - mix) * dryS[c]);

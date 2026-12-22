@@ -7,6 +7,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
+#include <complex>
 #include <functional>
 #include <set>
 
@@ -454,4 +455,153 @@ TEST_CASE ("The display marks the resonance being cut and names its note", "[plu
     CHECK (ui::SpectrumDisplay::noteName (440.0f) == "A4");
     CHECK (ui::SpectrumDisplay::noteName (261.63f) == "C4");
     CHECK (ui::SpectrumDisplay::noteName (3000.0f) == "F#7 +23");
+}
+
+TEST_CASE ("Surround layouts up to 9.1.6, the roles of their channels, the LFE untouched", "[plugin][surround]")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    SpectrairProcessor p;
+    auto layout = p.getBusesLayout();
+    layout.inputBuses.getReference (1) = juce::AudioChannelSet::disabled();
+    for (const auto& set : { juce::AudioChannelSet::create5point1(), juce::AudioChannelSet::create7point1(),
+                             juce::AudioChannelSet::create7point1point4(), juce::AudioChannelSet::create9point1point6() })
+    {
+        layout.inputBuses.getReference (0) = set;
+        layout.outputBuses.getReference (0) = set;
+        INFO (set.getDescription());
+        CHECK (p.checkBusesLayoutSupported (layout));
+    }
+    layout.inputBuses.getReference (0) = juce::AudioChannelSet::ambisonic (1);
+    layout.outputBuses.getReference (0) = juce::AudioChannelSet::ambisonic (1);
+    CHECK_FALSE (p.checkBusesLayoutSupported (layout));
+
+    // 7.1.4: L R C LFE Lss Rss Lrs Rrs Ltf Rtf Ltr Rtr.
+    const auto set = juce::AudioChannelSet::create7point1point4();
+    ChannelRole roles[kMaxChannels];
+    REQUIRE (channelRoles (set, params::SurroundLink::Pairs, roles) == 12);
+    const int lfe = set.getChannelIndexForType (juce::AudioChannelSet::LFE);
+    CHECK_FALSE (roles[lfe].processed);
+    const int ls = set.getChannelIndexForType (juce::AudioChannelSet::leftSurroundSide), rs = set.getChannelIndexForType (juce::AudioChannelSet::rightSurroundSide);
+    CHECK (roles[ls].group == roles[rs].group);
+    CHECK (roles[ls].loudnessWeight == 1.41);
+    const int c = set.getChannelIndexForType (juce::AudioChannelSet::centre), l = set.getChannelIndexForType (juce::AudioChannelSet::left);
+    CHECK (roles[c].group != roles[l].group);
+    std::set<int> pairGroups;
+    for (int i = 0; i < 12; ++i)
+        if (roles[i].processed)
+            pairGroups.insert (roles[i].group);
+    CHECK (pairGroups.size() == 6); // five pairs and the centre
+    REQUIRE (channelRoles (set, params::SurroundLink::Each, roles) == 12);
+    pairGroups.clear();
+    for (int i = 0; i < 12; ++i)
+        if (roles[i].processed)
+            pairGroups.insert (roles[i].group);
+    CHECK (pairGroups.size() == 11);
+
+    // Processing: the LFE is the input delayed by the latency, a pair fed the same signal stays identical.
+    layout.inputBuses.getReference (0) = set;
+    layout.outputBuses.getReference (0) = set;
+    REQUIRE (p.setBusesLayout (layout));
+    p.prepareToPlay (48000.0, 480);
+    const int latency = p.getLatencySamples();
+    std::vector<float> lfeIn, lfeOut, left, right;
+    juce::MidiBuffer midi;
+    for (int n = 0; n < 200; ++n)
+    {
+        auto b = noise (12, 480, n);
+        for (int i = 0; i < 480; ++i)
+            b.setSample (set.getChannelIndexForType (juce::AudioChannelSet::right), i, b.getSample (l, i));
+        lfeIn.insert (lfeIn.end(), b.getReadPointer (lfe), b.getReadPointer (lfe) + 480);
+        p.processBlock (b, midi);
+        lfeOut.insert (lfeOut.end(), b.getReadPointer (lfe), b.getReadPointer (lfe) + 480);
+        left.insert (left.end(), b.getReadPointer (l), b.getReadPointer (l) + 480);
+        right.insert (right.end(), b.getReadPointer (set.getChannelIndexForType (juce::AudioChannelSet::right)),
+                      b.getReadPointer (set.getChannelIndexForType (juce::AudioChannelSet::right)) + 480);
+    }
+    for (std::size_t i = 0; i + (std::size_t) latency < lfeIn.size(); ++i)
+        REQUIRE (lfeOut[i + (std::size_t) latency] == lfeIn[i]);
+    CHECK (left == right);
+}
+
+TEST_CASE ("Instances that talk: a background in the group of a lead makes room for it, other groups do not", "[plugin][link]")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    LinkBoard::shared().clearForTests();
+    // On the heap, as a host creates them (four processors do not fit on the test thread's stack).
+    auto leadOwner = std::make_unique<SpectrairProcessor>(), bedOwner = std::make_unique<SpectrairProcessor>(),
+         strangerOwner = std::make_unique<SpectrairProcessor>(), plainOwner = std::make_unique<SpectrairProcessor>();
+    auto& lead = *leadOwner;
+    auto& bed = *bedOwner;
+    auto& stranger = *strangerOwner;
+    auto& plain = *plainOwner;
+    for (auto* q : { &lead, &bed, &stranger, &plain })
+    {
+        q->setPlayConfigDetails (1, 1, 48000.0, 480);
+        q->prepareToPlay (48000.0, 480);
+    }
+    // The board slots were taken by the constructors (cleared above only for what earlier tests left).
+    REQUIRE (lead.linkSlot() >= 0);
+    setParam (lead, params::id::linkGroup, 1.0f);       // A
+    setParam (lead, params::id::linkRole, 0.0f);        // Lead
+    setParam (bed, params::id::linkGroup, 1.0f);
+    setParam (bed, params::id::linkRole, 2.0f);         // Background
+    setParam (bed, params::id::makeRoom, 1.0f);
+    setParam (stranger, params::id::linkGroup, 2.0f);   // B
+    setParam (stranger, params::id::linkRole, 2.0f);
+    setParam (stranger, params::id::makeRoom, 1.0f);
+    // The lead: 40 partials between 1 and 3 kHz in syllables of 300 ms (a crude voice, band-limited by construction),
+    // about as dense as the bed in its band. The bed: white noise.
+    const int total = 300 * 480;
+    std::vector<float> voice ((std::size_t) total, 0.0f);
+    juce::Random r (5);
+    for (int k = 0; k < 40; ++k)
+    {
+        const double f = 1000.0 + 2000.0 * r.nextDouble(), phase = juce::MathConstants<double>::twoPi * r.nextDouble();
+        for (int i = 0; i < total; ++i)
+            voice[(std::size_t) i] += (float) (0.15 / 40.0 * std::sin (juce::MathConstants<double>::twoPi * f * i / 48000.0 + phase));
+    }
+    for (int i = 0; i < total; ++i)
+    {
+        const int t = i % 24000;
+        voice[(std::size_t) i] *= (float) (t < 14400 ? juce::jmin (1.0, t / 480.0, (14400 - t) / 480.0) : 0.0);
+    }
+    auto energyAt = [] (const std::vector<float>& x, double hz) { // DFT power over the last second, +-100 Hz
+        const int n = 48000, start = (int) x.size() - n;
+        double e = 0.0;
+        for (double f = hz - 100.0; f <= hz + 100.0; f += 25.0)
+        {
+            std::complex<double> acc;
+            for (int i = 0; i < n; ++i)
+                acc += (double) x[(std::size_t) (start + i)] * std::polar (1.0, -juce::MathConstants<double>::twoPi * f * i / 48000.0);
+            e += std::norm (acc);
+        }
+        return 10.0 * std::log10 (e + 1.0e-30);
+    };
+    std::vector<float> withRoom, without, strangerOut;
+    juce::MidiBuffer midi;
+    for (int n = 0; n < 300; ++n)
+    {
+        juce::AudioBuffer<float> v (1, 480), w (1, 480);
+        for (int i = 0; i < 480; ++i)
+        {
+            v.setSample (0, i, voice[(std::size_t) (n * 480 + i)]);
+            w.setSample (0, i, 0.1f * (r.nextFloat() * 2.0f - 1.0f));
+        }
+        juce::AudioBuffer<float> w2 (w), w3 (w);
+        lead.processBlock (v, midi);
+        bed.processBlock (w, midi);
+        plain.processBlock (w2, midi);
+        stranger.processBlock (w3, midi);
+        withRoom.insert (withRoom.end(), w.getReadPointer (0), w.getReadPointer (0) + 480);
+        without.insert (without.end(), w2.getReadPointer (0), w2.getReadPointer (0) + 480);
+        strangerOut.insert (strangerOut.end(), w3.getReadPointer (0), w3.getReadPointer (0) + 480);
+    }
+    CHECK (bed.getMeters().linkHeard.load() == 1);
+    CHECK (stranger.getMeters().linkHeard.load() == 0);
+    const double dip = energyAt (withRoom, 1800.0) - energyAt (without, 1800.0);
+    const double high = energyAt (withRoom, 12000.0) - energyAt (without, 12000.0);
+    INFO ("room at 1.8 kHz " << dip << " dB, at 12 kHz " << high << " dB");
+    CHECK (dip < -1.5);
+    CHECK (high > -0.5);
+    CHECK (strangerOut == without);
 }

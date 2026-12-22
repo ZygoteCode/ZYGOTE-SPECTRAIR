@@ -69,7 +69,19 @@ namespace id
     inline constexpr const char* useSong = "useSong";
     inline constexpr const char* matchAmount = "matchAmount";
     inline constexpr const char* matchRange = "matchRange";
+    // v0.4 (session: neither presets nor A/B change them)
+    inline constexpr const char* surroundLink = "surroundLink";
+    inline constexpr const char* linkGroup = "linkGroup";
+    inline constexpr const char* linkRole = "linkRole";
+    inline constexpr const char* makeRoom = "makeRoom";
 } // namespace id
+
+/** Surround Link: how the channels of a layout with more than two share their analysis. */
+enum class SurroundLink { All = 0, Pairs, Each };
+/** Instances that talk: a group (0 = none, 1..8 = A..H) and a role in it. Leads are made room for, Supports make room
+    for the Leads and are made room for by the Backgrounds, Backgrounds make room for both. */
+enum class LinkRole { Lead = 0, Support, Background };
+inline constexpr int kLinkGroups = 8;
 
 /** Parameters of the six user bands: "band1On", "band1Hz", "band1Sens", "band1Depth", "band1Width", "band1Attack",
     "band1Release", ... band is 0-based. */
@@ -100,6 +112,10 @@ public:
     [[nodiscard]] bool useSong() const noexcept;
     [[nodiscard]] double matchAmount() const noexcept;
     [[nodiscard]] double matchRange() const noexcept;
+    [[nodiscard]] SurroundLink surroundLink() const noexcept;
+    [[nodiscard]] int linkGroup() const noexcept;           // 0: off
+    [[nodiscard]] LinkRole linkRole() const noexcept;
+    [[nodiscard]] double makeRoom() const noexcept;         // 0..1
 
 private:
     std::atomic<float>* p (const char* pid) const;
@@ -109,7 +125,7 @@ private:
         * transientProtection, * sibilanceProtection, * amount, * mode, * qualityP, * stereoMode, * link, * scMode, * scAmount,
         * scHp, * scLp, * mix, * output, * gainMatch, * monitor, * drive, * bypass, * maxCutTilt, * audible, * timbre, * restore,
         * restoreAuto, * restoreHz, * adaptiveLink, * msDepth, * msAir, * listenBand, * limiterP, * limiterCeiling, * useSongP,
-        * matchAmountP, * matchRangeP;
+        * matchAmountP, * matchRangeP, * surroundLinkP, * linkGroupP, * linkRoleP, * makeRoomP;
     std::atomic<float>* bands[kNumBands][7];
 };
 } // namespace spectrair::params

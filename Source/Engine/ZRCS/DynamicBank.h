@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Engine/Channels.h"
+
 #include <array>
 #include <vector>
 
@@ -35,8 +37,8 @@ public:
     /** New curves of one channel, dB >= 0 per bin. The gains arrive there after `hop` more samples (at once with
         jump, for a start: no signal has passed yet). realisedCut receives what the bells do at the bins. */
     void update (int channel, const float* cutDb, const float* liftDb, float* realisedCutDb, bool jump = false) noexcept;
-    /** Channel 1 gets what channel 0 has (linked channels). */
-    void copyUpdate() noexcept;
+    /** Channel `to` gets what channel 0 has (linked channels). */
+    void copyUpdate (int to = 1) noexcept;
 
     /** in -> out; cutOnly (may be nullptr) receives the signal after the bells and before the air. No aliasing
         between in and the outputs. */
@@ -46,23 +48,34 @@ public:
 
 private:
     struct Slot { double hz = 1000.0, q = 1.0, depth = 0.0; bool used = false; }; // the fit
-    struct Section                                                              // one filter, both channels
+    using PerChannel = std::array<double, kMaxChannels>;
+    static constexpr PerChannel ones() noexcept { PerChannel v {}; for (auto& x : v) x = 1.0; return v; }
+    struct Section                                                              // one filter, every channel
     {
-        double g[2] {}, iq[2] { 1.0, 1.0 }, a[2] { 1.0, 1.0 };                  // now
-        double gTo[2] {}, iqTo[2] { 1.0, 1.0 }, aTo[2] { 1.0, 1.0 };            // at the end of the ramp
-        double dg[2] {}, diq[2] {}, da[2] {};                                   // per sample
-        double s1[2] {}, s2[2] {};
-        [[nodiscard]] bool idle() const noexcept { return a[0] == 1.0 && a[1] == 1.0 && aTo[0] == 1.0 && aTo[1] == 1.0; }
+        PerChannel g {}, iq = ones(), a = ones();                               // now
+        PerChannel gTo {}, iqTo = ones(), aTo = ones();                         // at the end of the ramp
+        PerChannel dg {}, diq {}, da {};                                        // per sample
+        PerChannel s1 {}, s2 {};
+        [[nodiscard]] bool idle() const noexcept
+        {
+            for (int c = 0; c < kMaxChannels; ++c)
+                if (a[(std::size_t) c] != 1.0 || aTo[(std::size_t) c] != 1.0)
+                    return false;
+            return true;
+        }
     };
     template <typename Function> void overBell (double hz, double q, double depth, Function&& f) const noexcept;
     void aim (Section& s, int channel, double hz, double q, double gainDb) noexcept;
+    /** Channels are filtered two at a time, side by side in SIMD lanes. */
     void runBell (Section& s, float* const* io, int numChannels, int n) noexcept;
+    void runBellPair (Section& s, float* const* io, int numChannels, int n, int first) noexcept;
     void runShelf (float* const* io, int numChannels, int n) noexcept;
+    void runShelfPair (float* const* io, int numChannels, int n, int first) noexcept;
 
     int bins = 0, hop = 512, left = 0; // left: samples until the ramps arrive
     double fs = 48000.0, df = 23.4375;
     std::vector<float> warp, residual; // tan(pi f / fs) per bin; what is left of the curve during the fit
-    std::array<std::array<Slot, kBells>, 2> slots {};
+    std::array<std::array<Slot, kBells>, kMaxChannels> slots {};
     std::array<Section, kBells> bells {};
     Section midAir {}, highAir {};
 };

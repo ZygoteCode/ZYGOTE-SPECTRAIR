@@ -64,7 +64,7 @@ private:
     {
         double g = 0.0, iq = 1.0, a = 1.0, aTo = 1.0, da = 0.0; // a = 10^(dB/40)
         double a1 = 1.0, a2 = 0.0, a3 = 0.0, mix = 0.0;
-        double s1[2] {}, s2[2] {};
+        double s1[16] {}, s2[16] {}; // per channel (up to 9.1.6)
     };
     void coefficients (Bell& b) noexcept;
     void advance() noexcept; // one update step of the ramps

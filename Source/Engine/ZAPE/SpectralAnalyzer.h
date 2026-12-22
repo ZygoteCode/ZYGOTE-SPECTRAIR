@@ -105,6 +105,8 @@ public:
     [[nodiscard]] const float* presence() const noexcept { return presenceValue.data(); }
     /** Mean level of the 1-ERB neighbourhood of a bin, dBFS per Hz: comparable between analysers of any size. */
     [[nodiscard]] double regionDbFs (int k) const noexcept { return regionDb[(std::size_t) k] + densityDb; }
+    /** Offset from levelDb() / floorDb() to dBFS per Hz. */
+    [[nodiscard]] double densityOffsetDb() const noexcept { return densityDb; }
     /** Offset that converts levelDb() to dBFS of an equivalent full-scale sine (dB). */
     [[nodiscard]] double fullScaleDb() const noexcept { return fullScale; }
     [[nodiscard]] double transient() const noexcept { return transientValue; }

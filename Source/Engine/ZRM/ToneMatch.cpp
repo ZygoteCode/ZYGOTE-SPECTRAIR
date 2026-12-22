@@ -4,6 +4,7 @@
 #include "DSP/Psychoacoustics/ErbScale.h"
 
 #include <algorithm>
+#include <iterator>
 
 namespace spectrair
 {
@@ -216,7 +217,8 @@ void ToneMatchEq::reset() noexcept
     {
         b.a = b.aTo;
         b.da = 0.0;
-        b.s1[0] = b.s1[1] = b.s2[0] = b.s2[1] = 0.0;
+        std::fill (std::begin (b.s1), std::end (b.s1), 0.0);
+        std::fill (std::begin (b.s2), std::end (b.s2), 0.0);
         coefficients (b);
     }
     gain = gainTo;
@@ -259,7 +261,10 @@ void ToneMatchEq::setTarget (const ToneMatchCurve& curve, double rampSeconds) no
     running = left > 0 || gain != 1.0 || std::any_of (bells.begin(), bells.end(), [] (const Bell& b) { return b.a != 1.0; });
     if (running && ! wasRunning)
         for (auto& b : bells) // nothing passed through them for a while
-            b.s1[0] = b.s1[1] = b.s2[0] = b.s2[1] = 0.0;
+        {
+            std::fill (std::begin (b.s1), std::end (b.s1), 0.0);
+            std::fill (std::begin (b.s2), std::end (b.s2), 0.0);
+        }
 }
 
 void ToneMatchEq::advance() noexcept
@@ -286,7 +291,7 @@ void ToneMatchEq::process (float* const* io, int numChannels, int numSamples) no
 {
     if (! running)
         return;
-    numChannels = std::min (numChannels, 2);
+    numChannels = std::min (numChannels, (int) std::size (bells[0].s1));
     for (int done = 0; done < numSamples;)
     {
         if (phase == 0)
