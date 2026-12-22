@@ -9,6 +9,7 @@
 
 #include <complex>
 #include <functional>
+#include <memory>
 #include <set>
 
 using namespace spectrair;
@@ -67,8 +68,9 @@ void processResonantTone (SpectrairProcessor& p, double seconds, double fs = 480
 TEST_CASE ("The processor exposes every parameter with sensible defaults", "[plugin]")
 {
     juce::ScopedJuceInitialiser_GUI juce;
-    SpectrairProcessor p;
-    CHECK (p.getParameters().size() == 94); // 37 of v0.1, 12 of v0.2, 6 bands of 7, 3 of v0.3
+    auto pOwner = std::make_unique<SpectrairProcessor>(); // on the heap, as hosts create them
+    auto& p = *pOwner;
+    CHECK (p.getParameters().size() == 100); // 37 of v0.1, 12 of v0.2, 6 bands of 7, 3 of v0.3, 6 of v0.4
     CHECK (p.getBypassParameter() != nullptr);
     std::set<juce::String> ids;
     for (auto* param : p.getParameters())
@@ -86,7 +88,8 @@ TEST_CASE ("Reported latency matches the engine in every quality mode", "[plugin
     const int q = GENERATE (0, 1, 2, 3, 4, 5);
     const double fs = GENERATE (44100.0, 48000.0, 96000.0);
     juce::ScopedJuceInitialiser_GUI juce;
-    SpectrairProcessor p;
+    auto pOwner = std::make_unique<SpectrairProcessor>(); // on the heap, as hosts create them
+    auto& p = *pOwner;
     setParam (p, params::id::quality, (float) q);
     p.setPlayConfigDetails (2, 2, fs, 512);
     p.prepareToPlay (fs, 512);
@@ -96,7 +99,8 @@ TEST_CASE ("Reported latency matches the engine in every quality mode", "[plugin
 TEST_CASE ("Bypass outputs the input delayed by the reported latency", "[plugin][bypass]")
 {
     juce::ScopedJuceInitialiser_GUI juce;
-    SpectrairProcessor p;
+    auto pOwner = std::make_unique<SpectrairProcessor>(); // on the heap, as hosts create them
+    auto& p = *pOwner;
     p.setPlayConfigDetails (2, 2, 48000.0, 480);
     p.prepareToPlay (48000.0, 480);
     setParam (p, params::id::depth, 1.0f);
@@ -119,7 +123,8 @@ TEST_CASE ("Bypass outputs the input delayed by the reported latency", "[plugin]
         REQUIRE (std::abs (out.getSample (0, i) - input.getSample (0, i - lat)) < 1.0e-6f);
 
     // Host bypass keeps the latency too.
-    SpectrairProcessor h;
+    auto hOwner = std::make_unique<SpectrairProcessor>(); // on the heap, as hosts create them
+    auto& h = *hOwner;
     h.setPlayConfigDetails (2, 2, 48000.0, 480);
     h.prepareToPlay (48000.0, 480);
     juce::AudioBuffer<float> hb (2, 4800);
@@ -133,13 +138,15 @@ TEST_CASE ("Bypass outputs the input delayed by the reported latency", "[plugin]
 TEST_CASE ("State survives a save / load cycle and missing parameters take their defaults", "[plugin][state]")
 {
     juce::ScopedJuceInitialiser_GUI juce;
-    SpectrairProcessor a;
+    auto aOwner = std::make_unique<SpectrairProcessor>(); // on the heap, as hosts create them
+    auto& a = *aOwner;
     setParam (a, params::id::depth, 0.8f);
     setParam (a, params::id::highHz, 9000.0f);
     setParam (a, params::id::mode, 5.0f);
     juce::MemoryBlock blob;
     a.getStateInformation (blob);
-    SpectrairProcessor b;
+    auto bOwner = std::make_unique<SpectrairProcessor>(); // on the heap, as hosts create them
+    auto& b = *bOwner;
     setParam (b, params::id::sensitivity, 0.9f); // must return to the default when the session lacks it? (it is present)
     b.setStateInformation (blob.getData(), (int) blob.getSize());
     auto value = [] (SpectrairProcessor& p, const char* pid) { auto* q = p.getValueTreeState().getParameter (pid); return q->convertFrom0to1 (q->getValue()); };
@@ -159,7 +166,8 @@ TEST_CASE ("State survives a save / load cycle and missing parameters take their
         }
     juce::MemoryBlock older;
     juce::AudioProcessor::copyXmlToBinary (*xml, older);
-    SpectrairProcessor c;
+    auto cOwner = std::make_unique<SpectrairProcessor>(); // on the heap, as hosts create them
+    auto& c = *cOwner;
     setParam (c, params::id::depth, 0.9f);
     c.setStateInformation (older.getData(), (int) older.getSize());
     CHECK (std::abs (value (c, params::id::depth) - 0.5f) < 1.0e-3f);
@@ -168,7 +176,8 @@ TEST_CASE ("State survives a save / load cycle and missing parameters take their
 TEST_CASE ("Main and sidechain bus layouts", "[plugin][buses]")
 {
     juce::ScopedJuceInitialiser_GUI juce;
-    SpectrairProcessor p;
+    auto pOwner = std::make_unique<SpectrairProcessor>(); // on the heap, as hosts create them
+    auto& p = *pOwner;
     auto layout = p.getBusesLayout();
     layout.inputBuses.getReference (0) = juce::AudioChannelSet::mono();
     layout.outputBuses.getReference (0) = juce::AudioChannelSet::mono();
@@ -186,7 +195,8 @@ TEST_CASE ("Main and sidechain bus layouts", "[plugin][buses]")
 TEST_CASE ("Every factory preset is valid, loads and processes audio safely", "[plugin][presets]")
 {
     juce::ScopedJuceInitialiser_GUI juce;
-    SpectrairProcessor p;
+    auto pOwner = std::make_unique<SpectrairProcessor>(); // on the heap, as hosts create them
+    auto& p = *pOwner;
     p.setPlayConfigDetails (2, 2, 48000.0, 512);
     p.prepareToPlay (48000.0, 512);
     auto& manager = p.getPresetManager();
@@ -226,7 +236,8 @@ TEST_CASE ("Every factory preset is valid, loads and processes audio safely", "[
 TEST_CASE ("The true-peak limiter changes the reported latency, the soft clipper does not", "[plugin][limiter]")
 {
     juce::ScopedJuceInitialiser_GUI juce;
-    SpectrairProcessor p;
+    auto pOwner = std::make_unique<SpectrairProcessor>(); // on the heap, as hosts create them
+    auto& p = *pOwner;
     p.setPlayConfigDetails (2, 2, 48000.0, 512);
     p.prepareToPlay (48000.0, 512);
     const int normal = p.getLatencySamples();
@@ -244,7 +255,8 @@ TEST_CASE ("The true-peak limiter changes the reported latency, the soft clipper
 TEST_CASE ("A/B slots keep both settings and the morph blends between them", "[plugin][ab]")
 {
     juce::ScopedJuceInitialiser_GUI juce;
-    SpectrairProcessor p;
+    auto pOwner = std::make_unique<SpectrairProcessor>(); // on the heap, as hosts create them
+    auto& p = *pOwner;
     auto& slots = p.getSlots();
     CHECK_FALSE (slots.isReady());
     setParam (p, params::id::depth, 0.2f);
@@ -276,7 +288,8 @@ TEST_CASE ("A/B slots keep both settings and the morph blends between them", "[p
 TEST_CASE ("The preset browser searches, auditions, compares and goes back", "[plugin][presets][browser]")
 {
     juce::ScopedJuceInitialiser_GUI juce;
-    SpectrairProcessor p;
+    auto pOwner = std::make_unique<SpectrairProcessor>(); // on the heap, as hosts create them
+    auto& p = *pOwner;
     auto& manager = p.getPresetManager();
     const auto& all = manager.getPresets();
     REQUIRE (all.size() >= 250);
@@ -313,7 +326,8 @@ TEST_CASE ("The preset browser searches, auditions, compares and goes back", "[p
 TEST_CASE ("Learn tries settings on the captured audio and applies a proposal as one undo step", "[plugin][learn]")
 {
     juce::ScopedJuceInitialiser_GUI juce;
-    SpectrairProcessor p;
+    auto pOwner = std::make_unique<SpectrairProcessor>(); // on the heap, as hosts create them
+    auto& p = *pOwner;
     p.setPlayConfigDetails (2, 2, 48000.0, 480);
     p.prepareToPlay (48000.0, 480);
     p.startLearn (3.0);
@@ -338,7 +352,8 @@ TEST_CASE ("Learn tries settings on the captured audio and applies a proposal as
 TEST_CASE ("The song profile and the reference live in the session, not in presets or A/B", "[plugin][song]")
 {
     juce::ScopedJuceInitialiser_GUI juce;
-    SpectrairProcessor a;
+    auto aOwner = std::make_unique<SpectrairProcessor>(); // on the heap, as hosts create them
+    auto& a = *aOwner;
     a.setPlayConfigDetails (2, 2, 48000.0, 480);
     a.prepareToPlay (48000.0, 480);
     a.startSongLearning();
@@ -357,7 +372,8 @@ TEST_CASE ("The song profile and the reference live in the session, not in prese
 
     juce::MemoryBlock blob;
     a.getStateInformation (blob);
-    SpectrairProcessor b;
+    auto bOwner = std::make_unique<SpectrairProcessor>(); // on the heap, as hosts create them
+    auto& b = *bOwner;
     b.setStateInformation (blob.getData(), (int) blob.getSize());
     CHECK (std::abs (b.songProfile().seconds - a.songProfile().seconds) < 0.01);
     CHECK (b.songProfile().parts[SongProfile::Linked].narrow == a.songProfile().parts[SongProfile::Linked].narrow);
@@ -372,7 +388,8 @@ TEST_CASE ("The song profile and the reference live in the session, not in prese
 TEST_CASE ("With a song profile in use every playback gives the same output", "[plugin][song]")
 {
     juce::ScopedJuceInitialiser_GUI juce;
-    SpectrairProcessor p;
+    auto pOwner = std::make_unique<SpectrairProcessor>(); // on the heap, as hosts create them
+    auto& p = *pOwner;
     p.setPlayConfigDetails (2, 2, 48000.0, 480);
     p.prepareToPlay (48000.0, 480);
     p.startSongLearning();
@@ -413,7 +430,8 @@ TEST_CASE ("With a song profile in use every playback gives the same output", "[
 TEST_CASE ("A/B survives closing the window", "[plugin][ab]")
 {
     juce::ScopedJuceInitialiser_GUI juce;
-    SpectrairProcessor p;
+    auto pOwner = std::make_unique<SpectrairProcessor>(); // on the heap, as hosts create them
+    auto& p = *pOwner;
     setParam (p, params::id::depth, 0.2f);
     auto abButton = [] (juce::Component& editor) -> juce::Button* {
         std::function<juce::Button* (juce::Component&)> find = [&] (juce::Component& c) -> juce::Button* {
@@ -442,7 +460,8 @@ TEST_CASE ("A/B survives closing the window", "[plugin][ab]")
 TEST_CASE ("The display marks the resonance being cut and names its note", "[plugin][display]")
 {
     juce::ScopedJuceInitialiser_GUI juce;
-    SpectrairProcessor p;
+    auto pOwner = std::make_unique<SpectrairProcessor>(); // on the heap, as hosts create them
+    auto& p = *pOwner;
     p.setPlayConfigDetails (2, 2, 48000.0, 480);
     p.prepareToPlay (48000.0, 480);
     processResonantTone (p, 2.5);
@@ -460,7 +479,8 @@ TEST_CASE ("The display marks the resonance being cut and names its note", "[plu
 TEST_CASE ("Surround layouts up to 9.1.6, the roles of their channels, the LFE untouched", "[plugin][surround]")
 {
     juce::ScopedJuceInitialiser_GUI juce;
-    SpectrairProcessor p;
+    auto pOwner = std::make_unique<SpectrairProcessor>(); // on the heap, as hosts create them
+    auto& p = *pOwner;
     auto layout = p.getBusesLayout();
     layout.inputBuses.getReference (1) = juce::AudioChannelSet::disabled();
     for (const auto& set : { juce::AudioChannelSet::create5point1(), juce::AudioChannelSet::create7point1(),
@@ -604,4 +624,28 @@ TEST_CASE ("Instances that talk: a background in the group of a lead makes room 
     CHECK (dip < -1.5);
     CHECK (high > -0.5);
     CHECK (strangerOut == without);
+}
+
+TEST_CASE ("The learned voice detector is on in new instances and off in sessions of v0.3", "[plugin][state][learned]")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    auto freshOwner = std::make_unique<SpectrairProcessor>();
+    CHECK (getParam (*freshOwner, params::id::learnedVoice) > 0.5f);
+    // A session saved without the parameter (as v0.3 did) keeps the sound it had.
+    juce::MemoryBlock blob;
+    freshOwner->getStateInformation (blob);
+    auto xml = juce::AudioProcessor::getXmlFromBinary (blob.getData(), (int) blob.getSize());
+    REQUIRE (xml != nullptr);
+    for (auto* child = xml->getFirstChildElement(); child != nullptr;)
+    {
+        auto* next = child->getNextElement();
+        if (child->getStringAttribute ("id") == params::id::learnedVoice)
+            xml->removeChildElement (child, true);
+        child = next;
+    }
+    juce::MemoryBlock old;
+    juce::AudioProcessor::copyXmlToBinary (*xml, old);
+    auto loadedOwner = std::make_unique<SpectrairProcessor>();
+    loadedOwner->setStateInformation (old.getData(), (int) old.getSize());
+    CHECK (getParam (*loadedOwner, params::id::learnedVoice) < 0.5f);
 }

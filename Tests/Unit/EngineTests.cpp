@@ -61,15 +61,19 @@ TEST_CASE ("Engine with no processing is a pure delay of its reported latency", 
     const int lat = e.latencySamples();
     int order = 0, overlap = 0;
     SpectrairEngine::qualityGeometry ((QualityMode) q, fs, order, overlap);
-    REQUIRE (lat == (q == 5 ? 0 : (1 << order) - 1 + (q >= 2 ? 69 : 37))); // STFT + long or short filters of the generator
+    // STFT + long or short filters of the generator; Low Latency keeps the latency of its old 256-point STFT (v0.4: the
+    // filters of Zero Latency with the audio that much behind the analysis).
+    const int rateSteps = fs > 50000.0 ? 1 : 0;
+    const int expected = q == 5 ? 0 : q == 1 ? (1 << (8 + rateSteps)) - 1 + 37 : (1 << order) - 1 + (q >= 2 ? 69 : 37);
+    REQUIRE (lat == expected);
     REQUIRE (lat == SpectrairEngine::latencyFor ((QualityMode) q, fs));
     double maxErr = 0.0;
     for (int i = lat; i < (int) x.size(); ++i)
         maxErr = std::max (maxErr, (double) std::abs (y[0][(std::size_t) i] - x[(std::size_t) (i - lat)]));
     INFO ("fs " << fs << ", quality " << q << ", latency " << lat << ", max error " << maxErr);
     REQUIRE (maxErr < 3.0e-5);
-    if (q == 5)
-        REQUIRE (maxErr == 0.0); // nothing to do: every sample passes untouched
+    if (q == 5 || q == 1)
+        REQUIRE (maxErr == 0.0); // nothing to do: every sample passes untouched (delayed in Low Latency)
 }
 
 TEST_CASE ("A resonance on a harmonic tone is reduced and the other harmonics are left alone", "[engine][resonance]")

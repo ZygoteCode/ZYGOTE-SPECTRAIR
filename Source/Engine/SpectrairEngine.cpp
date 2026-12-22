@@ -164,6 +164,11 @@ void SpectrairEngine::prepare (double sampleRate, int maxBlockSize, int numChann
     songLearning = songApplied = false; // the averages belong to the old analysis; a loaded profile fits any
     preparedOwn = std::max (2, maxChannels); // one per channel (stereo, Link below 100 %) or per group (surround)
     deEssShape.assign ((std::size_t) n, 0.0f);
+    tonal.prepare (n);
+    tonalRunning = false;
+    learned.prepare (analyzerLinked, analyzerLow);
+    learnedInput.assign ((std::size_t) (LearnedDetector::kBands * LearnedDetector::kFeatures), 0.0f);
+    learnedBand.assign ((std::size_t) LearnedDetector::kBands, 0.0f);
     deEssLowHz = deEssHighHz = -1.0;
     aDeEssRelease = onePoleCoefficient (0.015, fs / stft.hopSize());
     linkBinPosition.assign ((std::size_t) n, 0.0f);
@@ -320,6 +325,8 @@ void SpectrairEngine::reset() noexcept
     for (auto& f : scLp) f.reset();
     lambdaR = lambdaE = 1.0;
     deEssTarget = deEssLevel = 0.0;
+    tonal.reset();
+    tonalRunning = false;
     exciterGain = exciterGainTarget = 0.0;
     exciterPower = signalPower = 0.0;
     gainMatchState = 1.0;
@@ -550,6 +557,14 @@ void SpectrairEngine::processFrame (std::complex<float>* const* synthesis, int n
         return;
     }
 
+    // Tonal Focus: the masks follow every frame while the control is up (they start again from nothing when it comes up).
+    if (s.tonalFocus > 0.0)
+    {
+        if (! tonalRunning)
+            tonal.reset();
+        tonal.update (powerLinked.data());
+    }
+    tonalRunning = s.tonalFocus > 0.0;
     if (zeroLatency)
         analyseMoment (numChannels);
     if (analysisDue (numBins))
@@ -657,6 +672,19 @@ bool SpectrairEngine::smoothTargets (int numChannels, int numBins) noexcept
         const float* rSmooth = smoothReduction[(std::size_t) c].process (r, 400.0);
         const float* eSmooth = smoothEnhance[(std::size_t) c].process (e, 200.0);
         std::copy (rSmooth, rSmooth + numBins, r);
+        if (tonalRunning)
+        {
+            // Only the sustained part of each bin is cut: g_eff = 1 - m (1 - g), m = 1 - focus (1 - tonal share).
+            const float focus = (float) clamp01 (settings.tonalFocus);
+            const float* m = tonal.weights();
+            for (int k = 0; k < numBins; ++k)
+                if (r[k] > 0.0f)
+                {
+                    const float share = 1.0f - focus * (1.0f - m[k]);
+                    const float g = fastExp2 (-0.16609640f * r[k]); // 10^(-r/20)
+                    r[k] = -6.0205999f * std::log2 (std::max (1.0e-6f, 1.0f - share * (1.0f - g)));
+                }
+        }
         if (deEssLevel > 0.0)
         {
             const float d = (float) (deEssLevel * lambdaR) * overlayShare[(std::size_t) c];
@@ -792,6 +820,22 @@ void SpectrairEngine::analyseFrame (const std::complex<float>* const* spectra, i
             known = { knownReduction.data(), audibleMemory.data() };
         ResonanceControl::computeTargets (analyzerLinked, s, curves, linkedReduction.data(), now, protection, audible, confirmedFixed.data(), known);
         blendLowBand (linkedReduction.data());
+        if (s.learnedGate && LearnedDetector::available() && voiceShare > 0.0)
+        {
+            // On voices, the learned detector's probability p of an added resonance weighs the cuts of the rules:
+            // 0.85 (0.5 + p), as far as the source is a voice (it learned from voices only). On six singers and four
+            // readers never used for training or tuning this gives less change of the clean voice in every group and more
+            // catch in three of four (Research/Reports/VALIDATION_v0.4.md).
+            learned.features (analyzerLinked, analyzerLow, formants, voiceShare, linkedReduction.data(), learnedInput.data());
+            learned.predict (learnedInput.data(), learnedBand.data());
+            const float v = (float) clamp01 (voiceShare);
+            for (int b = 0; b < LearnedDetector::kBands; ++b)
+            {
+                const float factor = 1.0f + v * (0.85f * (0.5f + learnedBand[(std::size_t) b]) - 1.0f);
+                for (int k = learned.first (b); k < learned.last (b); ++k)
+                    linkedReduction[(std::size_t) k] *= factor;
+            }
+        }
         if (zeroLatency)
             for (int k = 0; k <= lowEndBin; ++k)
                 knownReduction[(std::size_t) k] = std::max (knownReduction[(std::size_t) k], lowBlend[(std::size_t) k] * lowKnownMapped[(std::size_t) k]);

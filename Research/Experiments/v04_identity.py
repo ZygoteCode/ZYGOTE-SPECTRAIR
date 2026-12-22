@@ -2,7 +2,8 @@
 
 For changes that must not change the sound (surround, instances that talk, speed-ups): the renderer of the previous
 release (SPECTRAIR_RENDER_OLD, e.g. built from the v0.3.0 tag) and the current one (SPECTRAIR_RENDER or the build)
-render the same cases, and the outputs are compared sample by sample. Prints the largest difference of each case;
+render the same cases, the current one with the learned voice detector off (new in v0.4), and the outputs are compared
+sample by sample. Prints the largest difference of each case;
 exit code 1 if any case differs by more than --tolerance (default 0: bit for bit).
 
 usage: v04_identity.py [--tolerance 0] [--only substring] [--list]
@@ -79,8 +80,9 @@ def one(case, mats, old: str, new: str) -> tuple[str, float, str]:
     outs = []
     for exe in (old, new):
         os.environ["SPECTRAIR_RENDER"] = exe   # read by zsp.render at call time (one process per case)
+        st = settings if exe == old else {"learned": 0, **settings}
         try:
-            outs.append(render(x, fs, settings, **kwargs).aligned())
+            outs.append(render(x, fs, st, **kwargs).aligned())
         except Exception as e:  # noqa: BLE001
             return name, float("inf"), f"error: {e}"
     a, b = outs

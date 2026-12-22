@@ -13,6 +13,7 @@ add_library(spectrair_dsp STATIC
     ../Engine/ZRM/ToneMatch.cpp
     ../Engine/ZLS/SettingsSearch.cpp
     ../Engine/ZLINK/LinkBoard.cpp
+    ../Engine/ZLD/LearnedDetector.cpp
     ../Engine/SessionData.cpp
     ../Engine/ZAPE/FormantTracker.cpp
     ../Engine/ZAPE/MaskingModel.cpp

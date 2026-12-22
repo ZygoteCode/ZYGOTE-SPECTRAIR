@@ -16,11 +16,13 @@
 #include "Engine/ZHRE/BandRestorer.h"
 #include "Engine/ZHRE/HarmonicExciter.h"
 #include "Engine/ZLINK/LinkBoard.h"
+#include "Engine/ZLD/LearnedDetector.h"
 #include "Engine/ZRM/SpectrumAverage.h"
 #include "Engine/ZRM/ToneMatch.h"
 #include "Engine/ZRCS/BandCurves.h"
 #include "Engine/ZRCS/DynamicBank.h"
 #include "Engine/ZTCE/GainSmoother.h"
+#include "Engine/ZTCE/TonalMask.h"
 
 #include <array>
 #include <atomic>
@@ -120,6 +122,10 @@ public:
         at once before anything has been processed since reset(). Applied to what is heard at the output (Output, Delta). */
     void setToneMatch (const ToneMatchCurve& curve) noexcept;
 
+    /** The inputs of the learned detector for the last analysed frame (research: Research/Experiments/v04_learned.py):
+        LearnedDetector::kBands x kFeatures values. */
+    void learnedFeatures (float* out) const noexcept { learned.features (analyzerLinked, analyzerLow, formants, voiceShare, targetReduction[0].data(), out); }
+
     /** Instances that talk (between two calls of process()): the combined spectrum of the instances this one makes room
         for, on LinkBoard's grid (dBFS per Hz), or nullptr when none is heard; amount 0..1 (Make Room). It works like the
         sidechain's Unmask rule, on the processed channels. */
@@ -217,6 +223,11 @@ private:
     // De-Ess: the broadband depth the last analysis asked for, the one applied now (instant attack, 25 ms release), and
     // its shape over the bins (band and Low / High Limit).
     double deEssTarget = 0.0, deEssLevel = 0.0, aDeEssRelease = 0.0, deEssLowHz = -1.0, deEssHighHz = -1.0;
+    // Tonal Focus: the share of each bin that is sustained content (from the linked spectrum), while it is asked for.
+    TonalMask tonal;
+    bool tonalRunning = false;
+    LearnedDetector learned;
+    std::vector<float> learnedInput, learnedBand;
     std::vector<float> deEssShape;
     // Zero Latency (and since v0.4 Low Latency): the bells follow the curves; the STFT only analyses. Low Latency delays
     // the audio that goes into the bells by its latency (bellDelay).

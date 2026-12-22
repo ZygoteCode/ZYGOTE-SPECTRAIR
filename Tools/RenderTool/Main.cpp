@@ -20,9 +20,11 @@
 
 #include "DSP/Core/DspInfo.h"
 #include "Engine/SpectrairEngine.h"
+#include "Engine/ZLD/LearnedDetector.h"
 #include "Engine/ZLS/SettingsSearch.h"
 #include "WavFile.h"
 
+#include <array>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -39,9 +41,16 @@ using namespace spectrair;
 
 namespace
 {
+/** --features: the inputs of the learned detector for the frame just analysed (LearnedDetector::features). */
+void appendFeatures (const SpectrairEngine& engine, std::vector<float>& rows)
+{
+    std::array<float, LearnedDetector::kBands * LearnedDetector::kFeatures> f {};
+    engine.learnedFeatures (f.data());
+    rows.insert (rows.end(), f.begin(), f.end());
+}
 struct Options
 {
-    std::string in, out, sc, telemetry, curves, probe, song, songDump, songLoad, reference, matchDump;
+    std::string in, out, sc, telemetry, curves, probe, song, songDump, songLoad, reference, matchDump, features;
     double probeHz = 0.0, matchAmount = 0.5, matchRange = 6.0, learnSeconds = 0.0;
     std::vector<std::pair<std::string, std::string>> sets;
     int block = 512;
@@ -68,6 +77,7 @@ bool parse (int argc, char** argv, Options& o)
         else if (a == "--sc") o.sc = next();
         else if (a == "--telemetry") o.telemetry = next();
         else if (a == "--curves") o.curves = next();
+        else if (a == "--features") o.features = next();
         else if (a == "--song") o.song = next();
         else if (a == "--song-dump") o.songDump = next();
         else if (a == "--song-load") o.songLoad = next();
@@ -137,6 +147,8 @@ bool apply (EngineSettings& s, const std::string& key, const std::string& value,
         { "formants", [] (EngineSettings& e, double x) { e.formantProtection = x > 0.5; } },
         { "fixed", [] (EngineSettings& e, double x) { e.fixedConfirmation = x > 0.5; } },
         { "audible", [] (EngineSettings& e, double x) { e.audibleOnly = x; } },
+        { "tonal", [] (EngineSettings& e, double x) { e.tonalFocus = x; } },
+        { "learned", [] (EngineSettings& e, double x) { e.learnedGate = x > 0.5; } },
         { "adaptivelink", [] (EngineSettings& e, double x) { e.adaptiveLink = x > 0.5; } },
         { "maxcuttilt", [] (EngineSettings& e, double x) { e.maxCutTiltDbPerOct = x; } },
         { "msdepth", [] (EngineSettings& e, double x) { e.msDepth = x; } },
@@ -348,6 +360,8 @@ int main (int argc, char** argv)
         out.channels[(std::size_t) c] = in.channels[(std::size_t) c];
 
     std::vector<float> telRows, curveRows, probeRows;
+
+    std::vector<float> featureRows; // --features: frames x (bands x features), see LearnedDetector
     const int nb = engine.numBins();
     long long lastFrame = 0;
     std::vector<float*> ptr ((std::size_t) nCh);
@@ -378,6 +392,8 @@ int main (int argc, char** argv)
                 curveRows.insert (curveRows.end(), engine.displayReductionDb(), engine.displayReductionDb() + nb);
                 curveRows.insert (curveRows.end(), engine.displayEnhanceDb(), engine.displayEnhanceDb() + nb);
             }
+            if (! o.features.empty())
+                appendFeatures (engine, featureRows);
             if (! o.probe.empty())
             {
                 // Analyser state at the probe frequency: the strongest value within +-2 bins.
@@ -398,6 +414,11 @@ int main (int argc, char** argv)
         }
     }
     if (! tools::writeWavFloat32 (o.out, out, error)) { std::fprintf (stderr, "%s\n", error.c_str()); return 1; }
+    if (! o.features.empty())
+    {
+        const int cols = (int) LearnedDetector::kBands * LearnedDetector::kFeatures;
+        if (! tools::writeNpyFloat32 (o.features, featureRows, (int) featureRows.size() / cols, cols, error)) { std::fprintf (stderr, "%s\n", error.c_str()); return 1; }
+    }
 
     if (! o.telemetry.empty())
     {

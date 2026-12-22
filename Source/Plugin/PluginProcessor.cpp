@@ -509,11 +509,12 @@ void SpectrairProcessor::setStateInformation (const void* data, int sizeInBytes)
     for (const auto& child : tree)
         present.add (child.getProperty ("id").toString());
     state.replaceState (tree);
-    // Parameters missing from the session (saved by an older version) start from their defaults.
+    // Parameters missing from the session (saved by an older version) start from their defaults, except the learned
+    // voice detector: a session of v0.3 keeps the sound it had (it can be switched on).
     for (auto* p : getParameters())
         if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*> (p))
             if (! present.contains (ranged->getParameterID()))
-                ranged->setValueNotifyingHost (ranged->getDefaultValue());
+                ranged->setValueNotifyingHost (ranged->getParameterID() == params::id::learnedVoice ? 0.0f : ranged->getDefaultValue());
     updateMatch (true);
 }
 

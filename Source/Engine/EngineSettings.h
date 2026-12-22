@@ -64,6 +64,8 @@ struct EngineSettings
 
     // --- Global intelligence (ZSCI / ZSB) ---
     double audibleOnly = 1.0;             // 0..1: how much inaudible (masked) resonances are left alone
+    double tonalFocus = 0.0;              // 0..1 (v0.4): cut only the sustained (tonal) part of each bin, not hits and noise
+    bool learnedGate = true;              // v0.4: on voices, the learned detector weighs the cuts of the rules (Engine/ZLD)
     double spectralBudget = 0.6;          // 0..1, allowed total transformation (1 = unlimited)
     double characterPreservation = 0.5;   // 0..1
     double transientProtection = 0.5;     // 0..1

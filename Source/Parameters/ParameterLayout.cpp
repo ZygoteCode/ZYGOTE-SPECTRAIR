@@ -120,6 +120,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
     l.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { id::linkRole, 4 }, "Link Role",
                                                          juce::StringArray { "Lead", "Support", "Background" }, 2));
     l.add (std::make_unique<F> (juce::ParameterID { id::makeRoom, 4 }, "Make Room", Range (0.0f, 1.0f, 0.001f), 0.5f, A().withStringFromValueFunction (percent)));
+    l.add (std::make_unique<F> (juce::ParameterID { id::tonalFocus, 4 }, "Tonal Focus", Range (0.0f, 1.0f, 0.001f), 0.0f, A().withStringFromValueFunction (percent)));
+    l.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { id::learnedVoice, 4 }, "Learned Voice Detector", true));
     const float centres[kNumBands] = { 120.0f, 350.0f, 1000.0f, 2500.0f, 5000.0f, 10000.0f };
     for (int b = 0; b < kNumBands; ++b)
     {
@@ -163,6 +165,7 @@ ParameterReader::ParameterReader (juce::AudioProcessorValueTreeState& s) : state
     msAir = p (id::msAir); listenBand = p (id::listenBand); limiterP = p (id::limiter); limiterCeiling = p (id::limiterCeiling);
     useSongP = p (id::useSong); matchAmountP = p (id::matchAmount); matchRangeP = p (id::matchRange);
     surroundLinkP = p (id::surroundLink); linkGroupP = p (id::linkGroup); linkRoleP = p (id::linkRole); makeRoomP = p (id::makeRoom);
+    tonalFocusP = p (id::tonalFocus); learnedVoiceP = p (id::learnedVoice);
     for (int b = 0; b < kNumBands; ++b)
         for (int i = 0; i < 7; ++i)
         {
@@ -195,6 +198,8 @@ void ParameterReader::read (EngineSettings& s) const noexcept
     s.mix = v (mix); s.outputDb = v (output); s.gainMatch = v (gainMatch) > 0.5; s.monitor = (MonitorMode) i (monitor);
     s.inputDriveDb = v (drive);
     s.maxCutTiltDbPerOct = v (maxCutTilt); s.audibleOnly = v (audible); s.timbre = v (timbre);
+    s.tonalFocus = v (tonalFocusP);
+    s.learnedGate = v (learnedVoiceP) > 0.5;
     s.restore = v (restore); s.restoreAuto = v (restoreAuto) > 0.5; s.restoreHz = v (restoreHz);
     s.adaptiveLink = v (adaptiveLink) > 0.5; s.msDepth = v (msDepth); s.msAir = v (msAir); s.listenBand = i (listenBand);
     s.limiter = (LimiterMode) i (limiterP); s.limiterCeilingDb = v (limiterCeiling);

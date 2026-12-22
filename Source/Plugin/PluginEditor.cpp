@@ -154,6 +154,7 @@ SpectrairEditor::SpectrairEditor (SpectrairProcessor& p)
       gainMatch (p.getValueTreeState(), params::id::gainMatch, "Gain match", "Match the loudness (LUFS) of the output to the input for honest comparisons"),
       restoreAuto (p.getValueTreeState(), params::id::restoreAuto, "Auto", "Restore from the detected end of the recording's band; off: from the frequency of the knob"),
       adaptiveLink (p.getValueTreeState(), params::id::adaptiveLink, "Adaptive link", "Links the channels at the frequencies where they carry the same signal, so that cuts do not move the stereo image"),
+      learnedVoice (p.getValueTreeState(), params::id::learnedVoice, "Learned voice", "On voices, a detector trained on singers and speakers weighs each cut: less on what is natural to the voice, more on what was added"),
       useSong (p.getValueTreeState(), params::id::useSong, "Use", "Use the learned song profile: fixed resonances are cut from the first note, the same in every bounce"),
       slots (p.getSlots()),
       browser (p.getPresetManager(), slots)
@@ -240,6 +241,7 @@ SpectrairEditor::SpectrairEditor (SpectrairProcessor& p)
           { params::id::transientProtection, "Transients", &colours::protect, "Suspends reduction on onsets" },
           { params::id::sibilanceProtection, "Sibilance", &colours::protect, "Keeps air and harmonics off sibilant frames" },
           { params::id::audible, "Audible Only", &colours::protect, "Leaves alone the resonances that the rest of the sound masks" },
+          { params::id::tonalFocus, "Tonal Focus", &colours::protect, "Cuts only the sustained part of each frequency: attacks, consonants and breath pass untouched (a new note is cut after about 40 ms)" },
           { params::id::amount, "Amount", &colours::budget, "Global processing amount" } },
         { { params::id::scAmount, "SC Amount", &colours::sidechain, "Strength of the unmasking reduction" },
           { params::id::scHp, "SC High-Pass", &colours::sidechain, "Sidechain high-pass filter" },
@@ -349,7 +351,7 @@ SpectrairEditor::SpectrairEditor (SpectrairProcessor& p)
     morphLabel.setJustificationType (juce::Justification::centredLeft);
     const std::pair<juce::Component*, int> extras[] = {
         { &detection, 0 }, { &bandListen, 1 }, { &bandText, 1 }, { &restoreAuto, 2 }, { &cutoffText, 2 }, { &learnButton, 3 }, { &learnPick[0], 3 },
-        { &learnPick[1], 3 }, { &learnPick[2], 3 }, { &learnText, 3 }, { &scMode, 4 }, { &stereoMode, 4 }, { &adaptiveLink, 4 }, { &monitor, 5 },
+        { &learnPick[1], 3 }, { &learnPick[2], 3 }, { &learnText, 3 }, { &learnedVoice, 3 }, { &scMode, 4 }, { &stereoMode, 4 }, { &adaptiveLink, 4 }, { &monitor, 5 },
         { &limiterMode, 5 }, { &gainMatch, 5 }, { &copyButton, 5 }, { &pasteButton, 5 }, { &morphSlider, 5 }, { &morphLabel, 5 }, { &safeColours, 5 },
         { &loudnessReset, 5 }, { &songLearn, 6 }, { &songFile, 6 }, { &songClear, 6 }, { &useSong, 6 }, { &songText, 6 }, { &refLoad, 6 },
         { &refClear, 6 }, { &refText, 6 }, { &linkGroup, 7 }, { &linkRole, 7 }, { &surroundLink, 7 }, { &linkText, 7 }
@@ -887,6 +889,7 @@ void SpectrairEditor::resized()
             column.removeFromTop (4);
         }
         pageArea.removeFromLeft (12);
+        learnedVoice.setBounds (pageArea.removeFromTop (26).withWidth (150));
         learnText.setBounds (pageArea.reduced (0, 2));
     }
 
