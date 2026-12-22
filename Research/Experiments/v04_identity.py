@@ -79,10 +79,9 @@ def one(case, mats, old: str, new: str) -> tuple[str, float, str]:
         kwargs["reference"] = mats["drums"]
     outs = []
     for exe in (old, new):
-        os.environ["SPECTRAIR_RENDER"] = exe   # read by zsp.render at call time (one process per case)
         st = settings if exe == old else {"learned": 0, **settings}
         try:
-            outs.append(render(x, fs, st, **kwargs).aligned())
+            outs.append(render(x, fs, st, renderer=exe, **kwargs).aligned())
         except Exception as e:  # noqa: BLE001
             return name, float("inf"), f"error: {e}"
     a, b = outs

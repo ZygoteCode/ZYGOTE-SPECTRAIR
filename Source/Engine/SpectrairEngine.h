@@ -227,6 +227,12 @@ private:
     TonalMask tonal;
     bool tonalRunning = false;
     LearnedDetector learned;
+    // Surgical bass (v0.4): below 250 Hz the cuts come from bells that follow the long low-band analysis (a bin of 5.9 Hz at
+    // 48 kHz instead of 23.4), the main path taking over up to 400 Hz.
+    static constexpr double kBellsFullHz = 250.0, kBellsEndHz = 400.0;
+    DynamicBank lowBank;
+    GainSmoother lowSmoother;                       // the same attack and release as the main cuts
+    std::vector<float> lowBellCurve, lowBellZero, lowBellRealised, lowBellWeight, mainLowShare;
     std::vector<float> learnedInput, learnedBand;
     std::vector<float> deEssShape;
     // Zero Latency (and since v0.4 Low Latency): the bells follow the curves; the STFT only analyses. Low Latency delays

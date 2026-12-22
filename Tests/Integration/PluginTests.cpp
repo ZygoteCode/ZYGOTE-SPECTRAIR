@@ -70,7 +70,7 @@ TEST_CASE ("The processor exposes every parameter with sensible defaults", "[plu
     juce::ScopedJuceInitialiser_GUI juce;
     auto pOwner = std::make_unique<SpectrairProcessor>(); // on the heap, as hosts create them
     auto& p = *pOwner;
-    CHECK (p.getParameters().size() == 100); // 37 of v0.1, 12 of v0.2, 6 bands of 7, 3 of v0.3, 6 of v0.4
+    CHECK (p.getParameters().size() == 101); // 37 of v0.1, 12 of v0.2, 6 bands of 7, 3 of v0.3, 7 of v0.4
     CHECK (p.getBypassParameter() != nullptr);
     std::set<juce::String> ids;
     for (auto* param : p.getParameters())

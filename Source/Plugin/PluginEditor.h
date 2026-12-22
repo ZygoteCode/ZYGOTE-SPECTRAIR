@@ -87,7 +87,7 @@ private:
     juce::ComboBox quality, detection, scMode, stereoMode, monitor, limiterMode, linkGroup, linkRole, surroundLink;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> qualityAtt, detectionAtt, scModeAtt, stereoModeAtt, monitorAtt, limiterAtt,
         linkGroupAtt, linkRoleAtt, surroundLinkAtt;
-    ui::Toggle bypass, gainMatch, restoreAuto, adaptiveLink, learnedVoice;
+    ui::Toggle bypass, gainMatch, restoreAuto, adaptiveLink, learnedVoice, surgicalBass;
     juce::OwnedArray<ui::Knob> macro;
     std::array<juce::OwnedArray<ui::Knob>, (std::size_t) kPages> pages;
     juce::OwnedArray<juce::TextButton> pageButtons;

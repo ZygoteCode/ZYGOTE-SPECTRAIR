@@ -155,6 +155,7 @@ SpectrairEditor::SpectrairEditor (SpectrairProcessor& p)
       restoreAuto (p.getValueTreeState(), params::id::restoreAuto, "Auto", "Restore from the detected end of the recording's band; off: from the frequency of the knob"),
       adaptiveLink (p.getValueTreeState(), params::id::adaptiveLink, "Adaptive link", "Links the channels at the frequencies where they carry the same signal, so that cuts do not move the stereo image"),
       learnedVoice (p.getValueTreeState(), params::id::learnedVoice, "Learned voice", "On voices, a detector trained on singers and speakers weighs each cut: less on what is natural to the voice, more on what was added"),
+      surgicalBass (p.getValueTreeState(), params::id::surgicalBass, "Surgical bass", "Below 250 Hz, cuts by narrow filters that follow the long analysis (a few Hz wide): more precise, also deeper where a note is taken for a resonance"),
       useSong (p.getValueTreeState(), params::id::useSong, "Use", "Use the learned song profile: fixed resonances are cut from the first note, the same in every bounce"),
       slots (p.getSlots()),
       browser (p.getPresetManager(), slots)
@@ -350,7 +351,7 @@ SpectrairEditor::SpectrairEditor (SpectrairProcessor& p)
     cutoffText.setJustificationType (juce::Justification::centredLeft);
     morphLabel.setJustificationType (juce::Justification::centredLeft);
     const std::pair<juce::Component*, int> extras[] = {
-        { &detection, 0 }, { &bandListen, 1 }, { &bandText, 1 }, { &restoreAuto, 2 }, { &cutoffText, 2 }, { &learnButton, 3 }, { &learnPick[0], 3 },
+        { &detection, 0 }, { &surgicalBass, 0 }, { &bandListen, 1 }, { &bandText, 1 }, { &restoreAuto, 2 }, { &cutoffText, 2 }, { &learnButton, 3 }, { &learnPick[0], 3 },
         { &learnPick[1], 3 }, { &learnPick[2], 3 }, { &learnText, 3 }, { &learnedVoice, 3 }, { &scMode, 4 }, { &stereoMode, 4 }, { &adaptiveLink, 4 }, { &monitor, 5 },
         { &limiterMode, 5 }, { &gainMatch, 5 }, { &copyButton, 5 }, { &pasteButton, 5 }, { &morphSlider, 5 }, { &morphLabel, 5 }, { &safeColours, 5 },
         { &loudnessReset, 5 }, { &songLearn, 6 }, { &songFile, 6 }, { &songClear, 6 }, { &useSong, 6 }, { &songText, 6 }, { &refLoad, 6 },
@@ -873,7 +874,7 @@ void SpectrairEditor::resized()
         linkText.setBounds (pageArea.reduced (0, 6));
     }
     if (currentPage == 0)
-        rows (pageArea, { &detection });
+        rows (pageArea, { &detection, &surgicalBass });
     if (currentPage == 2)
     {
         restoreAuto.setBounds (pageArea.getX(), pageArea.getY() + 12, 90, 28);

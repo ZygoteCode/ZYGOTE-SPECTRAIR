@@ -353,7 +353,8 @@ void DynamicBank::runShelfPair (float* const* io, int numChannels, int n, int fi
 void DynamicBank::process (const float* const* in, float* const* out, float* const* cutOnly, int numChannels, int n) noexcept
 {
     for (int c = 0; c < numChannels; ++c)
-        std::copy (in[c], in[c] + n, out[c]);
+        if (in[c] != out[c]) // in place is allowed
+            std::copy (in[c], in[c] + n, out[c]);
     for (auto& b : bells)
         runBell (b, out, numChannels, n);
     if (cutOnly != nullptr)

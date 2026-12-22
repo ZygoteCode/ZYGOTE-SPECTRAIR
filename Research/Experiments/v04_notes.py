@@ -37,17 +37,7 @@ RECURRING = [([164.8, 110, 164.8, 146.8, 164.8, 196, 164.8, 220], -7, 0.5), ([98
 
 def renderer(exe: str | None):
     def run(x, st):
-        before = os.environ.get("SPECTRAIR_RENDER")
-        if exe:
-            os.environ["SPECTRAIR_RENDER"] = exe
-        try:
-            return render(x, FS, st).aligned()[0]
-        finally:
-            if exe:
-                if before is None:
-                    del os.environ["SPECTRAIR_RENDER"]
-                else:
-                    os.environ["SPECTRAIR_RENDER"] = before
+        return render(x, FS, st, renderer=exe).aligned()[0]
     return run
 
 

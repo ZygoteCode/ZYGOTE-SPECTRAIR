@@ -167,6 +167,19 @@ void SpectrairEngine::prepare (double sampleRate, int maxBlockSize, int numChann
     tonal.prepare (n);
     tonalRunning = false;
     learned.prepare (analyzerLinked, analyzerLow);
+    {
+        const int nLow = analyzerLow.numBins();
+        const double dfLow = analyzerLow.binHz(), dfMain = fs / stft.fftSize();
+        lowBank.prepare (nLow, fs, dfLow, lowEvery * analysisHop);
+        lowSmoother.prepare (nLow, fs, lowFft.size(), lowEvery * analysisHop);
+        for (auto* v : { &lowBellCurve, &lowBellZero, &lowBellRealised, &lowBellWeight })
+            v->assign ((std::size_t) nLow, 0.0f);
+        for (int j = 0; j < nLow; ++j)
+            lowBellWeight[(std::size_t) j] = (float) (1.0 - smoothstep (j * dfLow, kBellsFullHz, kBellsEndHz));
+        mainLowShare.assign ((std::size_t) n, 1.0f);
+        for (int k = 0; k < n; ++k)
+            mainLowShare[(std::size_t) k] = (float) smoothstep (k * dfMain, kBellsFullHz, kBellsEndHz);
+    }
     learnedInput.assign ((std::size_t) (LearnedDetector::kBands * LearnedDetector::kFeatures), 0.0f);
     learnedBand.assign ((std::size_t) LearnedDetector::kBands, 0.0f);
     deEssLowHz = deEssHighHz = -1.0;
@@ -327,6 +340,8 @@ void SpectrairEngine::reset() noexcept
     deEssTarget = deEssLevel = 0.0;
     tonal.reset();
     tonalRunning = false;
+    lowBank.reset();
+    lowSmoother.reset();
     exciterGain = exciterGainTarget = 0.0;
     exciterPower = signalPower = 0.0;
     gainMatchState = 1.0;
@@ -484,6 +499,7 @@ void SpectrairEngine::setSettings (const EngineSettings& s) noexcept
         curvesFast.update (settings);
     // In Zero Latency the filters need one hop to arrive at a new gain: half of it counts as attack.
     const double attack = zeroLatency ? std::max (0.5, settings.attackMs - 500.0 * stft.hopSize() / fs) : settings.attackMs;
+    lowSmoother.setTimes (attack, settings.releaseMs);
     for (int c = 0; c < kMaxChannels; ++c)
     {
         smoothReduction[(std::size_t) c].setTimes (attack, settings.releaseMs, curves.attackScale(), curves.releaseScale(), curvesChanged);
@@ -838,7 +854,8 @@ void SpectrairEngine::analyseFrame (const std::complex<float>* const* spectra, i
         }
         if (zeroLatency)
             for (int k = 0; k <= lowEndBin; ++k)
-                knownReduction[(std::size_t) k] = std::max (knownReduction[(std::size_t) k], lowBlend[(std::size_t) k] * lowKnownMapped[(std::size_t) k]);
+                knownReduction[(std::size_t) k] = (s.surgicalBass ? mainLowShare[(std::size_t) k] : 1.0f)
+                                                  * std::max (knownReduction[(std::size_t) k], lowBlend[(std::size_t) k] * lowKnownMapped[(std::size_t) k]);
     }
     // Adaptive link (L/R): where the two channels carry the same signal (coherence near 1) independent
     // cuts would move the stereo image, so the link rises towards 1 there; where they differ, the user's
@@ -1124,6 +1141,24 @@ void SpectrairEngine::runLowBandAnalysis (int numChannels, bool keyed, double dr
     }
     if (zeroLatency)
         mapLowKnown();
+    // Surgical bass: the bells take the long analysis' cut below 400 Hz (all of it below 250 Hz); in Zero and Low Latency
+    // what is known waits in them between the notes, as in the main filters.
+    const float ready = (float) (1.0 - clamp01 (settings.transientProtection) * clamp01 (settings.transientProtection));
+    for (int j = 0; j < nLow; ++j)
+    {
+        const float waiting = zeroLatency ? ready * lowKnown[(std::size_t) j] : 0.0f;
+        lowBellCurve[(std::size_t) j] = lowBellWeight[(std::size_t) j] * std::max (lowReduction[(std::size_t) j], waiting) * (float) lambdaR;
+    }
+    if (! settings.surgicalBass)
+    {
+        std::fill (lowBellCurve.begin(), lowBellCurve.end(), 0.0f); // the bells let go (and rest once idle)
+        lowSmoother.reset();
+    }
+    const float* smoothed = settings.surgicalBass ? lowSmoother.process (lowBellCurve.data(), 400.0) : lowBellCurve.data();
+    lowBank.update (0, smoothed, lowBellZero.data(), lowBellRealised.data());
+    for (int c = 1; c < numChannels; ++c)
+        if (roles[(std::size_t) c].processed)
+            lowBank.copyUpdate (c);
 }
 
 void SpectrairEngine::mapLowKnown() noexcept
@@ -1166,7 +1201,8 @@ void SpectrairEngine::primeKnown (int numChannels) noexcept
     for (int k = 0; k < stft.numBins(); ++k)
     {
         if (k <= lowEndBin)
-            knownReduction[(std::size_t) k] = std::max (knownReduction[(std::size_t) k], lowBlend[(std::size_t) k] * lowKnownMapped[(std::size_t) k]);
+            knownReduction[(std::size_t) k] = (s.surgicalBass ? mainLowShare[(std::size_t) k] : 1.0f)
+                                              * std::max (knownReduction[(std::size_t) k], lowBlend[(std::size_t) k] * lowKnownMapped[(std::size_t) k]);
         overlay[(std::size_t) k] = ready * knownReduction[(std::size_t) k];
     }
     for (int c = 0; c < numChannels; ++c)
@@ -1295,9 +1331,14 @@ void SpectrairEngine::blendLowBand (float* reduction) const noexcept
     // The larger of the two cuts: the long analysis sees what the main one blurs together (bass notes), the main one
     // what the long window smears (the partials of a voice, which move and are far enough apart). Replacing the main
     // targets instead lost a third of the cuts around 700 Hz on sung voices.
+    // Below 400 Hz the bells of the long analysis do part of it (all of it below 250 Hz): see runLowBandAnalysis().
     const float* presenceNow = analyzerLinked.presence();
-    for (int k = 0; k <= lowEndBin; ++k)
-        reduction[k] = std::max (reduction[k], lowBlend[(std::size_t) k] * lowMapped[(std::size_t) k] * presenceNow[k]);
+    if (settings.surgicalBass)
+        for (int k = 0; k <= lowEndBin; ++k)
+            reduction[k] = mainLowShare[(std::size_t) k] * std::max (reduction[k], lowBlend[(std::size_t) k] * lowMapped[(std::size_t) k] * presenceNow[k]);
+    else
+        for (int k = 0; k <= lowEndBin; ++k)
+            reduction[k] = std::max (reduction[k], lowBlend[(std::size_t) k] * lowMapped[(std::size_t) k] * presenceNow[k]);
 }
 
 void SpectrairEngine::mainPath (float* const* piece, int numChannels, int run, const float* sidechain) noexcept
@@ -1330,6 +1371,7 @@ void SpectrairEngine::mainPath (float* const* piece, int numChannels, int run, c
         }
         const float* side[1] = { sidechain };
         stft.process (io, split ? 2 * numChannels : numChannels, run, *this, sidechain != nullptr ? side : nullptr, sidechain != nullptr ? 1 : 0);
+        lowBank.process (piece, piece, nullptr, numChannels, run); // surgical bass
         return;
     }
     // Zero Latency: the frame that ends with this piece sets where the gains go from this piece on.
@@ -1355,6 +1397,7 @@ void SpectrairEngine::mainPath (float* const* piece, int numChannels, int run, c
             inputs[c] = pieceDelayed[(std::size_t) c].data();
     }
     bank.process (inputs, piece, second, numChannels, run); // second: with the cuts, without the air
+    lowBank.process (piece, piece, nullptr, numChannels, run); // surgical bass
     if (listening)
     {
         const auto& b = s.bands[(std::size_t) std::clamp (s.listenBand - 1, 0, kNumBands - 1)];

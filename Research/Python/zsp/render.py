@@ -50,10 +50,12 @@ def exe() -> Path:
 def render(x: np.ndarray, fs: float, settings: dict | None = None, sidechain: np.ndarray | None = None,
            curves: bool = False, block: int = 512, song: np.ndarray | None = None,
            profile: Path | str | None = None, dump: Path | str | None = None, reference: np.ndarray | None = None,
-           match: tuple[float, float] = (0.5, 6.0), match_dump: Path | str | None = None) -> RenderResult:
+           match: tuple[float, float] = (0.5, 6.0), match_dump: Path | str | None = None,
+           renderer: Path | str | None = None) -> RenderResult:
     """song: the song profile is learned from it first, with the same settings (dump: and written to this file);
     profile: use one written before. reference: match the tonal balance of this recording (match: amount, range dB;
-    match_dump: rows written by spectrair_render --match-dump)."""
+    match_dump: rows written by spectrair_render --match-dump). renderer: this executable instead of SPECTRAIR_RENDER (safe
+    with threads)."""
     x = np.atleast_2d(x).astype(np.float32)
     n_input = x.shape[1]
     x = np.pad(x, ((0, 0), (0, TAIL_SAMPLES)))
@@ -62,7 +64,7 @@ def render(x: np.ndarray, fs: float, settings: dict | None = None, sidechain: np
     with tempfile.TemporaryDirectory() as d:
         d = Path(d)
         wavfile.write(d / "in.wav", int(fs), x.T)
-        cmd = [str(exe()), "--in", str(d / "in.wav"), "--out", str(d / "out.wav"), "--telemetry", str(d / "tel.npy"), "--block", str(block)]
+        cmd = [str((Path(renderer) if renderer else exe())), "--in", str(d / "in.wav"), "--out", str(d / "out.wav"), "--telemetry", str(d / "tel.npy"), "--block", str(block)]
         if sidechain is not None:
             wavfile.write(d / "sc.wav", int(fs), np.atleast_2d(sidechain).astype(np.float32).T)
             cmd += ["--sc", str(d / "sc.wav")]
