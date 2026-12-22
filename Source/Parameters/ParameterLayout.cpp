@@ -126,6 +126,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
     l.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { id::algorithm, 5 }, "Algorithm",
                                                          juce::StringArray { "v0.4", "v0.5" }, 1));
     l.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { id::deepRange, 5 }, "Deep Range", false));
+    Range focus (3000.0f, 10000.0f, 10.0f);
+    focus.setSkewForCentre (5500.0f);
+    l.add (std::make_unique<F> (juce::ParameterID { id::midAirHz, 5 }, "Mid Air Focus", focus, 7000.0f, A().withStringFromValueFunction (hz)));
     const float centres[kNumBands] = { 120.0f, 350.0f, 1000.0f, 2500.0f, 5000.0f, 10000.0f };
     for (int b = 0; b < kNumBands; ++b)
     {
@@ -170,7 +173,7 @@ ParameterReader::ParameterReader (juce::AudioProcessorValueTreeState& s) : state
     useSongP = p (id::useSong); matchAmountP = p (id::matchAmount); matchRangeP = p (id::matchRange);
     surroundLinkP = p (id::surroundLink); linkGroupP = p (id::linkGroup); linkRoleP = p (id::linkRole); makeRoomP = p (id::makeRoom);
     tonalFocusP = p (id::tonalFocus); learnedVoiceP = p (id::learnedVoice); surgicalBassP = p (id::surgicalBass);
-    algorithmP = p (id::algorithm); deepRangeP = p (id::deepRange);
+    algorithmP = p (id::algorithm); deepRangeP = p (id::deepRange); midAirHzP = p (id::midAirHz);
     for (int b = 0; b < kNumBands; ++b)
         for (int i = 0; i < 7; ++i)
         {
@@ -208,6 +211,7 @@ void ParameterReader::read (EngineSettings& s) const noexcept
     s.surgicalBass = v (surgicalBassP) > 0.5;
     s.algorithm = 4 + std::clamp ((int) std::lround (v (algorithmP)), 0, 1);
     s.deepRange = v (deepRangeP) > 0.5;
+    s.midAirHz = v (midAirHzP);
     s.restore = v (restore); s.restoreAuto = v (restoreAuto) > 0.5; s.restoreHz = v (restoreHz);
     s.adaptiveLink = v (adaptiveLink) > 0.5; s.msDepth = v (msDepth); s.msAir = v (msAir); s.listenBand = i (listenBand);
     s.limiter = (LimiterMode) i (limiterP); s.limiterCeilingDb = v (limiterCeiling);

@@ -6,15 +6,15 @@ peaks that stick out of their neighbourhood and reduces them dynamically, lifts 
 where the source lacks them, adds band-limited harmonics, and keeps the three from fighting each
 other under a single spectral budget.
 
-![ZYGOTE SPECTRAIR user interface](docs/images/spectrair_ui_v0.4.png)
+![ZYGOTE SPECTRAIR user interface](docs/images/spectrair_ui_v0.5.png)
 
-> **Status: v0.4.0.** The engine is verified by 105 automated test cases and by objective
+> **Status: v0.5.0.** The engine is verified by 115 automated test cases and by objective
 > measurements on labelled synthetic material, spoken and sung excerpts of VocalSet and read speech of
-> PTDB-TUG (validation reports of [v0.4](Research/Reports/VALIDATION_v0.4.md), [v0.3](Research/Reports/VALIDATION_v0.3.md)
-> and [v0.2](Research/Reports/VALIDATION_v0.2.md), each against the version before on the same signals). Since v0.4 it is
-> also **measured against seven other products** on the same files, at equal loudness and equal reduction
-> ([COMPETITORS_v0.4.md](Research/Reports/COMPETITORS_v0.4.md), versions and limits included). It has **not** been
-> validated with listening tests or tested in a wide range of DAWs. Feedback is welcome.
+> PTDB-TUG (validation reports of [v0.5](Research/Reports/VALIDATION_v0.5.md), [v0.4](Research/Reports/VALIDATION_v0.4.md),
+> [v0.3](Research/Reports/VALIDATION_v0.3.md) and [v0.2](Research/Reports/VALIDATION_v0.2.md), each against the version
+> before on the same signals). It is also **measured against eight other products** on the same files, at equal loudness
+> and equal reduction ([COMPETITORS_v0.5.md](Research/Reports/COMPETITORS_v0.5.md): versions, method, limits, and where it
+> does worse). It has **not** been validated with listening tests or tested in a wide range of DAWs. Feedback is welcome.
 
 ---
 
@@ -55,8 +55,15 @@ to lift, to add harmonics, or to leave it alone:
   protected separately.
 - **Six bands in the display.** Drag a node to set where and how strongly the detector listens, give each
   band its own depth, focus, attack and release, and listen to exactly what it removes.
-- **Dynamic air.** Mid Air and High Air lift weak detail more than strong peaks, less on sources that
-  are already bright, and not at all on sibilants or on the noise floor.
+- **On voices it also listens to the breaths.** A microphone, a room or an equaliser colours breaths and consonants too; a
+  formant only shapes the voiced sound. The engine keeps the average shape of the noisy moments and leaves alone what shows
+  up only when the voice is singing.
+- **Dynamic air.** Mid Air and High Air lift 7 kHz and above without raising 2–5 kHz, weak detail more than strong peaks,
+  less on sources that are already bright; sibilants get none, the noise floor less than the voice. **Mid Air Focus** moves
+  Mid Air down to 5 kHz when a source needs presence rather than air.
+- **Deep Range** (optional): the top half of Depth goes on until the whole excess of a resonance is gone.
+- **Your old sessions keep their sound.** Every session opens on the engine version it was made with (**Algorithm**: v0.4 is
+  sample for sample the 0.4.0 engine); new instances get the new one.
 - **Harmonics only.** The generator works above 3 kHz at four times the sample rate with
   antiderivative anti-aliasing; **Timbre** goes from odd to even harmonics; its output is decorrelated
   from its input, so it adds harmonics without changing the frequencies that are already there.
@@ -99,8 +106,8 @@ its latency compensated.
 
 | Subsystem | Role |
 |---|---|
-| **ZAPE** — analysis | smoothed spectrum, peaks with a soft quality, leave-one-out excess over neighbouring peaks, persistence that advances with the programme, long-term bumps and note profile, 8192-point low-band analysis, formant tracking (LPC), tonality, presence against the noise floor, onsets, sibilance |
-| **ZRCE / ZRCS** — resonance control | evidence, threshold with a soft or hard knee, confirmation of fixed resonances (with rules of its own for voices), bands, tilt, depth, protections, audibility weight, tilted Max Cut |
+| **ZAPE** — analysis | smoothed spectrum, peaks with a soft quality, leave-one-out excess over neighbouring peaks, persistence that advances with the programme, long-term bumps and note profile, 8192-point low-band analysis, formant tracking (LPC), tonality, presence against the noise floor, onsets, sibilance, the average shape of noise-like frames |
+| **ZRCE / ZRCS** — resonance control | evidence, threshold with a soft or hard knee (Deep Range: the whole excess), confirmation of fixed resonances (on voices only where breaths and consonants show them too), bands, tilt, depth, protections, audibility weight, tilted Max Cut |
 | **ZRM** — reference match | long-term spectra of song and reference (gated), one correction curve computed once, fixed bells a third of an octave apart on the output |
 | **ZLS** — LEARN search | runs the engine over captured audio with 64 to 88 candidate settings and probe resonances; proposes three |
 | **ZTCE** — time and frequency control | 0.25 ERB frequency smoothing, attack and release that are faster in the highs and slower in the lows, slew limits; in Zero and Low Latency, twelve state-variable bells that follow the curve (Surgical Bass: more bells from the low-band analysis); Tonal Focus: median masks (7 frames × 17 bins) that weigh each cut by the tonal share of its bin |
@@ -120,46 +127,79 @@ The full description, with every formula and constant, is in
 ## Measured results
 
 Every number comes from the production DSP through the offline renderer, on signals of the reports
-([v0.4](Research/Reports/VALIDATION_v0.4.md), [v0.3](Research/Reports/VALIDATION_v0.3.md),
-[v0.2](Research/Reports/VALIDATION_v0.2.md)): 48 kHz, outputs aligned by the reported latency. Synthetic material is
-labelled and seeded: it shows what the engine does to known signals and does not replace listening tests.
+([v0.5](Research/Reports/VALIDATION_v0.5.md), [v0.4](Research/Reports/VALIDATION_v0.4.md),
+[v0.3](Research/Reports/VALIDATION_v0.3.md), [v0.2](Research/Reports/VALIDATION_v0.2.md)): 48 kHz, outputs aligned by the
+reported latency. Synthetic material is labelled and seeded: it shows what the engine does to known signals and does not
+replace listening tests.
 
-### Against other products (v0.4.0)
+### Against other products (v0.5.0)
 
 Measured by the developer on one machine, through one offline VST3 host, at equal loudness (BS.1770) and with every
 product swept over its own amount; values interpolated where each product reaches the same reduction as ZYGOTE SPECTRAIR.
 Products and versions: oeksound soothe2 1.1.2 and spiff 1.3.0, iZotope Ozone 12.0.2 (Stabilizer, Clarity, Exciter) and
-Neutron 5.1.0 (Sculptor, Exciter), FabFilter Pro-Q 4.1.1 and Pro-DS 1.3.1, Slate Digital Fresh Air 1.1.7. Method, every
-table and the limits: [COMPETITORS_v0.4.md](Research/Reports/COMPETITORS_v0.4.md). Product names are trademarks of their
-owners, used only to identify what was measured.
+Neutron 5.1.0 (Sculptor, Exciter), FabFilter Pro-Q 4.1.1 and Pro-DS 1.3.1, Slate Digital Fresh Air 1.1.7, sonible
+smart:EQ 4 1.1.0. Method, every table and the limits: [COMPETITORS_v0.5.md](Research/Reports/COMPETITORS_v0.5.md). Product
+names are trademarks of their owners, used only to identify what was measured.
 
-| 22 held-out voices with an added +10 dB resonance, same catch (−0.71 dB) | Worst band of the clean voice | 200–3000 Hz | Flutter |
+| 22 recordings of voices with an added +10 dB resonance, same catch (−0.73 dB) | Worst band of the clean voice | 200–3000 Hz | Flutter |
 |---|---|---|---|
-| **ZYGOTE SPECTRAIR 0.4.0**, Balanced, defaults | **−1.15 dB** | **−0.76 dB** | 0.24 |
-| Ozone 12 Stabilizer (mode 1 / mode 0) | −1.24 / −1.31 dB | −0.94 / −1.26 dB | 0.44 / 0.94 |
-| FabFilter Pro-Q 4, spectral dynamics (with / without tilt) | −1.54 / −1.75 dB | −1.54 / −1.75 dB | 0.19 / 0.23 |
-| oeksound soothe2, soft | −1.74 dB | −1.09 dB | 0.33 |
-| Neutron 5 Sculptor, Vocals/Dialogue | −3.05 dB | −3.05 dB | 1.73 |
+| **ZYGOTE SPECTRAIR 0.5.0**, Balanced, defaults | **−1.08 dB** | **−0.67 dB** | **0.20** |
+| Ozone 12 Stabilizer (mode 1 / mode 0) | −1.28 / −1.36 dB | −0.97 / −1.30 dB | 0.46 / 0.97 |
+| FabFilter Pro-Q 4, spectral dynamics (with / without tilt) | −1.58 / −1.81 dB | −1.58 / −1.81 dB | 0.20 / 0.24 |
+| oeksound soothe2, soft | −1.82 dB | −1.14 dB | 0.35 |
+| Neutron 5 Sculptor, Vocals/Dialogue | −3.18 dB | −3.18 dB | 1.77 |
 
-- **Speech** is where the difference is largest (worst band of the clean voice: spoken −0.72 dB against −1.85 to −3.19,
-  read −0.50 against −1.79 to −2.71). **Singing is not**: on held notes ZYGOTE SPECTRAIR changes the clean voice more than
-  the others (−2.11 dB against −0.75 for Stabilizer and −0.89 for soothe2) and catches less; with vibrato it is in the
-  middle.
-- **Strongest reduction** of the added resonance at Depth 100 %: −1.14 dB, against −2.09 (Stabilizer), −2.67 (Pro-Q 4)
-  and −1.43 (soothe2).
-- **De-essing**, same reduction of the sibilants (−2.64 dB): Pro-DS moves the vowels less (−0.17 against −0.33 dB),
-  ZYGOTE SPECTRAIR the region below 4 kHz (−0.06 against −0.19 dB).
+- sonible smart:EQ 4 has no amount to sweep: at its own catch (−1.27 dB) it moves the clean voice by −2.10 dB, ZYGOTE
+  SPECTRAIR with Deep Range by −2.04 dB. A tie: less change at 200–3000 Hz here (−1.31 against −1.87), less flutter there
+  (0.20 against 0.43: it is a fixed curve); on speech and vibrato this one changes less, on held notes smart:EQ 4 does, by
+  far (−1.80 against −3.41 dB).
+- **Speech** is where the difference is largest (worst band of the clean voice: spoken −0.63 dB against −1.89 to −3.32, read
+  −0.50 against −1.78 to −2.70). **Singing is not**: on held notes ZYGOTE SPECTRAIR changes the clean voice more than most
+  of the others (−2.00 dB against −0.88 for Stabilizer and −1.14 for soothe2); with vibrato it is in the middle. LEARN SONG
+  narrows the gap without closing it: with a profile from other songs of the same singer, −1.47 dB at the same catch, and
+  −0.49 at 200–3000 Hz (Stabilizer −0.74, soothe2 −0.76).
+- **Strongest reduction** of the added resonance: −1.16 dB, −1.69 with Deep Range, against −2.09 (Stabilizer), −2.05 and −2.67
+  (Pro-Q 4 without and with tilt) and −1.43 (soothe2). At −1.69 dB the clean voice moves by −2.69 dB here, −2.93 with
+  Stabilizer and −3.37 with Pro-Q 4.
+- **De-essing**, same reduction of the sibilants (−2.46 dB): no difference from Pro-DS on voiced frames; below 4 kHz ZYGOTE
+  SPECTRAIR changes less (−0.01 dB against −0.20 in Wide Band and −0.16 in Split Band). Pro-DS reaches further (−6.48
+  against −3.96 dB).
+- **Air**: up to +3.3 dB at 8–16 kHz, +6.4 with the Ceiling at 12 dB, on these bright voices (Clarity +7.3, Neutron Exciter
+  +8.4, Fresh Air +17). Per dB of lift the 2–5 kHz band stays where it was and the noise floor rises less than with those
+  three (+0.58 dB against +1.12 to +1.66); Clarity holds the sibilants back more, and at +1.64 dB Ozone 12 Exciter raises the
+  noise less (+0.76 against +0.95 dB).
 - **Drum rings**: the only product measured that removes 2 dB of an added ring; with Tonal Focus at 100 % the attacks
   move by −0.03 dB. At −1 dB, which soothe2 also reaches, the attacks move by −0.01 against −0.49 dB.
-- **Air**: much less lift (up to +1.5 dB on these bright voices, against +8 for Clarity and +18 for Fresh Air). Per dB of
-  lift it raises the noise floor less (+0.80, against +1.03 to +1.55) and the 2–5 kHz band more (+0.57, against +0.09
-  to +0.25); at the same lift Ozone 12 Exciter raises noise, sibilants and that band less.
-- sonible smart:EQ 4 could not be measured (its learning does not start in an offline host). This is not a listening
-  test; a blind listening page is in `Research/Experiments/v04_listening.py`.
+- In the v0.4 comparison vowels and sibilants were told apart by a rule close to the one the v0.5 detector uses: these
+  de-essing and air figures use the laryngograph recordings of PTDB-TUG and periodicity instead. The voices are the ones
+  that showed the weak points of v0.4; no setting was tuned on them. This is not a listening test; a blind listening page is
+  in `Research/Experiments/v04_listening.py`.
+
+### New in v0.5.0
+
+| | Before (v0.4) | v0.5 |
+|---|---|---|
+| **Voices**, people no setting was tuned on, worst band of the clean voice (sung straight / vibrato / spoken / read) | −2.65 / −1.45 / −0.97 / −0.70 dB | −2.42 / −1.38 / −0.86 / −0.70 dB |
+| the same, 200–3000 Hz | −2.07 / −0.97 / −0.68 / −0.56 dB | −1.65 / −0.92 / −0.67 / −0.56 dB |
+| the same, net catch of an added resonance | −0.57 / −0.58 / −1.07 / −1.18 dB | −0.66 / −0.57 / −1.09 / −1.18 dB |
+| **Deep Range**, Depth 100 %, net catch (all / read / spoken) | −1.14 / −1.72 / −1.46 dB | −1.69 / −2.47 / −2.21 dB |
+| **De-Ess**, for −2.46 dB on the sibilants: 5–11 kHz on voiced frames, /z/ included / worst band below 4 kHz | −1.47 / −0.08 dB | −1.21 / −0.01 dB |
+| De-Ess at 100 %, sibilants | −3.30 dB | −3.96 dB |
+| **Air**, Mid + High at 100 %: 8–16 kHz / 2–5 kHz | +1.46 / +0.83 dB | +3.28 / −0.01 dB |
+| noise floor in the pauses: in all / per dB of lift | +1.17 / +0.80 dB | +1.87 / +0.57 dB |
+
+- Sessions made with v0.4 or older open with Algorithm v0.4 and give the same samples as before (30 cases, bit for bit).
+  In the 86 regression cases v0.5 moves 38 values by 0.05 dB or more, all for the better, none on material without a voice.
+- Deep Range removes more and changes more: at Depth 100 % the worst band of the clean voices goes from −1.94 to −2.69 dB, on
+  held sung notes to −4.44. It is an option.
+- Factory presets in a new instance: the 23 that bring a source forward use Mid Air Focus at 5 kHz and keep the 4–6.3 kHz
+  lift they had; the others with air lift more at 8–16 kHz (median of the 84 presets with air +0.1 dB, up to +2.4 dB; Max
+  Enhancement +6.7 dB); loudness moves by at most 0.2 LU (Max Enhancement 0.8). Presets saved with v0.4 or older load with
+  Mid Air Focus at 5 kHz.
 
 ### New in v0.4.0
 
-![Link & Surround page: this instance makes room for a lead in its group](docs/images/spectrair_link_v0.4.png)
+![Link & Surround page: this instance makes room for a lead in its group](docs/images/spectrair_link_v0.5.png)
 
 | | Before (v0.3) | v0.4 |
 |---|---|---|
@@ -182,7 +222,7 @@ owners, used only to identify what was measured.
 
 ### New in v0.3.0
 
-![Song & Reference page](docs/images/spectrair_song_v0.4.png)
+![Song & Reference page](docs/images/spectrair_song_v0.5.png)
 
 | | Before (v0.2) | v0.3 |
 |---|---|---|
@@ -287,6 +327,7 @@ v0.4 had to be measured while other programs were running, side by side with v0.
 | Ultra | 4164 samples (87 ms) | 6.1 % | 1.03 | 16.6 % | 1.04 |
 | Zero Latency | 0 samples (0 ms) | 5.1 % | 0.97 | 13.6 % | 0.98 |
 
+v0.5 costs 1.00 to 1.07 times v0.4.0 in the typical case, measured the same way ([PERF_v0.5.md](Research/Reports/PERF_v0.5.md)).
 Up to about ±5–8 % is what the busy machine showed between runs of identical code. Low Latency's worst case now costs as
 much as Zero Latency's: it runs the same filters. Surround, Balanced, on the busy machine: 5.1 about 2.7 times, 7.1.4 5.2
 times and 9.1.6 7.4 times the stereo load (one analysis per group of channels).
@@ -297,7 +338,7 @@ resonance is cut within about 20 ms (50 in v0.2), weaker ones a little later; tr
 
 ## Installation (Windows)
 
-1. Download `ZYGOTE-SPECTRAIR-v0.4.0-windows-x64-VST3.zip` from the
+1. Download `ZYGOTE-SPECTRAIR-v0.5.0-windows-x64-VST3.zip` from the
    [Releases](https://github.com/ZygoteCode/ZYGOTE-SPECTRAIR/releases) page and check it against
    `SHA256SUMS.txt`.
 2. Copy the whole **`ZYGOTE SPECTRAIR.vst3`** folder to `C:\Program Files\Common Files\VST3\`
@@ -306,7 +347,7 @@ resonance is cut within about 20 ms (50 in v0.2), weaker ones a little later; tr
    Fx | EQ. It works on mono, stereo and discrete surround tracks up to 9.1.6; an optional stereo
    sidechain input is available.
 
-A standalone application is in `ZYGOTE-SPECTRAIR-v0.4.0-windows-x64-Standalone.zip`. The binaries are
+A standalone application is in `ZYGOTE-SPECTRAIR-v0.5.0-windows-x64-Standalone.zip`. The binaries are
 not code-signed.
 
 ## Quick start
@@ -348,13 +389,14 @@ Selectivity (persistent resonances only ↔ short peaks too), Mid Air, High Air,
 Spectral Budget, Mix, Output.
 
 **RESONANCE:** Attack and Release (at 1 kHz; faster above, slower below), Max Cut (never exceeded) and
-Max Cut Tilt, Tilt (sensitivity tilted around 1 kHz), Low / High Limit, De-Ess, Detection Soft / Hard, Surgical Bass.
+Max Cut Tilt, Tilt (sensitivity tilted around 1 kHz), Low / High Limit, De-Ess, Detection Soft / Hard,
+Surgical Bass, Deep Range (Depth above 50 % removes the whole excess).
 
 **BANDS:** six bands with Frequency, Sensitivity, Depth, Focus (width), Attack, Release and LISTEN (only what
 that band removes).
 
-**AIR & RESTORE:** Excitation, Timbre (odd ↔ even harmonics), Ceiling, Dynamic, Restore, Restore From /
-Auto.
+**AIR & RESTORE:** Mid Air Focus (where Mid Air lifts: 7 kHz for air, 5 kHz for presence), Excitation, Timbre (odd ↔
+even harmonics), Ceiling, Dynamic, Restore, Restore From / Auto.
 
 **INTELLIGENCE:** Character, Transients, Sibilance, Audible Only, Amount, Tonal Focus, Learned voice; LEARN with its three
 proposals (tooltips show the values).
@@ -368,7 +410,8 @@ Adaptive link, M/S Depth and M/S Air (Mid ↔ Side balance of cuts and air).
 
 **OUTPUT & MONITOR:** Listen (Output, Delta, Reduction Only, Enhancement Only), Limiter (Off, Soft Clip, True
 Peak) and ceiling, Gain Match, Detector Drive, A ↔ B morph, Copy / Paste, colour-blind safe palette, reset
-of the integrated loudness.
+of the integrated loudness, **Algorithm** (v0.5, or v0.4 for the sound of older sessions; it belongs to the session, not to
+presets).
 
 **LINK & SURROUND:** Link Group (Off, A–H), Role (Lead, Support, Background), Make Room; Surround Link (Pairs, All,
 Each) on tracks with more than two channels. These belong to the session, not to presets or A/B; the dashed shape in
@@ -387,7 +430,7 @@ The user manual is in [docs/USER_MANUAL.md](docs/USER_MANUAL.md) (Italian).
 
 ## Presets
 
-![Preset browser](docs/images/spectrair_browser_v0.4.png)
+![Preset browser](docs/images/spectrair_browser_v0.5.png)
 
 271 factory presets in 36 categories: vocal styles from Natural Clarity to De-Essing Support, drums,
 overheads, cymbals, percussion, bass, guitars, piano, strings, brass, synth, buses, mastering, sound
@@ -410,7 +453,7 @@ them yet.** User presets are saved to `Documents\ZYGOTE SPECTRAIR`.
 | Channels | mono, stereo and discrete layouts up to 16 channels (5.1, 7.1, 7.1.4, 9.1.6…; not Ambisonics), in = out, optional stereo sidechain |
 | Sample rates | 44.1–192 kHz (FFT size scales with the rate) |
 | Latency | 0 to 4164 samples at 48 kHz depending on quality, + 88 with the true-peak limiter; reported to the host |
-| Parameters | 101, automatable; session state with defaults for parameters missing from older sessions (Learned voice off for sessions of v0.3), plus the song profile and the reference |
+| Parameters | 104, automatable; session state with defaults for parameters missing from older sessions (Algorithm v0.4 for sessions of v0.4 and older, Learned voice off for sessions of v0.3), plus the song profile and the reference |
 | DSP | own real FFT (radix-4, AVX2 + FMA when the CPU has them, portable otherwise), STFT with weighted overlap-add, 4× oversampled ADAA harmonic generator, state-variable filter bank |
 | Real-time safety | no allocation, lock or I/O on the audio thread; denormals flushed |
 
@@ -433,7 +476,7 @@ and `...\Standalone\ZYGOTE SPECTRAIR.exe`.
 
 ## Testing and measurement
 
-- `.\scripts\build.ps1` runs all 105 test cases (`ctest`): FFT against a double-precision reference on
+- `.\scripts\build.ps1` runs all 115 test cases (`ctest`): FFT against a double-precision reference on
   both instruction sets, every vectorised kernel against its portable version, STFT reconstruction, exact
   latency per mode and sample rate, resonance selectivity, level independence, Max Cut, low band, wide
   resonances, note profile, masking, formant tracking, restoration, block-size invariance and zero
@@ -441,7 +484,8 @@ and `...\Standalone\ZYGOTE SPECTRAIR.exe`.
   and limiter, monitor modes that add up to the output, filter-bank fit and sidebands, A/B and morphing,
   preset browser, LEARN, the song profile (first notes, repeatable bounces, session), the reference match, Zero
   Latency onsets, surround layouts and the LFE, instances that talk (groups, roles, timeline frames), Tonal Focus,
-  Surgical Bass, the learned detector in old and new sessions, plug-in state, bypass, bus layouts, all factory presets,
+  Surgical Bass, the learned detector and the Algorithm of old and new sessions, noise evidence, Deep Range, De-Ess and
+  air of v0.5, Mid Air Focus and the presets of older versions, plug-in state, bypass, bus layouts, all factory presets,
   and loading the built VST3 through JUCE's VST3 host code.
 - Offline renderer `build\release\Tools\spectrair_render.exe` (`--in`, `--out`, `--sc`,
   `--set key=value`, `--telemetry`, `--curves`, `--song`, `--reference`, `--learn`) and the Python harness in `Research/Python`
@@ -454,7 +498,10 @@ and `...\Standalone\ZYGOTE SPECTRAIR.exe`.
   (`--case surround` for 5.1, 7.1.4 and 9.1.6). For v0.4: `v04_identity.py` (bit identity with the previous build in 30
   cases), `v04_competitors.py` with `spectrair_bench_host` (the comparison with other products; run only on a machine
   where they are licensed), `v04_learned.py` (dataset and training of the voice detector), `v04_notes.py`,
-  `v04_exciter.py` and `v04_listening.py` (a blind listening page, built locally).
+  `v04_exciter.py` and `v04_listening.py` (a blind listening page, built locally). For v0.5 the same comparison also plays in
+  real time for products that learn, and `v04_competitors.py labels` checks its voicing labels against the laryngograph;
+  `v05_presets.py` compares the factory presets that use air or De-Ess with those of v0.4; `spectrair_perf
+  --algorithm 4|5` times the two algorithms.
 - Datasets are optional local copies: `SPECTRAIR_VOCALSET`, `SPECTRAIR_PTDB`.
 
 ## Project structure
@@ -487,14 +534,19 @@ The engineering documentation is in Italian:
   [vocal resonance detection](<docs/research/research_notes/Gara concorrenti e quarta versione/vocal_detection.md>),
   [DSP quality](<docs/research/research_notes/Gara concorrenti e quarta versione/dsp_quality.md>),
   [tonal/transient split and learned detection](<docs/research/research_notes/Gara concorrenti e quarta versione/tsn_and_ml.md>)),
+  notes for v0.5 ([held notes in singing](<docs/research/research_notes/Punti deboli quinta versione/singing_held_notes.md>),
+  [de-essing](<docs/research/research_notes/Punti deboli quinta versione/deess_selectivity.md>),
+  [air](<docs/research/research_notes/Punti deboli quinta versione/air_enhancement.md>),
+  [deep reduction and real-time learning](<docs/research/research_notes/Punti deboli quinta versione/deep_reduction_and_smarteq.md>)),
   [user pain points](docs/research/user_pain_points.md);
 - [architecture](docs/architecture/z_spectra_architecture.md),
   [technical roadmap](docs/architecture/technical_roadmap.md),
   [DSP formulation](docs/mathematics/dsp_formulation.md),
   [benchmark strategy](docs/validation/benchmark_strategy.md);
-- reports: [comparison with other products](Research/Reports/COMPETITORS_v0.4.md), validation
-  ([v0.4](Research/Reports/VALIDATION_v0.4.md), [v0.3](Research/Reports/VALIDATION_v0.3.md)), CPU
-  ([v0.4](Research/Reports/PERF_v0.4.md));
+- reports: comparison with other products ([v0.5](Research/Reports/COMPETITORS_v0.5.md),
+  [v0.4](Research/Reports/COMPETITORS_v0.4.md)), validation ([v0.5](Research/Reports/VALIDATION_v0.5.md),
+  [v0.4](Research/Reports/VALIDATION_v0.4.md), [v0.3](Research/Reports/VALIDATION_v0.3.md)), CPU
+  ([v0.5](Research/Reports/PERF_v0.5.md), [v0.4](Research/Reports/PERF_v0.4.md));
 - [development log](docs/DEVELOPMENT_LOG.md), with every error found and how it was found;
 - decisions: [licensing](docs/decisions/licensing.md), [patents](docs/decisions/patents.md).
 
@@ -502,14 +554,15 @@ The engineering documentation is in Italian:
 
 - Tuned and validated by measurement only: **no listening tests**, presets not auditioned. The comparison with other
   products is technical, made by the developer, with the versions listed there.
-- **Singing with held notes** is the weak spot: a stable natural peak looks like a resonance, and the upper formants of a
-  singer are the hardest case. The worst band of an untouched recording moves by about 2.5 dB at the defaults, more than
-  with Ozone 12 Stabilizer or soothe2 at the same catch. Character, the limits and the bands are there to exclude such a
-  region; the song profile helps.
-- The strongest reduction it applies to a resonance on a voice is smaller than that of Stabilizer or Pro-Q 4 (about
-  1.1 dB of an added +10 dB resonance at Depth 100 %, defaults otherwise).
-- Air lifts little on sources that are already bright (by design) and raises the 2–5 kHz band more than other air
-  processors do per dB of lift.
+- **Singing with held notes** is still the weak spot: a stable natural peak looks like a resonance, and the upper formants of
+  a singer are the hardest case. The worst band of an untouched recording moves by about 2.4 dB at the defaults, more than
+  with Ozone 12 Stabilizer or soothe2 at the same catch. Comparing with breaths and consonants helps only above about 1 kHz
+  and only when the recording has some. Character, the limits and the bands are there to exclude such a region; the song
+  profile helps.
+- The strongest reduction it applies to a resonance on a voice is smaller than that of Stabilizer or Pro-Q 4 (about 1.2 dB
+  of an added +10 dB resonance at Depth 100 %, 1.7 with Deep Range, defaults otherwise), and Pro-DS takes more off
+  sibilants.
+- Air lifts less on sources that are already bright (by design); other air processors go much further.
 - Resonances of voices below 700 Hz are caught only partly (the first formants are protected).
 - Selectivity above 50 % looks for rings and compares the notes of a melody. There it can take the tone of a snare
   for a ring (use Low Limit, as the ring presets do) and a note that a tune keeps coming back to for a resonance

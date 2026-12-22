@@ -45,7 +45,8 @@ KEYS = {"depth": "depth", "sensitivity": "sensitivity", "detail": "detail", "sel
         "density": "density", "excitation": "excitation", "ceiling": "ceiling", "dynamicEnhance": "dynamic", "budget": "budget",
         "character": "character", "transientProtection": "transient", "sibilanceProtection": "sibilance", "amount": "amount",
         "link": "link", "scAmount": "scamount", "scHp": "schp", "scLp": "sclp", "mix": "mix", "output": "output", "drive": "drive",
-        "maxCutTilt": "maxcuttilt", "audible": "audible", "timbre": "timbre", "restore": "restore", "msDepth": "msdepth", "msAir": "msair"}
+        "maxCutTilt": "maxcuttilt", "audible": "audible", "timbre": "timbre", "restore": "restore", "msDepth": "msdepth", "msAir": "msair",
+        "midAirHz": "midairhz"}
 MODES = {"Spectral Control": "control", "Spectral Enhance": "enhance", "Hybrid Intelligence": "hybrid", "Vocal Integrity": "vocal",
          "Instrument": "instrument", "Mix Bus": "mixbus", "Creative Spectral": "creative"}
 

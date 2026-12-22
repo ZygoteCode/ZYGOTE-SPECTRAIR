@@ -4,6 +4,92 @@ All notable changes to ZYGOTE SPECTRAIR are documented here. Versions follow
 [Semantic Versioning](https://semver.org/); while the major version is 0 the software is in initial
 development and parameters or presets may still change.
 
+## [0.5.0] — 2026-12-22
+
+The weak points the comparison of v0.4 measured, worked on one by one: singing, the strongest reduction, de-essing next to
+vowels, the range of the air, and sonible smart:EQ 4, now measured too. Not all of them are solved: see Known limitations.
+A new **Algorithm** setting keeps every session of v0.4 and older on exactly the engine it was made with (sample for
+sample); new instances run v0.5. Numbers:
+[VALIDATION_v0.5.md](Research/Reports/VALIDATION_v0.5.md), [COMPETITORS_v0.5.md](Research/Reports/COMPETITORS_v0.5.md),
+[PERF_v0.5.md](Research/Reports/PERF_v0.5.md).
+
+### Added
+- **Algorithm** (OUTPUT & MONITOR): v0.5 or v0.4. Sessions saved with v0.4 or older open on v0.4 and sound exactly as they
+  did (30 cases, mono and stereo, every quality mode, 44.1/48/96 kHz: identical samples); a preset never switches it.
+- **Voices: noise-confirmed resonances.** A resonance of the microphone, the room or an equaliser filters every sound that
+  passes through it, breaths and consonants included; a formant of the voice - the singer's formant above all - only
+  shapes the voiced sound. The engine now keeps the average shape of the noise-like frames (bumps against 1-3 ERB around)
+  and, on voices, lets the confirmation of a fixed resonance count only where the noise shows it too, and withdraws the
+  cut where the noise is well known and shows nothing. Where too little noise was heard, it works as before.
+  Twenty-two recordings of people no constant was tuned on, default settings, v0.4 → v0.5: the worst band of the clean
+  voice moves less on held notes (−2.65 → −2.42 dB; between 200 and 3000 Hz −2.07 → −1.65), with vibrato (−1.45 → −1.38)
+  and on spoken voices (−0.97 → −0.86), the same on read speech (−0.70); the catch of an added resonance grows on held
+  notes (−0.57 → −0.66 dB) and stays within 0.02 dB elsewhere.
+- **Deep Range** (RESONANCE, off by default): above 50 % Depth goes on - what passes the threshold loses its whole excess,
+  not only the part above the threshold. Up to 50 %, and with it off, nothing changes. Same voices, Depth 100 %: the catch
+  goes from −1.14 to −1.69 dB (read speech −2.47, spoken −2.21), with the clean voice moved by 2.69 dB in its worst band.
+  On held sung notes it costs a lot (−1.14 dB of catch for 4.44 dB of change): leave it off there.
+- **Mid Air Focus** (AIR & RESTORE, 3-10 kHz): where Mid Air lifts. 7 kHz, the default, is air that leaves 2-5 kHz alone;
+  5 kHz is presence, what Mid Air did until v0.4.
+
+### Changed (Algorithm v0.5)
+- **De-Ess: more on the sibilants, less around them.** A frame counts as sibilant by the share of 4-11 kHz in its power (a
+  vowel with some breath in it no longer gets part of the cut), the cut releases in 6 ms instead of 15, and above 50 % the
+  control reaches 1.5 times as fast. Ten voices no constant was tuned on, voiced frames and sibilants told apart by
+  laryngograph or periodicity: for the same 2.46 dB off the sibilants the 5-11 kHz energy of voiced frames drops by
+  1.21 dB instead of 1.47 (voiced sibilants such as /z/ are among them; the average voiced frame does not move) and the
+  worst band below 4 kHz by 0.01 dB instead of 0.08; at 100 % the sibilants drop by 3.96 dB instead of 3.30.
+- **More air, none on the presence band.** Mid Air is a bell at 7 kHz (Mid Air Focus moves it), steep below (0.35 octave)
+  and wide above (0.9), High Air rises from 7 to 11 kHz: the lift lands where the air of a voice is (8-16 kHz). The
+  brightness guard of the lift keeps 40 % (v0.4: 20 %) and no longer multiplies with the level guard; on sibilant frames
+  the air drops at once; on noise-like bins the guards of v0.4 stay. The 22 voices, Mid + High Air at 100 %: +3.28 dB at
+  8-16 kHz (v0.4: +1.46) and −0.01 dB at 2-5 kHz (+0.83); with Ceiling at 12 dB up to +6.36 dB. Per dB of lift the noise
+  floor rises by 0.57 dB (0.80). The harmonic generator keeps its v0.4 level.
+
+### Fixed
+- **Removing an instance could freeze the host on an overloaded machine** (since v0.3.0). Every instance kept a JUCE thread
+  pool; when the instance went, a pool thread that had not ended within 500 ms was killed, and one killed at the wrong
+  moment left the loader lock of Windows taken: every thread that started or ended in the host afterwards waited for ever.
+  Rare - it takes a machine starved of CPU - and found by the test suite on one. The work for LEARN, songs and references
+  now has a thread only while it runs, and that thread is always waited for, never killed. Twenty copies of a test that
+  creates and removes instances, on one core: 18 of 283 runs froze before, none of 967 now.
+
+### Compatibility
+- Sessions of v0.4 and older open with Algorithm v0.4 and Deep Range off: identical samples. Switch them to v0.5 when you
+  like (OUTPUT & MONITOR).
+- Presets do not store the Algorithm. In a new instance the 23 factory presets that bring a source forward set Mid Air Focus
+  to 5 kHz and keep the 4-6.3 kHz lift they had; the others with air lift more at 8-16 kHz (median of all 84 presets with
+  air +0.1 dB, up to +2.4 dB; Max Enhancement, made to be extreme, +6.7 dB). Loudness moves by at most 0.2 LU (Max
+  Enhancement 0.8). Presets you saved with v0.4 or older load with Mid Air Focus at 5 kHz.
+- Three new parameters, Algorithm, Deep Range and Mid Air Focus (104 in all). Same latency in every mode; CPU
+  1.00 to 1.07 times v0.4.0 in the typical case ([PERF_v0.5.md](Research/Reports/PERF_v0.5.md)).
+
+### Measured against other products
+Same host, files and products as for v0.4, plus sonible smart:EQ 4: the bench host now plays in real time on its own thread
+while a product learns. Versions, method, tables and limits in
+[COMPETITORS_v0.5.md](Research/Reports/COMPETITORS_v0.5.md).
+- **Two corrections to the method.** The v0.4 comparison told vowels from sibilants by the share of 4-11 kHz in a frame. The
+  v0.5 detector decides on the same quantity, so that rule would flatter it: de-essing and air are now judged with the
+  laryngograph recordings of PTDB-TUG and with periodicity below 1.2 kHz. And FabFilter Pro-DS had been measured only in
+  Wide Band, its default, which turns the whole signal down; Split Band is there too now.
+- Resonances on 22 voices, same catch (−0.73 dB), equal loudness: the worst band of the clean voice moves by −1.08 dB,
+  against −1.28 (Ozone 12 Stabilizer), −1.58 (Pro-Q 4 with spectral tilt), −1.82 (soothe2) and −3.18 (Neutron 5 Sculptor).
+  At the catch of smart:EQ 4 (−1.27 dB) ZYGOTE SPECTRAIR with Deep Range moves it as much as smart:EQ 4 does (−2.04 and
+  −2.10 dB; on held notes much more).
+- **Held sung notes remain behind**: −2.00 dB, against −0.88 (Stabilizer) and −1.14 (soothe2) at the same catch. After LEARN
+  SONG, with a profile from other songs of the same singer, −1.47 dB: closer, not there.
+- De-essing, same reduction of the sibilants: **no difference from Pro-DS on voiced frames**; below 4 kHz −0.01 dB against
+  −0.20 (Wide Band) and −0.16 (Split Band). Pro-DS reaches further (−6.48 against −3.96 dB).
+- Air, per dB of lift: the 2-5 kHz band stays where it was, the noise floor rises by 0.58 dB against 1.12 to 1.66 for
+  Clarity, Fresh Air and Neutron Exciter; Clarity holds the sibilants back more, and at +1.64 dB Ozone 12 Exciter raises the
+  noise less (+0.76 against +0.95 dB).
+
+### Known limitations
+- Singing with held notes is still the weak spot, and the strongest reduction with Deep Range (−1.69 dB on the 22 voices) is
+  still smaller than that of Stabilizer (−2.09) and Pro-Q 4 (−2.05, −2.67 with spectral tilt).
+- Pro-DS reduces sibilants further; Clarity, Neutron Exciter and Fresh Air lift further.
+- No listening tests: every number above is a measurement made by the developer.
+
 ## [0.4.0] — 2026-12-22
 
 A round measured against other products. The same 22 held-out voices, drum loops and synthetic signals went through one

@@ -80,7 +80,7 @@ latenza non cambia con i parametri. Zero Latency: 0. Il limitatore true-peak, qu
 | **ZLD** — Learned Detector *(v0.4)* | rete 15 → 24 → 12 → 1 per banda di mezzo ERB, addestrata su voci con risonanze aggiunte: probabilità di una risonanza aggiunta, che sulle voci pesa il taglio delle regole | `Source/Engine/ZLD/*` |
 | **ZLINK** — istanze che si parlano *(v0.4)* | bacheca lock-free nel processo dell'host: spettri delle istanze su frame di 20 ms della timeline, gruppi A–H, ruoli; la regola Unmask fa spazio ai ruoli più alti | `Source/Engine/ZLINK/LinkBoard.*`, `SpectrairEngine::setLinkKey` |
 | — Tonal Focus *(v0.4)* | mediane di Fitzgerald (7 frame × 17 bin), quota tonale per bin che pesa il taglio | `Source/Engine/ZTCE/TonalMask.h` |
-| — conferma dal rumore *(v0.5)* | forma media dei frame rumorosi (respiri, fricative): sulle voci conferma le risonanze della catena e ritira il taglio sulle formanti | `SpectralAnalyzer::updateNoiseEvidence`, `ResonanceControl` |
+| — conferma dal rumore *(v0.5)* | forma media dei frame rumorosi (respiri, fricative): sulle voci conferma le risonanze che si vedono anche lì e ritira il taglio su ciò che mostra solo la voce | `SpectralAnalyzer::updateNoiseEvidence`, `ResonanceControl` |
 | — Algorithm *(v0.5)* | v0.4 o v0.5 del motore; le sessioni vecchie restano sulla v0.4 campione per campione | `EngineSettings::algorithm`, `ParameterLayout` |
 | — canali *(v0.4)* | fino a 16 canali: gruppi che condividono analisi e taglio, LFE non elaborato, pesi BS.1770 | `Source/Engine/Channels.h`, `Source/Plugin/ChannelLayout.*` |
 | — regole di Learn | De-Ess e aria da regole fisse su 8 s di programma | `Source/Engine/LearnCollector.h` |

@@ -4,6 +4,7 @@
 #include "Engine/SpectrairEngine.h"
 #include "Engine/ZLS/SettingsSearch.h"
 #include "Parameters/ParameterLayout.h"
+#include "Plugin/BackgroundWorker.h"
 #include "Plugin/ChannelLayout.h"
 #include "Plugin/DisplayData.h"
 #include "Presets/PresetManager.h"
@@ -166,7 +167,7 @@ private:
     TripleBuffer<ToneMatchCurve> curveToEngine;
     double matchAmountUsed = -1.0, matchRangeUsed = -1.0;
     // Background work: file jobs and the settings search.
-    juce::ThreadPool jobs { 1 };
+    BackgroundWorker jobs;
     std::atomic<bool> jobRunning { false }, jobCancel { false };
     mutable juce::CriticalSection jobLock;
     juce::String jobText;

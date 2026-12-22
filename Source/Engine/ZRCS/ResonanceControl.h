@@ -68,11 +68,12 @@ public:
         if (s.algorithm >= 5)
         {
             // v0.5: the share of 4-11 kHz in the frame decides how sibilant it is (flatness only tells noise from tones):
-            // a vowel with some breath in it no longer gets part of the cut. Ten spoken and read voices used for tuning,
-            // De-Ess 50 %: sibilants -2.45 dB (v0.4: -2.11), vowels -0.05 dB (-0.16). Above 50 % the control goes on
-            // 1.5 times as fast: at 100 % -4.20 dB on sibilants (-3.79), -0.10 on vowels (-0.25). A De-Ess in the time
-            // domain, with a fast detector and the latency as lookahead, was tried: it touched vowels far from any
-            // sibilant and the band below 4 kHz.
+            // a vowel with some breath in it no longer gets part of the cut. Above 50 % the control goes on 1.5 times as
+            // fast. Ten held-out voices, frames told apart by laryngograph or periodicity (a rule based on the same share
+            // would flatter this gate): for -2.46 dB on the sibilants the 5-11 kHz energy of voiced frames, /z/ included,
+            // drops by 1.21 dB (v0.4: 1.47) and the worst band below 4 kHz by 0.01 dB (0.08); at 100 % -3.96 dB on the
+            // sibilants (-3.30). A De-Ess in the time domain, with a fast detector and the latency as lookahead, was
+            // tried: it touched vowels far from any sibilant and the band below 4 kHz.
             const double d = clamp01 (s.deEss);
             const double amount = d <= 0.5 ? d : 0.5 + (d - 0.5) * 1.5;
             const double gate = smoothstep (frame.sibShare, 0.55, 0.80) * smoothstep (frame.sibFlat, 0.15, 0.4);

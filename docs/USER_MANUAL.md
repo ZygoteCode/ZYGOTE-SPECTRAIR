@@ -11,20 +11,22 @@ ZYGOTE SPECTRAIR è un processore spettrale che unisce tre cose in un solo motor
 
 Dalla v0.3 può anche **imparare la canzone intera** (le risonanze fisse si tagliano dalla prima nota, uguali in ogni bounce) e
 **avvicinare il bilanciamento a quello di un brano che ti piace**. Dalla v0.4 lavora anche in **surround fino al 9.1.6** e più
-istanze **si parlano**: ciascuna fa spazio alle tracce più importanti del suo gruppo. La v0.5 tocca meno le voci (il motore guarda
-anche i respiri e le consonanti per riconoscere le risonanze vere), toglie le sibilanti lasciando le vocali, dà più aria senza
-indurire la voce e, con **Deep Range**, arriva a riduzioni profonde.
+istanze **si parlano**: ciascuna fa spazio alle tracce più importanti del suo gruppo. La v0.5 tocca un po' meno le voci (il motore
+confronta ciò che trova con i respiri e le consonanti, che una risonanza colora e una formante no), toglie più sibilante con meno
+effetto attorno, dà più aria senza alzare la banda 2-5 kHz e, con **Deep Range**, arriva a riduzioni più profonde.
 
 Il coordinamento (ZSCI) evita che l'aria ricrei ciò che la soppressione ha tolto; il **budget spettrale** (ZSB) limita la
 trasformazione totale: quando si chiede troppo, il motore riduce prima l'enhancement e poi la soppressione.
 
 ## 2. Installazione (Windows 10/11, 64 bit)
-1. Scarica `ZYGOTE-SPECTRAIR-v0.3.0-windows-x64-VST3.zip` dalla pagina Releases del repository.
+1. Scarica `ZYGOTE-SPECTRAIR-v0.5.0-windows-x64-VST3.zip` dalla pagina Releases del repository.
 2. Copia l'intera cartella **`ZYGOTE SPECTRAIR.vst3`** in `C:\Program Files\Common Files\VST3\` (servono i diritti di
    amministratore); se c'è una versione precedente, sostituiscila.
 3. Fai rileggere i plug-in all'host: compare come **ZYGOTE SPECTRAIR** di **ZygoteCode** (Fx | EQ). È disponibile anche
    un'applicazione standalone.
 
+**Sessioni della v0.3 e della v0.4.** Si aprono con **Algorithm** su v0.4, lo stesso motore campione per campione: suonano come prima.
+Passa a v0.5 quando vuoi (pagina OUTPUT & MONITOR).
 **Sessioni della v0.2.** Si aprono normalmente e suonano come prima (tranne Zero Latency, che ora taglia prima); il profilo del
 brano e il riferimento partono vuoti.
 **Sessioni della v0.1.** Si aprono normalmente. In Hybrid Intelligence e sugli strumenti, con le stesse manopole, la v0.2 e la v0.3
@@ -69,11 +71,11 @@ Clic su un modo: carica anche le impostazioni consigliate. Ctrl+clic: cambia sol
 
 **RESONANCE.** Attack e Release (a 1 kHz; più veloci in alto, più lenti in basso), Max Cut (la riduzione non lo supera mai) e
 **Max Cut Tilt** (positivo: tagli più profondi concessi agli acuti), Tilt (sensibilità inclinata), Low/High Limit, De-Ess
-(sibilanti forti: dalla v0.5 decide quanto è sibilante un frame dalla sola quota di energia fra 4 e 11 kHz, così una vocale con un
-po' di fiato non viene più toccata, e se ne va 6 ms dopo; sopra il 50 % arriva più a fondo),
+(sibilanti forti: dalla v0.5 decide quanto è sibilante un frame dalla quota di energia fra 4 e 11 kHz, rilascia in 6 ms invece
+di 15 e sopra il 50 % arriva più a fondo; la zona sotto i 4 kHz resta quasi ferma),
 Detection **Soft** (relativa, indipendente dal livello) o **Hard** (soglia assoluta, come un EQ dinamico). **Deep Range** (spento di
 default): sopra il 50 % Depth va più a fondo, togliendo tutto l'eccesso di ciò che supera la soglia; fino al 50 % non cambia nulla. Serve
-per le risonanze forti, quando "tanto" deve voler dire tanto. **Surgical Bass** (spento
+per le risonanze forti su parlato, letto e strumenti; tocca di più anche il resto, e sulle note tenute cantate costa più di quanto prende. **Surgical Bass** (spento
 di default): sotto 250 Hz i tagli li fanno filtri stretti pochi hertz, guidati dall'analisi lunga dei bassi; prende di più le
 risonanze del corpo di chitarre, bassi e archi, ma taglia anche più a fondo una nota su cui la linea torna spesso.
 
@@ -82,7 +84,8 @@ lascia stare questa zona, 200 % = taglia il doppio), Focus (larghezza in ottave)
 globali). **LISTEN** fa sentire solo ciò che quella banda toglie. Usi tipici: proteggere il corpo di una voce (200 Hz, Depth
 0 %), stringere l'attenzione dove un microfono è aspro (3 kHz, Sensitivity +4 dB), accelerare solo su uno squillo.
 
-**AIR & RESTORE.** Excitation (spinta del generatore), **Timbre** (0 % armoniche dispari, più taglienti; 100 % quasi solo pari,
+**AIR & RESTORE.** **Mid Air Focus** (3-10 kHz): dove lavora Mid Air. A 7 kHz (default) è aria che lascia ferma la banda 2-5 kHz; a
+5 kHz è presenza, porta avanti una voce o una chitarra, come faceva Mid Air fino alla v0.4. Excitation (spinta del generatore), **Timbre** (0 % armoniche dispari, più taglienti; 100 % quasi solo pari,
 più rotonde; 25 % è il suono della v0.1), Ceiling (lift massimo), Dynamic (quanto il lift favorisce il dettaglio debole).
 **Restore** genera contenuto nuovo sopra il punto in cui la registrazione finisce (MP3, AAC, nastri, radio): con **Auto** il
 punto viene trovato da solo e mostrato nella pagina, altrimenti lo decide **Restore From** (4-19,5 kHz). È contenuto
@@ -133,8 +136,10 @@ elaborato. Queste impostazioni restano nella sessione, non nei preset.
 sessioni salvate con la v0.4 o prima si aprono in v0.4 e suonano come prima; puoi passare a v0.5 quando vuoi. In v0.5, sulle voci, il
 motore guarda anche i frame rumorosi (respiri, consonanti): una risonanza del microfono, della stanza o di un EQ li colora come colora la
 voce, una formante della voce no. Dove i rumori non mostrano la gobba, il taglio sulla voce si ritira; dove i rumori sono troppo pochi
-per giudicare, lavora come prima. L'aria della v0.5 sta più in alto (7-16 kHz), sale di più e non indurisce la banda 2-5 kHz; sui
-frame sibilanti sparisce subito.
+per giudicare, lavora come prima. L'aria della v0.5 sta più in alto (7-16 kHz), sale di più (circa il doppio con le stesse manopole) e
+lascia ferma la banda 2-5 kHz (se vuoi presenza, porta **Mid Air Focus** a 5 kHz); sui frame sibilanti sparisce subito. I **preset** di
+presenza hanno già Mid Air Focus a 5 kHz e sollevano la zona 4-6 kHz quanto prima; quelli di aria danno un po' più aria di prima nelle
+istanze nuove. I preset salvati da te con la v0.4 o prima si aprono con Mid Air Focus a 5 kHz.
 
 **Intestazione.** Preset, preferiti, SAVE, A/B, Undo/Redo, qualità, Bypass (senza clic, la latenza resta riportata).
 
@@ -177,7 +182,7 @@ picchi e LUFS (M = 0,4 s, S = 3 s, I = integrata).
 Il basso non richiede più Ultra: l'analisi lunga delle basse frequenze lavora in tutti i modi. A 88,2/96 kHz i campioni raddoppiano,
 a 176,4/192 kHz quadruplicano (stessi millisecondi). Il limitatore true-peak aggiunge 88 campioni. Cambiando qualità durante la
 riproduzione c'è un breve silenzio. In surround la CPU cresce con il numero di gruppi (con Pairs: circa uno ogni due canali; vedi
-`Research/Reports/PERF_v0.4.md`).
+`Research/Reports/PERF_v0.4.md`; il motore v0.5 costa da 0 a 7 % in più del v0.4, `PERF_v0.5.md`).
 
 ## 9. Preset
 271 preset in 36 categorie, con ricerca per nome, sorgente, risultato e tag (per esempio *steady*, *mud*, *harshness*, *wide*,
@@ -187,10 +192,13 @@ partenza. I tuoi vengono salvati in `Documenti\ZYGOTE SPECTRAIR\Presets\User`.
 ## 10. Limiti noti
 - Nessun test d'ascolto ancora svolto: le tarature vengono da misure su materiale sintetico, canto e parlato. La pagina per un ascolto
   alla cieca c'è (`Research/Experiments/v04_listening.py`). I confronti misurati con altri prodotti sono in
-  `Research/Reports/COMPETITORS_v0.4.md`, con versioni e limiti.
+  `Research/Reports/COMPETITORS_v0.5.md`, con versioni e limiti.
 - Un picco stabile e naturale somiglia a una risonanza. Il caso più difficile sono le formanti alte di chi canta (3-8 kHz): sulle note
-  tenute la banda più toccata di una registrazione intatta si muove di circa 2,5 dB al default (Learned voice lo riduce di poco). Una
-  zona così si esclude con Character, con i limiti o con una banda a Depth 0 %.
+  tenute la banda più toccata di una registrazione intatta si muove di circa 2,4 dB al default, più che con altri prodotti alla stessa
+  presa. Il confronto con i respiri aiuta solo sopra circa 1 kHz e solo se nella registrazione ce ne sono. Per una voce che canta note
+  lunghe fai prima **LEARN SONG**: a pari risultato tocca la voce circa un quarto di meno, e molto meno sotto i 3 kHz. Una zona che
+  resta sbagliata si esclude con Character, con i limiti o con una banda a Depth 0 %.
+- La riduzione più forte su una voce resta sotto quella di altri prodotti, anche con Deep Range; lo stesso vale per il De-Ess al massimo.
 - Sulle voci le risonanze sotto 700 Hz vengono prese solo in parte: lì ci sono le prime formanti.
 - Con Selectivity alta il tono di un rullante può essere scambiato per uno squillo (alza Low Limit sopra il suo tono) e una nota su cui la
   melodia torna sempre per una risonanza (fino a circa 1,4 dB; con Surgical Bass, sotto 250 Hz, fino a 2 dB).

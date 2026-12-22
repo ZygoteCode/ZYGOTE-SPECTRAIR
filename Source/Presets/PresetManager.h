@@ -16,7 +16,8 @@ namespace spectrair::presets
     }
 
     Parameters missing from a file take their default value, so presets stay valid when new
-    parameters are added. Unknown keys are ignored. Values are clamped by the parameter range. */
+    parameters are added (one exception: Mid Air Focus of presets saved by v0.4 or older is 5 kHz,
+    where their Mid Air was). Unknown keys are ignored. Values are clamped by the parameter range. */
 struct PresetInfo
 {
     juce::String key;          // "factory:<name>" or "user:<file name>"

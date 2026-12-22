@@ -57,8 +57,10 @@ public:
         // v0.5: Mid Air sits at 7 kHz, steep below (0.35 octave) and wide above (0.9), High Air rises from 7 to 11 kHz:
         // the lift lands where the air of a voice is (8-16 kHz), hardly on the presence band (2-5 kHz). The bell at 5
         // kHz of v0.4 put 0.62 of its height on 2-5 kHz and only 0.28 on 8-16 kHz.
+        // Mid Air Focus moves the bell (5 kHz: the presence of a voice, what Mid Air was until v0.4); High Air stays.
         const bool v5 = s.algorithm >= 5;
         const double l7 = std::log2 (7.0), l11 = std::log2 (11.0);
+        const double lMid = std::log2 (std::clamp (s.midAirHz, 1000.0, 16000.0) / 1000.0);
         // v0.5 keeps the brightness guard of v0.4 for the noise-like part of each bin: hiss is bright, and its floor can
         // lag behind it (after digital silence); the partials of a voice get the new range.
         const double brightNoise = 1.0 - 0.8 * smoothstep (a.brightnessDb(), -14.0, -4.0);
@@ -67,7 +69,7 @@ public:
         for (int k = 0; k < n; ++k)
         {
             const double f = std::max (k * df, 1.0);
-            const double z = v5 ? (lf[k] - l7) / (lf[k] < l7 ? 0.35 : 0.9) : (lf[k] - l5) / 0.7;
+            const double z = v5 ? (lf[k] - lMid) / (lf[k] < lMid ? 0.35 : 0.9) : (lf[k] - l5) / 0.7;
             const double bell = (std::abs (z) < 4.0) ? fastExp2 ((float) (-0.7213475 * z * z)) : 0.0; // exp(-z^2/2)
             const double shelf = v5 ? smoothstep (lf[k], l7, l11) : smoothstep (lf[k], l8, l14);
             const double base = ceiling * (mid * bell + high * shelf);

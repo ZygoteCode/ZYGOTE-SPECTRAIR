@@ -192,6 +192,7 @@ TEST_CASE ("Processing is block-size invariant and allocation-free", "[engine][r
         s.bands[0].hz = 2000.0 + 50.0 * i; // automation: the curves are recomputed without allocating
         s.timbre = 0.01 * i;
         s.restoreHz = 8000.0 + 100.0 * i;
+        s.midAirHz = 4000.0 + 100.0 * i;
         e.setSettings (s);
         e.process (io, 2, 512, scp, 1);
     }

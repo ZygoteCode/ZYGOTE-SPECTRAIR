@@ -1,0 +1,1730 @@
+[
+ {
+  "name": "Brass Air",
+  "category": "Brass",
+  "intensity": "Moderate",
+  "air": true,
+  "v0.4": {
+   "lift": 0.805,
+   "presence": 0.703,
+   "clean": -0.34,
+   "lu": -0.017
+  },
+  "v0.5": {
+   "lift": 1.21,
+   "presence": 0.674,
+   "clean": -0.346,
+   "lu": -0.029
+  }
+ },
+ {
+  "name": "Air Wash",
+  "category": "Creative Air",
+  "intensity": "Strong",
+  "air": true,
+  "v0.4": {
+   "lift": 1.699,
+   "presence": -0.017,
+   "clean": -0.114,
+   "lu": 0.046
+  },
+  "v0.5": {
+   "lift": 4.083,
+   "presence": -0.017,
+   "clean": -0.114,
+   "lu": 0.209
+  }
+ },
+ {
+  "name": "Air and Smooth",
+  "category": "Creative Air",
+  "intensity": "Strong",
+  "air": true,
+  "v0.4": {
+   "lift": -0.082,
+   "presence": -0.401,
+   "clean": -0.65,
+   "lu": -0.273
+  },
+  "v0.5": {
+   "lift": 0.682,
+   "presence": -0.401,
+   "clean": -0.65,
+   "lu": -0.236
+  }
+ },
+ {
+  "name": "Even Glow",
+  "category": "Creative Air",
+  "intensity": "Strong",
+  "air": true,
+  "v0.4": {
+   "lift": 0.416,
+   "presence": 0.042,
+   "clean": -0.114,
+   "lu": -0.011
+  },
+  "v0.5": {
+   "lift": 0.886,
+   "presence": 0.045,
+   "clean": -0.114,
+   "lu": 0.01
+  }
+ },
+ {
+  "name": "Exciter Drive",
+  "category": "Creative Air",
+  "intensity": "Extreme",
+  "air": true,
+  "v0.4": {
+   "lift": 0.351,
+   "presence": -0.019,
+   "clean": -0.114,
+   "lu": -0.016
+  },
+  "v0.5": {
+   "lift": 0.824,
+   "presence": -0.018,
+   "clean": -0.114,
+   "lu": 0.004
+  }
+ },
+ {
+  "name": "Harmonic Halo",
+  "category": "Creative Air",
+  "intensity": "Strong",
+  "air": true,
+  "v0.4": {
+   "lift": 0.486,
+   "presence": 0.019,
+   "clean": -0.114,
+   "lu": -0.01
+  },
+  "v0.5": {
+   "lift": 1.116,
+   "presence": 0.022,
+   "clean": -0.114,
+   "lu": 0.019
+  }
+ },
+ {
+  "name": "Presence Push",
+  "category": "Creative Air",
+  "intensity": "Strong",
+  "air": true,
+  "v0.4": {
+   "lift": 0.715,
+   "presence": 2.423,
+   "clean": -0.114,
+   "lu": 0.373
+  },
+  "v0.5": {
+   "lift": 1.183,
+   "presence": 2.437,
+   "clean": -0.114,
+   "lu": 0.27
+  }
+ },
+ {
+  "name": "Silk Air",
+  "category": "Creative Air",
+  "intensity": "Moderate",
+  "air": true,
+  "v0.4": {
+   "lift": 0.624,
+   "presence": -0.017,
+   "clean": -0.114,
+   "lu": -0.008
+  },
+  "v0.5": {
+   "lift": 1.531,
+   "presence": -0.017,
+   "clean": -0.114,
+   "lu": 0.032
+  }
+ },
+ {
+  "name": "Vintage Exciter Feel",
+  "category": "Creative Air",
+  "intensity": "Strong",
+  "air": true,
+  "v0.4": {
+   "lift": 0.337,
+   "presence": 0.01,
+   "clean": -0.114,
+   "lu": -0.018
+  },
+  "v0.5": {
+   "lift": 0.793,
+   "presence": 0.011,
+   "clean": -0.114,
+   "lu": -0.0
+  }
+ },
+ {
+  "name": "Cymbal Air",
+  "category": "Cymbals",
+  "intensity": "Moderate",
+  "air": true,
+  "v0.4": {
+   "lift": 0.132,
+   "presence": -0.0,
+   "clean": -0.0,
+   "lu": 0.097
+  },
+  "v0.5": {
+   "lift": 0.266,
+   "presence": -0.0,
+   "clean": -0.0,
+   "lu": 0.158
+  }
+ },
+ {
+  "name": "Drum Bus Air",
+  "category": "Drum Bus",
+  "intensity": "Moderate",
+  "air": true,
+  "v0.4": {
+   "lift": 0.084,
+   "presence": 0.037,
+   "clean": -1.243,
+   "lu": 0.009
+  },
+  "v0.5": {
+   "lift": 0.177,
+   "presence": 0.021,
+   "clean": -1.243,
+   "lu": 0.049
+  }
+ },
+ {
+  "name": "Drum Bus Polish",
+  "category": "Drum Bus",
+  "intensity": "Moderate",
+  "air": true,
+  "v0.4": {
+   "lift": 0.052,
+   "presence": -0.0,
+   "clean": -1.386,
+   "lu": -0.02
+  },
+  "v0.5": {
+   "lift": 0.1,
+   "presence": -0.0,
+   "clean": -1.386,
+   "lu": 0.001
+  }
+ },
+ {
+  "name": "Drum Crack Air",
+  "category": "Drums",
+  "intensity": "Moderate",
+  "air": true,
+  "v0.4": {
+   "lift": 0.171,
+   "presence": 0.148,
+   "clean": -1.386,
+   "lu": 0.073
+  },
+  "v0.5": {
+   "lift": 0.317,
+   "presence": 0.152,
+   "clean": -1.386,
+   "lu": 0.136
+  }
+ },
+ {
+  "name": "Everything At Once",
+  "category": "Extreme Spectral",
+  "intensity": "Extreme",
+  "air": true,
+  "v0.4": {
+   "lift": -2.395,
+   "presence": -1.652,
+   "clean": -1.675,
+   "lu": -0.89
+  },
+  "v0.5": {
+   "lift": -2.286,
+   "presence": -1.736,
+   "clean": -1.923,
+   "lu": -0.929
+  }
+ },
+ {
+  "name": "Max Enhancement",
+  "category": "Extreme Spectral",
+  "intensity": "Extreme",
+  "air": true,
+  "v0.4": {
+   "lift": 3.826,
+   "presence": 4.125,
+   "clean": -0.001,
+   "lu": 0.897
+  },
+  "v0.5": {
+   "lift": 10.49,
+   "presence": 3.104,
+   "clean": -0.016,
+   "lu": 1.655
+  }
+ },
+ {
+  "name": "Acoustic Sparkle",
+  "category": "Guitar - Acoustic",
+  "intensity": "Moderate",
+  "air": true,
+  "v0.4": {
+   "lift": 0.972,
+   "presence": 0.005,
+   "clean": -0.015,
+   "lu": 0.002
+  },
+  "v0.5": {
+   "lift": 1.411,
+   "presence": 0.005,
+   "clean": -0.015,
+   "lu": 0.004
+  }
+ },
+ {
+  "name": "Fingerpicked Detail",
+  "category": "Guitar - Acoustic",
+  "intensity": "Moderate",
+  "air": true,
+  "v0.4": {
+   "lift": 0.757,
+   "presence": -0.038,
+   "clean": -0.466,
+   "lu": -0.174
+  },
+  "v0.5": {
+   "lift": 1.097,
+   "presence": -0.038,
+   "clean": -0.466,
+   "lu": -0.172
+  }
+ },
+ {
+  "name": "Lead Guitar Smooth",
+  "category": "Guitar - Distorted",
+  "intensity": "Moderate",
+  "air": true,
+  "v0.4": {
+   "lift": 0.178,
+   "presence": 0.52,
+   "clean": -0.558,
+   "lu": -0.189
+  },
+  "v0.5": {
+   "lift": 0.267,
+   "presence": 0.491,
+   "clean": -0.558,
+   "lu": -0.197
+  }
+ },
+ {
+  "name": "Electric Air",
+  "category": "Guitar - Electric",
+  "intensity": "Moderate",
+  "air": true,
+  "v0.4": {
+   "lift": 0.867,
+   "presence": -0.0,
+   "clean": -0.0,
+   "lu": 0.002
+  },
+  "v0.5": {
+   "lift": 1.256,
+   "presence": -0.0,
+   "clean": -0.0,
+   "lu": 0.004
+  }
+ },
+ {
+  "name": "Electric Presence",
+  "category": "Guitar - Electric",
+  "intensity": "Moderate",
+  "air": true,
+  "v0.4": {
+   "lift": 0.42,
+   "presence": 1.303,
+   "clean": -0.452,
+   "lu": -0.129
+  },
+  "v0.5": {
+   "lift": 0.663,
+   "presence": 1.308,
+   "clean": -0.452,
+   "lu": -0.145
+  }
+ },
+ {
+  "name": "Backing Vocal Bus",
+  "category": "Instrument Bus",
+  "intensity": "Moderate",
+  "air": false,
+  "v0.4": {
+   "lift": -0.646,
+   "presence": -1.267,
+   "clean": -1.376,
+   "lu": -0.603
+  },
+  "v0.5": {
+   "lift": -0.203,
+   "presence": -0.39,
+   "clean": -1.376,
+   "lu": -0.546
+  }
+ },
+ {
+  "name": "Bus Air",
+  "category": "Instrument Bus",
+  "intensity": "Moderate",
+  "air": true,
+  "v0.4": {
+   "lift": 0.111,
+   "presence": -0.0,
+   "clean": -1.349,
+   "lu": -0.543
+  },
+  "v0.5": {
+   "lift": 0.131,
+   "presence": -0.0,
+   "clean": -1.349,
+   "lu": -0.542
+  }
+ },
+ {
+  "name": "Mastering Air",
+  "category": "Mastering",
+  "intensity": "Moderate",
+  "air": true,
+  "v0.4": {
+   "lift": 0.152,
+   "presence": -0.0,
+   "clean": -0.508,
+   "lu": -0.195
+  },
+  "v0.5": {
+   "lift": 0.181,
+   "presence": -0.0,
+   "clean": -0.508,
+   "lu": -0.194
+  }
+ },
+ {
+  "name": "Mastering Side Air",
+  "category": "Mastering",
+  "intensity": "Moderate",
+  "air": true,
+  "v0.4": {
+   "lift": -0.0,
+   "presence": -0.0,
+   "clean": -0.508,
+   "lu": -0.203
+  },
+  "v0.5": {
+   "lift": -0.0,
+   "presence": -0.0,
+   "clean": -0.508,
+   "lu": -0.203
+  }
+ },
+ {
+  "name": "Mastering Transparent Polish",
+  "category": "Mastering",
+  "intensity": "Gentle",
+  "air": true,
+  "v0.4": {
+   "lift": 0.061,
+   "presence": -0.0,
+   "clean": -0.708,
+   "lu": -0.284
+  },
+  "v0.5": {
+   "lift": 0.072,
+   "presence": -0.0,
+   "clean": -0.708,
+   "lu": -0.284
+  }
+ },
+ {
+  "name": "Mix Bus Air",
+  "category": "Mix Bus",
+  "intensity": "Moderate",
+  "air": true,
+  "v0.4": {
+   "lift": 0.208,
+   "presence": -0.0,
+   "clean": -0.754,
+   "lu": -0.29
+  },
+  "v0.5": {
+   "lift": 0.249,
+   "presence": -0.0,
+   "clean": -0.754,
+   "lu": -0.288
+  }
+ },
+ {
+  "name": "Mix Bus Clarity Plus",
+  "category": "Mix Bus",
+  "intensity": "Moderate",
+  "air": true,
+  "v0.4": {
+   "lift": 0.077,
+   "presence": 0.028,
+   "clean": -1.328,
+   "lu": -0.557
+  },
+  "v0.5": {
+   "lift": 0.096,
+   "presence": 0.008,
+   "clean": -1.328,
+   "lu": -0.557
+  }
+ },
+ {
+  "name": "Mix Bus Polish",
+  "category": "Mix Bus",
+  "intensity": "Moderate",
+  "air": true,
+  "v0.4": {
+   "lift": 0.071,
+   "presence": 0.057,
+   "clean": -1.328,
+   "lu": -0.556
+  },
+  "v0.5": {
+   "lift": 0.094,
+   "presence": 0.015,
+   "clean": -1.328,
+   "lu": -0.557
+  }
+ },
+ {
+  "name": "Wide Air",
+  "category": "Mix Bus",
+  "intensity": "Moderate",
+  "air": true,
+  "v0.4": {
+   "lift": -0.0,
+   "presence": -0.0,
+   "clean": -0.754,
+   "lu": -0.301
+  },
+  "v0.5": {
+   "lift": -0.0,
+   "presence": -0.0,
+   "clean": -0.754,
+   "lu": -0.301
+  }
+ },
+ {
+  "name": "Overhead Air",
+  "category": "Overheads",
+  "intensity": "Moderate",
+  "air": true,
+  "v0.4": {
+   "lift": 0.146,
+   "presence": -0.0,
+   "clean": -0.0,
+   "lu": 0.108
+  },
+  "v0.5": {
+   "lift": 0.281,
+   "presence": -0.0,
+   "clean": -0.0,
+   "lu": 0.167
+  }
+ },
+ {
+  "name": "Percussion Air",
+  "category": "Percussion",
+  "intensity": "Moderate",
+  "air": true,
+  "v0.4": {
+   "lift": 0.146,
+   "presence": -0.0,
+   "clean": -0.0,
+   "lu": 0.108
+  },
+  "v0.5": {
+   "lift": 0.281,
+   "presence": -0.0,
+   "clean": -0.0,
+   "lu": 0.167
+  }
+ },
+ {
+  "name": "Piano Air",
+  "category": "Piano",
+  "intensity": "Moderate",
+  "air": true,
+  "v0.4": {
+   "lift": 0.879,
+   "presence": 0.386,
+   "clean": -0.0,
+   "lu": 0.012
+  },
+  "v0.5": {
+   "lift": 1.39,
+   "presence": 0.172,
+   "clean": -0.0,
+   "lu": 0.006
+  }
+ },
+ {
+  "name": "Reference - High-End Polish",
+  "category": "Reference",
+  "intensity": "Moderate",
+  "air": true,
+  "v0.4": {
+   "lift": 0.534,
+   "presence": -0.004,
+   "clean": -0.068,
+   "lu": 0.026
+  },
+  "v0.5": {
+   "lift": 0.638,
+   "presence": -0.003,
+   "clean": -0.052,
+   "lu": 0.031
+  }
+ },
+ {
+  "name": "Reference - Mix Bus Clarity",
+  "category": "Reference",
+  "intensity": "Moderate",
+  "air": true,
+  "v0.4": {
+   "lift": 0.056,
+   "presence": -0.0,
+   "clean": -1.328,
+   "lu": -0.56
+  },
+  "v0.5": {
+   "lift": 0.066,
+   "presence": -0.0,
+   "clean": -1.328,
+   "lu": -0.559
+  }
+ },
+ {
+  "name": "Reference - Natural Presence",
+  "category": "Reference",
+  "intensity": "Moderate",
+  "air": true,
+  "v0.4": {
+   "lift": 0.073,
+   "presence": 0.686,
+   "clean": -0.624,
+   "lu": -0.208
+  },
+  "v0.5": {
+   "lift": 0.202,
+   "presence": 0.694,
+   "clean": -0.584,
+   "lu": -0.228
+  }
+ },
+ {
+  "name": "Reference - Vocal Air",
+  "category": "Reference",
+  "intensity": "Moderate",
+  "air": true,
+  "v0.4": {
+   "lift": 0.557,
+   "presence": 0.255,
+   "clean": -0.0,
+   "lu": 0.012
+  },
+  "v0.5": {
+   "lift": 0.797,
+   "presence": 0.094,
+   "clean": -0.0,
+   "lu": 0.003
+  }
+ },
+ {
+  "name": "Old Transfer Top End",
+  "category": "Restoration Support",
+  "intensity": "Moderate",
+  "air": true,
+  "v0.4": {
+   "lift": 0.234,
+   "presence": -0.0,
+   "clean": -0.518,
+   "lu": -0.057
+  },
+  "v0.5": {
+   "lift": 0.208,
+   "presence": -0.0,
+   "clean": -0.196,
+   "lu": -0.056
+  }
+ },
+ {
+  "name": "Glass Texture",
+  "category": "Sound Design",
+  "intensity": "Strong",
+  "air": true,
+  "v0.4": {
+   "lift": 0.521,
+   "presence": -0.032,
+   "clean": -0.218,
+   "lu": -0.039
+  },
+  "v0.5": {
+   "lift": 1.306,
+   "presence": -0.031,
+   "clean": -0.218,
+   "lu": -0.003
+  }
+ },
+ {
+  "name": "Spectral Shimmer",
+  "category": "Sound Design",
+  "intensity": "Strong",
+  "air": true,
+  "v0.4": {
+   "lift": 1.542,
+   "presence": 0.017,
+   "clean": -0.167,
+   "lu": 0.026
+  },
+  "v0.5": {
+   "lift": 3.642,
+   "presence": 0.029,
+   "clean": -0.167,
+   "lu": 0.163
+  }
+ },
+ {
+  "name": "Solo String Detail",
+  "category": "Strings",
+  "intensity": "Moderate",
+  "air": true,
+  "v0.4": {
+   "lift": 0.486,
+   "presence": -0.01,
+   "clean": -0.38,
+   "lu": -0.058
+  },
+  "v0.5": {
+   "lift": 0.727,
+   "presence": -0.01,
+   "clean": -0.38,
+   "lu": -0.056
+  }
+ },
+ {
+  "name": "Strings Air",
+  "category": "Strings",
+  "intensity": "Moderate",
+  "air": true,
+  "v0.4": {
+   "lift": 0.807,
+   "presence": -0.0,
+   "clean": -0.0,
+   "lu": 0.005
+  },
+  "v0.5": {
+   "lift": 1.192,
+   "presence": -0.0,
+   "clean": -0.0,
+   "lu": 0.009
+  }
+ },
+ {
+  "name": "Synth Strings Polish",
+  "category": "Strings",
+  "intensity": "Moderate",
+  "air": true,
+  "v0.4": {
+   "lift": 0.397,
+   "presence": -0.001,
+   "clean": -0.129,
+   "lu": -0.009
+  },
+  "v0.5": {
+   "lift": 0.589,
+   "presence": -0.001,
+   "clean": -0.129,
+   "lu": -0.007
+  }
+ },
+ {
+  "name": "Pad Polish",
+  "category": "Synth",
+  "intensity": "Moderate",
+  "air": true,
+  "v0.4": {
+   "lift": 0.273,
+   "presence": -0.003,
+   "clean": -0.044,
+   "lu": -0.007
+  },
+  "v0.5": {
+   "lift": 0.67,
+   "presence": -0.003,
+   "clean": -0.044,
+   "lu": 0.01
+  }
+ },
+ {
+  "name": "Synth Air",
+  "category": "Synth",
+  "intensity": "Moderate",
+  "air": true,
+  "v0.4": {
+   "lift": 0.515,
+   "presence": -0.0,
+   "clean": -0.0,
+   "lu": 0.019
+  },
+  "v0.5": {
+   "lift": 1.23,
+   "presence": -0.0,
+   "clean": -0.0,
+   "lu": 0.051
+  }
+ },
+ {
+  "name": "Aggressive Presence",
+  "category": "Vocal - Aggressive",
+  "intensity": "Strong",
+  "air": true,
+  "v0.4": {
+   "lift": -0.038,
+   "presence": 0.639,
+   "clean": -1.366,
+   "lu": -0.414
+  },
+  "v0.5": {
+   "lift": 0.097,
+   "presence": 0.639,
+   "clean": -1.199,
+   "lu": -0.436
+  }
+ },
+ {
+  "name": "Rap Vocal Clarity",
+  "category": "Vocal - Aggressive",
+  "intensity": "Moderate",
+  "air": true,
+  "v0.4": {
+   "lift": -0.954,
+   "presence": -0.704,
+   "clean": -0.901,
+   "lu": -0.265
+  },
+  "v0.5": {
+   "lift": -1.054,
+   "presence": -0.931,
+   "clean": -0.972,
+   "lu": -0.286
+  }
+ },
+ {
+  "name": "Air With Control",
+  "category": "Vocal - Air & Presence",
+  "intensity": "Moderate",
+  "air": true,
+  "v0.4": {
+   "lift": 0.404,
+   "presence": 0.239,
+   "clean": -0.551,
+   "lu": -0.187
+  },
+  "v0.5": {
+   "lift": 0.645,
+   "presence": 0.034,
+   "clean": -0.516,
+   "lu": -0.196
+  }
+ },
+ {
+  "name": "Air for Dark Recordings",
+  "category": "Vocal - Air & Presence",
+  "intensity": "Strong",
+  "air": true,
+  "v0.4": {
+   "lift": 1.133,
+   "presence": 1.494,
+   "clean": -0.0,
+   "lu": 0.065
+  },
+  "v0.5": {
+   "lift": 1.617,
+   "presence": 1.493,
+   "clean": -0.021,
+   "lu": 0.026
+  }
+ },
+ {
+  "name": "Airy Vocal",
+  "category": "Vocal - Air & Presence",
+  "intensity": "Moderate",
+  "air": true,
+  "v0.4": {
+   "lift": 0.557,
+   "presence": 0.255,
+   "clean": -0.0,
+   "lu": 0.012
+  },
+  "v0.5": {
+   "lift": 0.797,
+   "presence": 0.094,
+   "clean": -0.0,
+   "lu": 0.003
+  }
+ },
+ {
+  "name": "Breathy Air",
+  "category": "Vocal - Air & Presence",
+  "intensity": "Strong",
+  "air": true,
+  "v0.4": {
+   "lift": 0.54,
+   "presence": -0.0,
+   "clean": -0.0,
+   "lu": 0.002
+  },
+  "v0.5": {
+   "lift": 0.7,
+   "presence": -0.0,
+   "clean": -0.0,
+   "lu": 0.001
+  }
+ },
+ {
+  "name": "Harmonic Sheen",
+  "category": "Vocal - Air & Presence",
+  "intensity": "Moderate",
+  "air": true,
+  "v0.4": {
+   "lift": 0.234,
+   "presence": 0.234,
+   "clean": -0.029,
+   "lu": 0.001
+  },
+  "v0.5": {
+   "lift": 0.309,
+   "presence": 0.234,
+   "clean": -0.029,
+   "lu": 0.001
+  }
+ },
+ {
+  "name": "Presence Lift",
+  "category": "Vocal - Air & Presence",
+  "intensity": "Moderate",
+  "air": true,
+  "v0.4": {
+   "lift": 0.385,
+   "presence": 1.153,
+   "clean": -0.0,
+   "lu": 0.06
+  },
+  "v0.5": {
+   "lift": 0.591,
+   "presence": 1.147,
+   "clean": -0.0,
+   "lu": 0.011
+  }
+ },
+ {
+  "name": "Soft Even Sheen",
+  "category": "Vocal - Air & Presence",
+  "intensity": "Moderate",
+  "air": true,
+  "v0.4": {
+   "lift": 0.225,
+   "presence": 0.63,
+   "clean": -0.031,
+   "lu": 0.001
+  },
+  "v0.5": {
+   "lift": 0.301,
+   "presence": 0.63,
+   "clean": -0.031,
+   "lu": 0.001
+  }
+ },
+ {
+  "name": "Subtle Presence",
+  "category": "Vocal - Air & Presence",
+  "intensity": "Gentle",
+  "air": true,
+  "v0.4": {
+   "lift": 0.227,
+   "presence": 0.34,
+   "clean": -0.0,
+   "lu": 0.014
+  },
+  "v0.5": {
+   "lift": 0.325,
+   "presence": 0.337,
+   "clean": -0.0,
+   "lu": 0.003
+  }
+ },
+ {
+  "name": "Bright and Smooth",
+  "category": "Vocal - Bright Pop",
+  "intensity": "Moderate",
+  "air": true,
+  "v0.4": {
+   "lift": 0.348,
+   "presence": -0.152,
+   "clean": -0.567,
+   "lu": -0.034
+  },
+  "v0.5": {
+   "lift": 0.5,
+   "presence": -0.119,
+   "clean": -0.407,
+   "lu": -0.032
+  }
+ },
+ {
+  "name": "Glossy Pop Vocal",
+  "category": "Vocal - Bright Pop",
+  "intensity": "Strong",
+  "air": true,
+  "v0.4": {
+   "lift": 0.288,
+   "presence": -0.089,
+   "clean": -1.468,
+   "lu": -0.446
+  },
+  "v0.5": {
+   "lift": 0.445,
+   "presence": -0.005,
+   "clean": -1.227,
+   "lu": -0.441
+  }
+ },
+ {
+  "name": "Pop Air Max",
+  "category": "Vocal - Bright Pop",
+  "intensity": "Extreme",
+  "air": true,
+  "v0.4": {
+   "lift": 0.965,
+   "presence": 0.469,
+   "clean": -1.918,
+   "lu": -0.561
+  },
+  "v0.5": {
+   "lift": 1.636,
+   "presence": 0.079,
+   "clean": -1.693,
+   "lu": -0.58
+  }
+ },
+ {
+  "name": "Pop Backing Vocals",
+  "category": "Vocal - Bright Pop",
+  "intensity": "Moderate",
+  "air": true,
+  "v0.4": {
+   "lift": 0.161,
+   "presence": -0.189,
+   "clean": -1.035,
+   "lu": -0.394
+  },
+  "v0.5": {
+   "lift": 0.264,
+   "presence": -0.148,
+   "clean": -0.893,
+   "lu": -0.39
+  }
+ },
+ {
+  "name": "Pop Lead Polish",
+  "category": "Vocal - Bright Pop",
+  "intensity": "Moderate",
+  "air": true,
+  "v0.4": {
+   "lift": 0.41,
+   "presence": 0.356,
+   "clean": -0.688,
+   "lu": -0.223
+  },
+  "v0.5": {
+   "lift": 0.689,
+   "presence": 0.087,
+   "clean": -0.641,
+   "lu": -0.235
+  }
+ },
+ {
+  "name": "Pop Presence",
+  "category": "Vocal - Bright Pop",
+  "intensity": "Moderate",
+  "air": true,
+  "v0.4": {
+   "lift": 0.109,
+   "presence": 0.897,
+   "clean": -0.684,
+   "lu": -0.223
+  },
+  "v0.5": {
+   "lift": 0.26,
+   "presence": 0.891,
+   "clean": -0.65,
+   "lu": -0.25
+  }
+ },
+ {
+  "name": "Radio Ready Vocal",
+  "category": "Vocal - Bright Pop",
+  "intensity": "Strong",
+  "air": true,
+  "v0.4": {
+   "lift": 0.227,
+   "presence": 0.269,
+   "clean": -1.385,
+   "lu": -0.418
+  },
+  "v0.5": {
+   "lift": 0.398,
+   "presence": 0.254,
+   "clean": -1.193,
+   "lu": -0.43
+  }
+ },
+ {
+  "name": "Broadcast Air",
+  "category": "Vocal - Broadcast",
+  "intensity": "Moderate",
+  "air": true,
+  "v0.4": {
+   "lift": 0.189,
+   "presence": -0.152,
+   "clean": -0.758,
+   "lu": -0.24
+  },
+  "v0.5": {
+   "lift": 0.296,
+   "presence": -0.119,
+   "clean": -0.642,
+   "lu": -0.237
+  }
+ },
+ {
+  "name": "Broadcast Voice",
+  "category": "Vocal - Broadcast",
+  "intensity": "Strong",
+  "air": true,
+  "v0.4": {
+   "lift": -1.093,
+   "presence": -1.003,
+   "clean": -1.389,
+   "lu": -0.439
+  },
+  "v0.5": {
+   "lift": -1.24,
+   "presence": -1.286,
+   "clean": -1.429,
+   "lu": -0.455
+  }
+ },
+ {
+  "name": "News Read",
+  "category": "Vocal - Broadcast",
+  "intensity": "Moderate",
+  "air": false,
+  "v0.4": {
+   "lift": -0.935,
+   "presence": -1.105,
+   "clean": -0.749,
+   "lu": -0.169
+  },
+  "v0.5": {
+   "lift": -1.14,
+   "presence": -1.407,
+   "clean": -0.788,
+   "lu": -0.174
+  }
+ },
+ {
+  "name": "Radio Presenter",
+  "category": "Vocal - Broadcast",
+  "intensity": "Strong",
+  "air": true,
+  "v0.4": {
+   "lift": -0.254,
+   "presence": 0.256,
+   "clean": -1.226,
+   "lu": -0.317
+  },
+  "v0.5": {
+   "lift": -0.125,
+   "presence": 0.259,
+   "clean": -1.015,
+   "lu": -0.333
+  }
+ },
+ {
+  "name": "Sports Commentary",
+  "category": "Vocal - Broadcast",
+  "intensity": "Strong",
+  "air": false,
+  "v0.4": {
+   "lift": -1.355,
+   "presence": -1.708,
+   "clean": -1.662,
+   "lu": -0.58
+  },
+  "v0.5": {
+   "lift": -1.561,
+   "presence": -1.973,
+   "clean": -1.632,
+   "lu": -0.576
+  }
+ },
+ {
+  "name": "Baritone Definition",
+  "category": "Vocal - Dark Voice",
+  "intensity": "Moderate",
+  "air": true,
+  "v0.4": {
+   "lift": 0.148,
+   "presence": 0.634,
+   "clean": -1.414,
+   "lu": -0.374
+  },
+  "v0.5": {
+   "lift": 0.236,
+   "presence": 0.631,
+   "clean": -1.126,
+   "lu": -0.382
+  }
+ },
+ {
+  "name": "Dark Voice Opener",
+  "category": "Vocal - Dark Voice",
+  "intensity": "Strong",
+  "air": true,
+  "v0.4": {
+   "lift": 0.374,
+   "presence": 0.538,
+   "clean": -1.376,
+   "lu": -0.416
+  },
+  "v0.5": {
+   "lift": 0.613,
+   "presence": 0.514,
+   "clean": -1.203,
+   "lu": -0.435
+  }
+ },
+ {
+  "name": "Dark Voice Sheen",
+  "category": "Vocal - Dark Voice",
+  "intensity": "Moderate",
+  "air": true,
+  "v0.4": {
+   "lift": 0.301,
+   "presence": 0.722,
+   "clean": -0.044,
+   "lu": 0.002
+  },
+  "v0.5": {
+   "lift": 0.396,
+   "presence": 0.722,
+   "clean": -0.044,
+   "lu": 0.002
+  }
+ },
+ {
+  "name": "Dull Mic Rescue",
+  "category": "Vocal - Dark Voice",
+  "intensity": "Strong",
+  "air": true,
+  "v0.4": {
+   "lift": 1.339,
+   "presence": 2.065,
+   "clean": -0.0,
+   "lu": 0.081
+  },
+  "v0.5": {
+   "lift": 1.942,
+   "presence": 2.074,
+   "clean": -0.028,
+   "lu": 0.031
+  }
+ },
+ {
+  "name": "Warm but Clear",
+  "category": "Vocal - Dark Voice",
+  "intensity": "Moderate",
+  "air": true,
+  "v0.4": {
+   "lift": 0.051,
+   "presence": 0.582,
+   "clean": -0.552,
+   "lu": -0.166
+  },
+  "v0.5": {
+   "lift": 0.161,
+   "presence": 0.586,
+   "clean": -0.519,
+   "lu": -0.184
+  }
+ },
+ {
+  "name": "Bright Vocal Esses",
+  "category": "Vocal - De-Essing Support",
+  "intensity": "Moderate",
+  "air": false,
+  "v0.4": {
+   "lift": -1.92,
+   "presence": -2.148,
+   "clean": -1.08,
+   "lu": -0.137
+  },
+  "v0.5": {
+   "lift": -2.186,
+   "presence": -2.61,
+   "clean": -1.168,
+   "lu": -0.14
+  }
+ },
+ {
+  "name": "Esses and Harshness",
+  "category": "Vocal - De-Essing Support",
+  "intensity": "Strong",
+  "air": false,
+  "v0.4": {
+   "lift": -1.842,
+   "presence": -2.231,
+   "clean": -1.434,
+   "lu": -0.111
+  },
+  "v0.5": {
+   "lift": -2.172,
+   "presence": -2.68,
+   "clean": -1.455,
+   "lu": -0.114
+  }
+ },
+ {
+  "name": "Lisp-Safe Sibilance",
+  "category": "Vocal - De-Essing Support",
+  "intensity": "Moderate",
+  "air": false,
+  "v0.4": {
+   "lift": -1.309,
+   "presence": -1.537,
+   "clean": -0.802,
+   "lu": -0.121
+  },
+  "v0.5": {
+   "lift": -1.579,
+   "presence": -1.95,
+   "clean": -0.872,
+   "lu": -0.127
+  }
+ },
+ {
+  "name": "Sibilance Before Air",
+  "category": "Vocal - De-Essing Support",
+  "intensity": "Moderate",
+  "air": true,
+  "v0.4": {
+   "lift": -1.302,
+   "presence": -1.852,
+   "clean": -1.124,
+   "lu": -0.275
+  },
+  "v0.5": {
+   "lift": -1.515,
+   "presence": -2.379,
+   "clean": -1.227,
+   "lu": -0.281
+  }
+ },
+ {
+  "name": "Sibilance Support",
+  "category": "Vocal - De-Essing Support",
+  "intensity": "Moderate",
+  "air": false,
+  "v0.4": {
+   "lift": -1.431,
+   "presence": -1.687,
+   "clean": -0.898,
+   "lu": -0.18
+  },
+  "v0.5": {
+   "lift": -1.712,
+   "presence": -2.12,
+   "clean": -0.972,
+   "lu": -0.184
+  }
+ },
+ {
+  "name": "Soft Esses",
+  "category": "Vocal - De-Essing Support",
+  "intensity": "Gentle",
+  "air": false,
+  "v0.4": {
+   "lift": -0.876,
+   "presence": -1.028,
+   "clean": -0.518,
+   "lu": -0.103
+  },
+  "v0.5": {
+   "lift": -1.09,
+   "presence": -1.351,
+   "clean": -0.584,
+   "lu": -0.11
+  }
+ },
+ {
+  "name": "Strong Sibilance Control",
+  "category": "Vocal - De-Essing Support",
+  "intensity": "Strong",
+  "air": false,
+  "v0.4": {
+   "lift": -2.426,
+   "presence": -2.917,
+   "clean": -1.842,
+   "lu": -0.419
+  },
+  "v0.5": {
+   "lift": -2.674,
+   "presence": -3.097,
+   "clean": -1.946,
+   "lu": -0.41
+  }
+ },
+ {
+  "name": "Crystal Vocal",
+  "category": "Vocal - High Detail",
+  "intensity": "Strong",
+  "air": true,
+  "v0.4": {
+   "lift": 0.292,
+   "presence": -0.288,
+   "clean": -1.388,
+   "lu": -0.433
+  },
+  "v0.5": {
+   "lift": 0.503,
+   "presence": -0.187,
+   "clean": -1.166,
+   "lu": -0.427
+  }
+ },
+ {
+  "name": "Detail Vocal",
+  "category": "Vocal - High Detail",
+  "intensity": "Moderate",
+  "air": true,
+  "v0.4": {
+   "lift": 0.221,
+   "presence": -0.103,
+   "clean": -0.55,
+   "lu": -0.191
+  },
+  "v0.5": {
+   "lift": 0.327,
+   "presence": -0.082,
+   "clean": -0.504,
+   "lu": -0.189
+  }
+ },
+ {
+  "name": "Detail Without Harshness",
+  "category": "Vocal - High Detail",
+  "intensity": "Moderate",
+  "air": true,
+  "v0.4": {
+   "lift": 0.249,
+   "presence": -0.138,
+   "clean": -0.514,
+   "lu": -0.031
+  },
+  "v0.5": {
+   "lift": 0.354,
+   "presence": -0.108,
+   "clean": -0.368,
+   "lu": -0.03
+  }
+ },
+ {
+  "name": "Hi-Fi Vocal",
+  "category": "Vocal - High Detail",
+  "intensity": "Moderate",
+  "air": true,
+  "v0.4": {
+   "lift": 0.214,
+   "presence": -0.105,
+   "clean": -0.535,
+   "lu": -0.186
+  },
+  "v0.5": {
+   "lift": 0.318,
+   "presence": -0.083,
+   "clean": -0.474,
+   "lu": -0.183
+  }
+ },
+ {
+  "name": "Studio Detail",
+  "category": "Vocal - High Detail",
+  "intensity": "Moderate",
+  "air": true,
+  "v0.4": {
+   "lift": 0.343,
+   "presence": 0.469,
+   "clean": -0.581,
+   "lu": -0.201
+  },
+  "v0.5": {
+   "lift": 0.528,
+   "presence": 0.471,
+   "clean": -0.551,
+   "lu": -0.215
+  }
+ },
+ {
+  "name": "Breath and Detail",
+  "category": "Vocal - Intimate",
+  "intensity": "Moderate",
+  "air": true,
+  "v0.4": {
+   "lift": 0.197,
+   "presence": 0.091,
+   "clean": -0.69,
+   "lu": -0.224
+  },
+  "v0.5": {
+   "lift": 0.355,
+   "presence": -0.029,
+   "clean": -0.616,
+   "lu": -0.229
+  }
+ },
+ {
+  "name": "Intimate Sheen",
+  "category": "Vocal - Intimate",
+  "intensity": "Moderate",
+  "air": true,
+  "v0.4": {
+   "lift": 0.101,
+   "presence": 0.005,
+   "clean": -0.635,
+   "lu": -0.209
+  },
+  "v0.5": {
+   "lift": 0.184,
+   "presence": 0.035,
+   "clean": -0.541,
+   "lu": -0.206
+  }
+ },
+ {
+  "name": "Whisper Air",
+  "category": "Vocal - Intimate",
+  "intensity": "Moderate",
+  "air": true,
+  "v0.4": {
+   "lift": 0.336,
+   "presence": -0.0,
+   "clean": -0.0,
+   "lu": 0.001
+  },
+  "v0.5": {
+   "lift": 0.45,
+   "presence": -0.0,
+   "clean": -0.0,
+   "lu": 0.001
+  }
+ },
+ {
+  "name": "Natural Clarity Plus Air",
+  "category": "Vocal - Natural Clarity",
+  "intensity": "Moderate",
+  "air": true,
+  "v0.4": {
+   "lift": 0.287,
+   "presence": 0.239,
+   "clean": -0.628,
+   "lu": -0.208
+  },
+  "v0.5": {
+   "lift": 0.499,
+   "presence": 0.04,
+   "clean": -0.578,
+   "lu": -0.216
+  }
+ },
+ {
+  "name": "Open Vocal",
+  "category": "Vocal - Natural Clarity",
+  "intensity": "Moderate",
+  "air": true,
+  "v0.4": {
+   "lift": 0.148,
+   "presence": -0.138,
+   "clean": -0.686,
+   "lu": -0.221
+  },
+  "v0.5": {
+   "lift": 0.24,
+   "presence": -0.108,
+   "clean": -0.579,
+   "lu": -0.218
+  }
+ },
+ {
+  "name": "Podcast Host",
+  "category": "Vocal - Podcast",
+  "intensity": "Moderate",
+  "air": false,
+  "v0.4": {
+   "lift": -0.92,
+   "presence": -1.086,
+   "clean": -0.705,
+   "lu": -0.169
+  },
+  "v0.5": {
+   "lift": -1.128,
+   "presence": -1.393,
+   "clean": -0.75,
+   "lu": -0.174
+  }
+ },
+ {
+  "name": "Podcast Presence",
+  "category": "Vocal - Podcast",
+  "intensity": "Moderate",
+  "air": true,
+  "v0.4": {
+   "lift": 0.055,
+   "presence": 0.583,
+   "clean": -0.577,
+   "lu": -0.196
+  },
+  "v0.5": {
+   "lift": 0.166,
+   "presence": 0.587,
+   "clean": -0.538,
+   "lu": -0.214
+  }
+ },
+ {
+  "name": "Silky Vocal",
+  "category": "Vocal - Soft & Smooth",
+  "intensity": "Moderate",
+  "air": true,
+  "v0.4": {
+   "lift": 0.057,
+   "presence": -0.188,
+   "clean": -0.867,
+   "lu": -0.265
+  },
+  "v0.5": {
+   "lift": 0.136,
+   "presence": -0.146,
+   "clean": -0.719,
+   "lu": -0.261
+  }
+ },
+ {
+  "name": "Smooth and Airy",
+  "category": "Vocal - Soft & Smooth",
+  "intensity": "Moderate",
+  "air": true,
+  "v0.4": {
+   "lift": 0.254,
+   "presence": -0.138,
+   "clean": -0.686,
+   "lu": -0.221
+  },
+  "v0.5": {
+   "lift": 0.376,
+   "presence": -0.108,
+   "clean": -0.579,
+   "lu": -0.218
+  }
+ },
+ {
+  "name": "Audiobook Smooth",
+  "category": "Vocal - Spoken Word",
+  "intensity": "Gentle",
+  "air": false,
+  "v0.4": {
+   "lift": -0.75,
+   "presence": -0.877,
+   "clean": -0.503,
+   "lu": -0.112
+  },
+  "v0.5": {
+   "lift": -0.935,
+   "presence": -1.154,
+   "clean": -0.557,
+   "lu": -0.119
+  }
+ },
+ {
+  "name": "Narration Presence",
+  "category": "Vocal - Spoken Word",
+  "intensity": "Moderate",
+  "air": true,
+  "v0.4": {
+   "lift": 0.055,
+   "presence": 0.583,
+   "clean": -0.577,
+   "lu": -0.196
+  },
+  "v0.5": {
+   "lift": 0.166,
+   "presence": 0.587,
+   "clean": -0.538,
+   "lu": -0.214
+  }
+ },
+ {
+  "name": "Speech Intelligibility",
+  "category": "Vocal - Spoken Word",
+  "intensity": "Moderate",
+  "air": true,
+  "v0.4": {
+   "lift": 0.055,
+   "presence": 0.653,
+   "clean": -0.701,
+   "lu": -0.228
+  },
+  "v0.5": {
+   "lift": 0.177,
+   "presence": 0.66,
+   "clean": -0.648,
+   "lu": -0.249
+  }
+ },
+ {
+  "name": "Voice-Over Polish",
+  "category": "Vocal - Spoken Word",
+  "intensity": "Strong",
+  "air": false,
+  "v0.4": {
+   "lift": -1.112,
+   "presence": -1.373,
+   "clean": -1.404,
+   "lu": -0.418
+  },
+  "v0.5": {
+   "lift": -1.266,
+   "presence": -1.581,
+   "clean": -1.355,
+   "lu": -0.415
+  }
+ }
+]

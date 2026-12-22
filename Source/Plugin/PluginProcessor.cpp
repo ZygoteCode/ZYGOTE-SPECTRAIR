@@ -32,7 +32,7 @@ SpectrairProcessor::~SpectrairProcessor()
     LinkBoard::shared().leave (boardSlot);
     stopTimer();
     jobCancel = searchCancel = true;
-    jobs.removeAllJobs (true, 30000);
+    jobs.finish();
 }
 
 presets::PresetManager& SpectrairProcessor::getPresetManager()
@@ -619,7 +619,7 @@ void SpectrairProcessor::learnSongFromFile (const juce::File& file)
         jobText = "Learning the song from " + file.getFileName() + "...";
     }
     jobCancel = false;
-    jobs.addJob ([this, file, s] {
+    jobs.add ([this, file, s] {
         try
         {
             std::unique_ptr<SpectrairEngine> listener;
@@ -672,7 +672,7 @@ void SpectrairProcessor::loadReference (const juce::File& file)
         jobText = "Measuring " + file.getFileName() + "...";
     }
     jobCancel = false;
-    jobs.addJob ([this, file] {
+    jobs.add ([this, file] {
         try
         {
             std::unique_ptr<ReferenceAnalyzer> analyzer;
@@ -752,7 +752,7 @@ void SpectrairProcessor::pollJobs()
         searchDone = false;
         searchCancel = false;
         const double rate = preparedRate;
-        jobs.addJob ([this, s, rate] {
+        jobs.add ([this, s, rate] {
 #if JUCE_WINDOWS
             SetThreadPriority (GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
 #endif
@@ -764,7 +764,7 @@ void SpectrairProcessor::pollJobs()
             searchDone = search.run (threads, searchCancel);
         });
     }
-    if (learnPhase() == LearnPhase::Trying && jobs.getNumJobs() == 0)
+    if (learnPhase() == LearnPhase::Trying && jobs.count() == 0)
         learnState = (int) (searchDone.load() ? LearnPhase::Ready : LearnPhase::Idle);
 }
 
@@ -772,10 +772,10 @@ void SpectrairProcessor::waitForJobs (double maxSeconds)
 {
     // Each wait lasts at most maxSeconds (a LEARN search on a busy machine can take minutes).
     const int steps = juce::jmax (1, (int) (maxSeconds * 100.0));
-    for (int i = 0; i < steps && (jobs.getNumJobs() > 0 || jobRunning.load()); ++i)
+    for (int i = 0; i < steps && (jobs.count() > 0 || jobRunning.load()); ++i)
         juce::Thread::sleep (10);
     pollJobs();
-    for (int i = 0; i < steps && jobs.getNumJobs() > 0; ++i)
+    for (int i = 0; i < steps && jobs.count() > 0; ++i)
         juce::Thread::sleep (10);
     pollJobs();
 }

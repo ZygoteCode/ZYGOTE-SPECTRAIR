@@ -614,7 +614,7 @@ void SpectrairEngine::processFrame (std::complex<float>* const* synthesis, int n
             }
             else
             {
-                bank.setAirV5 (settings.algorithm >= 5);
+                bank.setAirV5 (settings.algorithm >= 5, settings.midAirHz);
                 bank.update (c, r, e, r);
             }
         }
@@ -1227,7 +1227,7 @@ void SpectrairEngine::primeKnown (int numChannels) noexcept
         auto& r = appliedReduction[(std::size_t) c];
         smoothReduction[(std::size_t) c].prime (overlay.data());
         std::copy_n (smoothReduction[(std::size_t) c].current(), r.size(), r.begin());
-        bank.setAirV5 (settings.algorithm >= 5);
+        bank.setAirV5 (settings.algorithm >= 5, settings.midAirHz);
         bank.update (c, r.data(), appliedEnhance[(std::size_t) c].data(), r.data(), true);
     }
     smoothersEqual = true;

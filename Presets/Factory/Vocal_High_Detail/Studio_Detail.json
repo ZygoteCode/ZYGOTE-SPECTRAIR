@@ -33,7 +33,8 @@
     "sibilanceProtection": 0.75,
     "transientProtection": 0.5,
     "budget": 0.55,
-    "midAir": 0.25,
+    "midAir": 0.29,
+    "midAirHz": 5000,
     "highAir": 0.3
   }
 }

@@ -308,10 +308,10 @@ parametro Algorithm tiene le sessioni vecchie sulla v0.4: `v04_identity.py` dà 
 80. *Le leve esistenti non bastavano*: uno sweep di Detail, Character, Selectivity, Release, Attack e Sensitivity sulle voci dev
     sposta il canto lungo la stessa curva danno/presa (meno danno solo con meno presa).
 81. *Il profilo del brano imparato dallo stesso file* (tetto di un giudizio "voce" automatico) alzava la presa e anche il danno: la
-    formante del cantante e le gobbe della catena di VocalSet restano ferme come la risonanza aggiunta.
+    formante del cantante e altre gobbe fisse di VocalSet (6-8 kHz; vedi 90) restano ferme come la risonanza aggiunta.
 82. *La fisica che mancava* (nota di ricerca sul canto): una risonanza della catena filtra anche respiri e consonanti, una formante
     no. La conferma dal rumore riduce il danno sul canto senza togliere presa; sotto 1 kHz dava 4 valori peggiori nella suite di
-    regressione (i respiri hanno formanti proprie): limitata sopra 1 kHz, 39 valori migliori e nessuno peggiore.
+    regressione (i respiri hanno formanti proprie): limitata sopra 1 kHz, 39 valori migliori e nessuno peggiore (38 col motore finale).
 83. *De-Ess nel dominio del tempo* (rivelatore di 1,5 ms, latenza come anticipo): con la misura della gara peggiorava le vocali;
     con una misura fine (finestre di 5 ms lontane dalle sibilanti) toccava vocali e banda sotto 4 kHz che la versione spettrale
     non tocca. Tolto; resta la porta sulla quota di 4-11 kHz.
@@ -325,3 +325,36 @@ parametro Algorithm tiene le sessioni vecchie sulla v0.4: `v04_identity.py` dà 
     tempo reale (audio su un thread al ritmo reale, coda dei messaggi in funzione, editor aperto fuori schermo) impara.
 87. *La gara partita con il VST3 ancora a "0.4.0"*: fermata e rifatta dopo aver portato la versione a 0.5.0, perché i risultati
     portano la versione del plug-in.
+88. *Una misura che dava ragione al rivelatore*: la gara divideva vocali e sibilanti con la quota di 4-11 kHz del frame, la stessa
+    grandezza con cui il De-Ess della v0.5 decide. Le "vocali" erano per costruzione i frame lasciati stare: −0,07 dB contro −0,19 di
+    Pro-DS sembrava un vantaggio. Etichette nuove, che non guardano quella banda (laringografo di PTDB-TUG; altrove periodicità sotto
+    1,2 kHz, tarata sul laringografo), e tutti i prodotti rimisurati: sui frame sonori SPECTRAIR e Pro-DS sono pari. Regola per il
+    futuro: le classi di una misura non si definiscono con la grandezza che il rivelatore usa.
+89. *Pro-DS misurato solo in Wide Band*, il suo default, che abbassa tutto il segnale: il confronto sotto 4 kHz era a nostro favore.
+    Aggiunto Split Band (−0,16 contro −0,20 dB; SPECTRAIR −0,01).
+90. *"Risonanze vere della catena" a 7-11 kHz in VocalSet*: l'avevo scritto, ma non è dimostrato. I frame rumorosi mostrano una gobba di
+    oltre 2 dB attorno a 7,2 kHz in 9 cantanti su 12, però il picco si sposta fra 6,2 e 7,8 kHz e una /s/ ha il suo nella stessa zona.
+    I testi ora dicono che non lo sappiamo.
+91. *smart:EQ 4 confrontato alla presa degli altri*: non ha un controllo di quantità, quindi va confrontato alla sua (−1,27 dB). Lì, con
+    Deep Range, la voce pulita si muove uguale (−2,04 contro −2,10 dB).
+92. *CPU dell'analisi dei rumori*: mappa bin → banda calcolata una volta, un frame sì e uno no, logaritmo veloce. Stesso risultato sulle
+    voci e sulla suite di regressione; nel caso tipico la v0.5 costa da 0 a 7 % in più della v0.4.0 (`PERF_v0.5.md`).
+93. *"Voci mai usate, misurate una volta"*: non era vero. Le stesse persone avevano mostrato i punti deboli della v0.4 e nella v0.5 sono
+    state misurate tre volte. Nessuna costante è stata scelta su di loro; i testi ora dicono "tenute da parte" e spiegano perché.
+94. *I preset di presenza avevano perso la presenza*: con Mid Air salita da 5 a 7 kHz, "Presence Lift" dava a 4-6,3 kHz +0,43 dB invece
+    di +1,15, e altri venti preset lo stesso. Trovato solo confrontando i preset della v0.4.0 con quelli della v0.5 poco prima del
+    rilascio (`v05_presets.py`): la gara e la suite di regressione non li guardano. Nuovo parametro Mid Air Focus (default 7 kHz: 30 casi
+    su 30 identici bit per bit al motore già misurato), 23 preset a 5 kHz con Mid Air ritoccata per la presenza di prima (entro 0,03 dB),
+    preset salvati con la v0.4 aperti a 5 kHz. Regola per il futuro: chi sposta una curva confronta anche i preset.
+95. *Il suggerimento di Deep Range* parlava ancora delle protezioni che cedono, tolte dal motore ore prima: testi dell'interfaccia
+    riletti contro il codice prima del rilascio.
+96. *Due ctest lanciati insieme subito dopo una build pulita* hanno scritto in contemporanea l'elenco dei test (scoperta PRE_TEST):
+    226 invece di 113, con metà delle due esecuzioni sovrapposte. Prima `ctest -N` una volta sola, poi le parti in parallelo.
+97. *LEARN SONG sul canto, prima sulle voci dev*: danno sul dritto da −1,66 a −0,97 dB con più presa, sembrava la soluzione. Sui cantanti
+    tenuti da parte, col metodo della gara, da −2,02 a −1,47: aiuta, ma Stabilizer (−0,89) e soothe2 (−1,16) restano davanti. I testi
+    danno il secondo numero.
+98. *Un test fermo per sempre* (0,16 s di CPU in cinque minuti) sul PC saturo da altre build. Traccia: il thread dei timer di JUCE usciva
+    e aspettava il loader lock; il lucchetto era del thread 24532, che non esisteva più. Il `juce::ThreadPool` di ogni istanza (dalla
+    v0.3.0) uccide il suo thread se non finisce entro 500 ms: ucciso durante lo stacco dalle DLL, blocca il processo intero, cioè l'host.
+    Sostituito da `BackgroundWorker`: thread solo quando c'è lavoro, sempre atteso, mai ucciso. Regola: in un plug-in nessun
+    `ThreadPool` di JUCE e nessuno `stopThread` con un tempo limite.

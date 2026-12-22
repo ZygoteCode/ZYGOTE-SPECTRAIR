@@ -172,6 +172,11 @@ juce::Result PresetManager::applyJson (const juce::String& text, const juce::Str
 
 std::vector<float> PresetManager::valuesFrom (const juce::var& parameters) const
 {
+    // The plug-in saves every parameter (factory presets name only what they change): a saved preset without Mid Air Focus
+    // comes from v0.4 or older, whose Mid Air was a bell at 5 kHz.
+    const auto* object = parameters.getDynamicObject();
+    const auto has = [object] (const char* pid) { return object != nullptr && object->hasProperty (pid); };
+    const bool beforeFocus = has (params::id::output) && has (params::id::scLp) && has (params::id::dynamicEnhance) && ! has (params::id::midAirHz);
     std::vector<float> out;
     for (auto* p : state.processor.getParameters())
     {
@@ -183,7 +188,11 @@ std::vector<float> PresetManager::valuesFrom (const juce::var& parameters) const
         normalised = ranged->getDefaultValue();
         const auto value = parameters[juce::Identifier (ranged->getParameterID())];
         if (value.isVoid())
+        {
+            if (beforeFocus && ranged->getParameterID() == params::id::midAirHz)
+                normalised = ranged->convertTo0to1 (5000.0f);
             continue;
+        }
         if (auto* choice = dynamic_cast<juce::AudioParameterChoice*> (ranged); choice != nullptr && value.isString())
         {
             // Choices (mode, character) are stored by name, which is robust to reordering.

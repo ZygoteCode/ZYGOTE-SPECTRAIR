@@ -451,17 +451,22 @@ del taglio principale.
 12 kHz: $\nu=\sum_k p_k\pi_k(1-t_k)/\sum_k p_k\pi_k$ ($p$ potenza, $\pi$ presenza, $t$ tonalità); peso $w=S(\nu;0{,}55;0{,}8)$. Sulla
 griglia di 0,25 ERB, livello di cella $L_g$ (dB) e gobba $b_g=L_g-\tfrac12(\bar L_{g-12..g-4}+\bar L_{g+4..g+12})$; medie con memoria di
 un minuto di frame rumorosi: $B_g=\sum w\bar\pi_g b_g/\sum w\bar\pi_g$, fiducia $T_g=\min(1,\sum w\bar\pi_g/f_r)$ ($f_r$ frame al
-secondo). Per bin: $T_k\leftarrow T_k\,S(f;800;1500)$, $s_k=S(B_k;2;5)$. Sulle voci (quota $v$), senza profilo del brano:
+secondo); per la CPU si aggiorna un frame sì e uno no. Per bin: $T_k\leftarrow T_k\,S(f;800;1500)$, $s_k=S(B_k;2;5)$. Sulle voci (quota $v$), senza profilo del brano:
 $$\text{conferma}=\text{fixedPeak}\,(1-T_k+T_k s_k),\qquad \text{taglio}\times\big(1-v\,T_k(1-s_k)\big).$$
+
+Limite: una /s/ ha una forma sua (un picco fra 5 e 9 kHz che cambia con chi parla) e finisce anch'essa in $B_g$; in quella zona la
+conferma dal rumore non distingue una risonanza della ripresa dalla sibilante.
 
 **De-Ess v0.5**: $D=1{,}35\,a(\mathrm{DeEss})\,S(q;0{,}55;0{,}80)\,S(\phi;0{,}15;0{,}4)\,E_{HF}\,\mathrm{Amount}$ con $q$ quota di
 4-11 kHz nella potenza del frame, $\phi$ piattezza di quella banda, $a(d)=d$ fino a 0,5 e $0{,}5+1{,}5(d-0{,}5)$ sopra; rilascio 6 ms.
 
-**Aria v0.5**: $\text{bell}=\exp(-\tfrac12 z^2)$, $z=\log_2(f/7\,\mathrm{kHz})/\sigma$ con $\sigma=0{,}35$ sotto e $0{,}9$ sopra;
+**Aria v0.5**: $\text{bell}=\exp(-\tfrac12 z^2)$, $z=\log_2(f/f_m)/\sigma$ con $f_m$ = Mid Air Focus (7 kHz di default; 5 kHz per la
+presenza) e $\sigma=0{,}35$ sotto, $0{,}9$ sopra;
 $\text{shelf}=S(\log_2 f;\log_2 7;\log_2 11)$; scala $\min(\text{livello},\,1-0{,}6\,S(\text{brillantezza};-10;0))\cdot\text{sib}$; sui bin
 rumorosi in più $t+(1-t)\,S(L-\text{fondo};3;12)\,(1-0{,}8\,S(\text{brillantezza};-14;-4))$; dopo la lisciatura, sul frame sibilante
 $\times\big(1-\text{SibProt}\,S(q;0{,}3;0{,}55)\big)$. Il generatore d'armoniche conserva la scala della v0.4. Zero e Low Latency:
-campana a 7,5 kHz (Q 1,2) e shelf a 9 kHz (Q 0,8).
+campana a $7{,}5\,\mathrm{kHz}\cdot f_m/7\,\mathrm{kHz}$ (Q 1,2), alta quanto la media della curva attorno a $f_m$ meno ciò che vi
+porta lo shelf ($0{,}3\,(f_m/7\,\mathrm{kHz})^3$ della sua altezza), e shelf a 9 kHz (Q 0,8).
 
 **Deep Range** (anche con Algorithm v0.4): con $\delta=S(\mathrm{Depth};0{,}5;1)$, per ciò che supera la soglia
 $r=s\,[\,\mathrm{over}+\delta\,\theta\,S(\mathrm{over};0;\kappa)\,]$ ($\theta$ soglia, $\kappa$ ginocchio): verso il 100 % si toglie

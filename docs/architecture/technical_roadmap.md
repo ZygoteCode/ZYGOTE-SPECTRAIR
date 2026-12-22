@@ -15,18 +15,21 @@ Stato al 2026-12-22, versione 0.5.0. Ogni milestone ha criteri verificabili; non
 | **M8** Stereo e sidechain | L/R, M/S con bilanciamento, link adattivo, Key, Unmask | mono resta mono, sidechain efficace | **fatto** (test) |
 | **M9** GUI | display modificabile, cronologia, pagine, browser, A/B e morphing, tastiera, colori per il daltonismo | snapshot, nessun lavoro nel thread audio | **fatto**; uso con lettori di schermo **da provare** |
 | **M10** Preset | 271 in 36 categorie, tag, ritaratura oggettiva | validazione automatica di tutti i file | **fatto**; ascolti **da fare** |
-| **M11** Validazione | sintetici, canto, parlato, confronto fra versioni, confronto con altri prodotti | report riproducibili | **fatto** per misure, confronto tecnico con sette prodotti (v0.4, `COMPETITORS_v0.4.md`); **ascolti e strumenti reali da fare** |
+| **M11** Validazione | sintetici, canto, parlato, confronto fra versioni, confronto con altri prodotti | report riproducibili | **fatto** per misure, confronto tecnico con otto prodotti (`COMPETITORS_v0.5.md`); **ascolti e strumenti reali da fare** |
 | **M12** Ottimizzazione | CPU, memoria | CPU misurata per modo | **fatto**: circa metà della v0.1 |
 | **M13** Compatibilità | DAW principali, pluginval | prove reali | **da fare** (serve il proprietario; pluginval è un download da approvare) |
 | **M14** Release candidate | stabilità, installazione, recall | checklist | **da fare** |
 
 ## Prossimi passi tecnici (in ordine)
-1. **Canto con note tenute**: la v0.5 (conferma dal rumore) riduce il danno sul cantato dritto da −2,65 a −2,42 dB sulle voci mai usate,
-   ma il confronto resta il riferimento (`COMPETITORS_v0.5.md`). Idee rimaste: rilevatore addestrato di nuovo sulle regole v0.5 e con
-   la conferma dal rumore fra le sue caratteristiche, più cantanti, inviluppo che segue f0.
+1. **Canto con note tenute**: la v0.5 (conferma dal rumore) riduce il danno sul cantato dritto da −2,65 a −2,42 dB sulle voci tenute da
+   parte, ma a pari presa resta dietro Stabilizer, soothe2 e smart:EQ 4 (`COMPETITORS_v0.5.md`). Prima cosa da chiarire: quanta parte
+   del taglio a 7-11 kHz è davvero sbagliata (servono cantanti ripresi con microfoni diversi e noti, o un ascolto). Idee rimaste:
+   rilevatore addestrato di nuovo sulle regole v0.5 e con la conferma dal rumore fra le sue caratteristiche, più cantanti, inviluppo
+   che segue f0. Servono anche voci mai viste: quelle tenute da parte sono ormai note.
 2. **Ascolti a loudness allineata** con la pagina di `v04_listening.py` (MUSHRA) e dei preset: tutto ciò che è tarato oggi lo è con le misure.
-3. Fatto nella v0.5: riduzione più profonda con Deep Range; De-Ess che lascia le vocali; aria fino a 4 dB in più senza toccare 2-5 kHz;
-   smart:EQ 4 misurato (apprendimento in tempo reale nel banco).
+3. Fatto nella v0.5: riduzione più profonda con Deep Range (ancora sotto Stabilizer e Pro-Q 4); De-Ess più a fondo e più fermo sotto
+   4 kHz (Pro-DS va ancora più a fondo); aria doppia senza toccare 2-5 kHz; smart:EQ 4 misurato (apprendimento in tempo reale nel banco);
+   etichette vocale/sibilante indipendenti dal rivelatore.
 4. Sotto 700 Hz si prende poco su tutte le voci.
 5. Fatto nella v0.4: Low Latency con i filtri dello Zero Latency, Surgical Bass (opzione), De-Ess sul proprio percorso, exciter senza
    ripiegamento, surround fino al 9.1.6, istanze che si parlano, Tonal Focus, rilevatore addestrato.

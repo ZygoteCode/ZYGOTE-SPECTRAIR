@@ -34,6 +34,7 @@
     "transientProtection": 0.5,
     "budget": 0.55,
     "midAir": 0.35,
+    "midAirHz": 5000,
     "tilt": 0.5
   }
 }

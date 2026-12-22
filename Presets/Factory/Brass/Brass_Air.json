@@ -31,6 +31,7 @@
     "transientProtection": 0.55,
     "budget": 0.6,
     "midAir": 0.2,
+    "midAirHz": 5000,
     "highAir": 0.3
   }
 }

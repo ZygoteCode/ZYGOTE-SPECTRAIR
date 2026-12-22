@@ -1,5 +1,6 @@
 // Plugin integration tests (JUCE side): parameters, state, latency, bypass, bus layouts, presets.
 #include "Parameters/ParameterLayout.h"
+#include "Plugin/BackgroundWorker.h"
 #include "Plugin/PluginProcessor.h"
 #include "UI/PresetBrowser.h"
 #include "UI/SpectrumDisplay.h"
@@ -7,10 +8,19 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
+#include <chrono>
 #include <complex>
 #include <functional>
 #include <memory>
 #include <set>
+#include <stdexcept>
+#include <thread>
+
+#if JUCE_WINDOWS
+ #include <windows.h>
+
+ #include <tlhelp32.h>
+#endif
 
 using namespace spectrair;
 
@@ -70,7 +80,7 @@ TEST_CASE ("The processor exposes every parameter with sensible defaults", "[plu
     juce::ScopedJuceInitialiser_GUI juce;
     auto pOwner = std::make_unique<SpectrairProcessor>(); // on the heap, as hosts create them
     auto& p = *pOwner;
-    CHECK (p.getParameters().size() == 103); // 37 of v0.1, 12 of v0.2, 6 bands of 7, 3 of v0.3, 7 of v0.4, 2 of v0.5
+    CHECK (p.getParameters().size() == 104); // 37 of v0.1, 12 of v0.2, 6 bands of 7, 3 of v0.3, 7 of v0.4, 3 of v0.5
     CHECK (p.getBypassParameter() != nullptr);
     std::set<juce::String> ids;
     for (auto* param : p.getParameters())
@@ -679,3 +689,98 @@ TEST_CASE ("New instances run the v0.5 algorithm, sessions of v0.4 and older kee
     thirdOwner->setStateInformation (again.getData(), (int) again.getSize());
     CHECK (juce::roundToInt (getParam (*thirdOwner, params::id::algorithm)) == 0);
 }
+
+TEST_CASE ("Presets saved by v0.4 keep their Mid Air at 5 kHz, factory presets say where it is", "[plugin][presets][focus]")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    auto owner = std::make_unique<SpectrairProcessor>();
+    auto& p = *owner;
+    auto& manager = p.getPresetManager();
+    CHECK (getParam (p, params::id::midAirHz) == 7000.0f); // exactly: the engine runs the curve it was measured with
+    setParam (p, params::id::midAir, 0.4f);
+
+    // Saved by this version: Mid Air Focus is in the file.
+    const auto now = manager.captureCurrent ("now", "User", {});
+    setParam (p, params::id::midAirHz, 4000.0f);
+    REQUIRE (manager.applyJson (now, "now").wasOk());
+    CHECK (getParam (p, params::id::midAirHz) == 7000.0f);
+
+    // Saved by v0.4: every parameter but the ones of v0.5.
+    juce::var root;
+    REQUIRE (juce::JSON::parse (now, root).wasOk());
+    for (const char* pid : { params::id::midAirHz, params::id::deepRange })
+        root["parameters"].getDynamicObject()->removeProperty (pid);
+    REQUIRE (manager.applyJson (juce::JSON::toString (root), "old").wasOk());
+    CHECK (getParam (p, params::id::midAirHz) == 5000.0f);
+    CHECK (std::abs (getParam (p, params::id::midAir) - 0.4f) < 1.0e-3f);
+    CHECK (getParam (p, params::id::deepRange) < 0.5f);
+
+    // Factory presets name only what they change.
+    const auto& all = manager.getPresets();
+    int seen = 0;
+    for (int i = 0; i < (int) all.size(); ++i)
+        if (all[(size_t) i].factory && (all[(size_t) i].name == "Presence Lift" || all[(size_t) i].name == "Airy Vocal"))
+        {
+            REQUIRE (manager.load (i));
+            CHECK (getParam (p, params::id::midAirHz) == (all[(size_t) i].name == "Presence Lift" ? 5000.0f : 7000.0f));
+            ++seen;
+        }
+    CHECK (seen == 2);
+}
+
+TEST_CASE ("Background work runs in order, survives a failing job and is never cut short", "[plugin][threads]")
+{
+    std::vector<int> order; // written by one worker thread at a time, read after finish()
+    std::atomic<bool> ended { false };
+    {
+        BackgroundWorker worker;
+        CHECK (worker.count() == 0);
+        for (int i = 0; i < 3; ++i)
+            worker.add ([&order, i] { order.push_back (i); });
+        worker.add ([] { throw std::runtime_error ("a job that fails"); });
+        worker.add ([&order] { order.push_back (3); });
+        for (int i = 0; i < 2000 && worker.count() > 0; ++i)
+            std::this_thread::sleep_for (std::chrono::milliseconds (5));
+        REQUIRE (worker.count() == 0);
+
+        // Longer than the 500 ms that a juce::ThreadPool grants before it kills its thread; what has not started is dropped.
+        std::atomic<bool> started { false };
+        worker.add ([&] {
+            started = true;
+            std::this_thread::sleep_for (std::chrono::milliseconds (900));
+            ended = true;
+        });
+        worker.add ([&order] { order.push_back (99); });
+        while (! started)
+            std::this_thread::yield();
+    }
+    CHECK (ended.load());
+    CHECK (order == std::vector<int> { 0, 1, 2, 3 });
+}
+
+#if JUCE_WINDOWS
+TEST_CASE ("An instance starts no thread of its own until it has background work", "[plugin][threads]")
+{
+    // Every thread that a plug-in starts has to end when the instance goes, inside the host's process: none is safer.
+    const auto threads = [] {
+        const auto snapshot = CreateToolhelp32Snapshot (TH32CS_SNAPTHREAD, 0);
+        REQUIRE (snapshot != INVALID_HANDLE_VALUE);
+        THREADENTRY32 entry {};
+        entry.dwSize = sizeof (entry);
+        int n = 0;
+        for (BOOL ok = Thread32First (snapshot, &entry); ok; ok = Thread32Next (snapshot, &entry))
+            n += entry.th32OwnerProcessID == GetCurrentProcessId() ? 1 : 0;
+        CloseHandle (snapshot);
+        return n;
+    };
+    juce::ScopedJuceInitialiser_GUI juce;
+    auto first = std::make_unique<SpectrairProcessor>(); // brings JUCE's own shared threads (timers) to life
+    const int before = threads();
+    std::vector<std::unique_ptr<SpectrairProcessor>> more;
+    for (int i = 0; i < 6; ++i)
+        more.push_back (std::make_unique<SpectrairProcessor>());
+    const int with = threads();
+    INFO (before << " threads with one instance, " << with << " with seven");
+    CHECK (with < before + 6); // a thread or two of the system may come and go
+}
+#endif

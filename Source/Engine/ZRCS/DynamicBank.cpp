@@ -235,9 +235,11 @@ void DynamicBank::update (int c, const float* cutDb, const float* liftDb, float*
     };
     if (airV5)
     {
-        // v0.5 curve: bell at 7 kHz (steep below, wide above) and a shelf from 7 to 11 kHz.
-        const double high = mean (11000.0, 16000.0), mid = std::max (0.0, mean (6500.0, 8000.0) - 0.3 * high); // shelf at 7.2 kHz: 30 %
-        aim (midAir, c, 7500.0, 1.2, mid < 0.01 ? 0.0 : mid);
+        // v0.5 curve: bell at 7 kHz (steep below, wide above; Mid Air Focus moves it) and a shelf from 7 to 11 kHz.
+        // Of the shelf, 30 % is left at 7.2 kHz, about a third of that at 5 kHz, all of it well above 10 kHz.
+        const double share = std::min (1.0, 0.3 * airFocus * airFocus * airFocus);
+        const double high = mean (11000.0, 16000.0), mid = std::max (0.0, mean (6500.0 * airFocus, 8000.0 * airFocus) - share * high);
+        aim (midAir, c, 7500.0 * airFocus, 1.2, mid < 0.01 ? 0.0 : mid);
         aim (highAir, c, 9000.0, 0.8, high < 0.01 ? 0.0 : high);
     }
     else

@@ -1,4 +1,4 @@
-// v0.5: De-Ess that leaves vowels, noise-confirmed resonances on voices, Deep Range, the air above 7 kHz.
+// v0.5: De-Ess by the sibilant share, noise-confirmed resonances on voices, Deep Range, the air above 7 kHz, Mid Air Focus.
 #include "DSP/Core/Fft.h"
 #include "DSP/Filtering/Biquad.h"
 #include "Engine/SpectrairEngine.h"
@@ -179,4 +179,78 @@ TEST_CASE ("The air of v0.5 lands above 7 kHz and leaves 2-5 kHz alone", "[engin
     CHECK (presence5 < presence4);
     CHECK (air5 > air4);
     CHECK (air5 > presence5 + 1.0);
+}
+
+TEST_CASE ("Mid Air Focus moves the lift of Mid Air and nothing else", "[engine][air][focus][v05]")
+{
+    const auto x = harmonicTone (180.0, (int) (6.0 * kFs), kFs, -9.0, 0.3);
+    const int at = (int) (3.0 * kFs);
+    for (const auto quality : { QualityMode::Balanced, QualityMode::ZeroLatency })
+    {
+        auto run = [&] (int algorithm, double focus) {
+            EngineSettings s;
+            s.quality = quality;
+            s.algorithm = algorithm;
+            s.mode = ProcessingMode::SpectralEnhance;
+            s.depth = 0.0;
+            s.midAir = 0.6;
+            s.midAirHz = focus;
+            s.highAir = 0.0;
+            s.harmonicDensity = 0.0;
+            return runEngine (x, s);
+        };
+        auto lift = [&] (const std::vector<float>& y, double hz, double halfWidth) {
+            return levelAt (y, at, hz, kFs, halfWidth) - levelAt (x, at, hz, kFs, halfWidth);
+        };
+        const auto presence = run (5, 5000.0), air = run (5, 7000.0);
+        const double p5 = lift (presence, 5000.0, 600.0), p7 = lift (air, 5000.0, 600.0);
+        const double a5 = lift (presence, 9500.0, 800.0), a7 = lift (air, 9500.0, 800.0);
+        INFO ((quality == QualityMode::Balanced ? "Balanced" : "Zero Latency") << ": at 5 kHz " << p7 << " dB with the focus at 7 kHz, " << p5
+              << " dB at 5 kHz; at 9.5 kHz " << a7 << " and " << a5 << " dB; at 2.5 kHz " << lift (presence, 2500.0, 400.0) << " dB");
+        CHECK (p5 > p7 + 0.5);
+        CHECK (a7 > a5);
+        CHECK (p5 > 2.0 * std::abs (lift (presence, 2500.0, 400.0)));
+
+        // Algorithm v0.4 keeps its bell at 5 kHz whatever the focus says.
+        const auto oldA = run (4, 5000.0), oldB = run (4, 9000.0);
+        double maxDiff = 0.0;
+        for (std::size_t i = 0; i < x.size(); ++i)
+            maxDiff = std::max (maxDiff, (double) std::abs (oldA[i] - oldB[i]));
+        CHECK (maxDiff == 0.0);
+    }
+}
+
+TEST_CASE ("Automating Mid Air Focus adds no sound of its own", "[engine][air][focus][v05]")
+{
+    // A steady tone while the bell of Mid Air passes over it, 3 to 10 kHz in three seconds: its level follows, and nothing
+    // appears far from it (steps of the filters or of the frames would).
+    const auto x = sine (6000.0, (int) (3.0 * kFs), kFs, 0.1);
+    for (const auto quality : { QualityMode::Balanced, QualityMode::ZeroLatency })
+    {
+        EngineSettings s;
+        s.quality = quality;
+        s.mode = ProcessingMode::SpectralEnhance;
+        s.depth = 0.0;
+        s.midAir = 1.0;
+        s.highAir = 0.0;
+        s.harmonicDensity = 0.0;
+        auto e = std::make_unique<SpectrairEngine>();
+        e->prepare (kFs, 512, 1, s.quality, s.limiter);
+        auto y = x;
+        const int blocks = (int) y.size() / 512;
+        for (int b = 0; b < blocks; ++b)
+        {
+            s.midAirHz = 3000.0 + 7000.0 * b / blocks;
+            e->setSettings (s);
+            float* io[1] = { y.data() + b * 512 };
+            e->process (io, 1, 512);
+        }
+        const int at = (int) (0.5 * kFs);
+        const double tone = levelAt (y, at, 6000.0, kFs, 100.0);
+        double worst = -300.0;
+        for (double f : { 300.0, 1000.0, 2500.0, 9000.0, 12000.0, 15000.0 })
+            worst = std::max (worst, levelAt (y, at, f, kFs, 200.0) - tone);
+        INFO ((quality == QualityMode::Balanced ? "Balanced" : "Zero Latency") << ": loudest band away from the tone " << worst << " dB");
+        CHECK (worst < -70.0);
+    }
 }

@@ -18,11 +18,16 @@ resonance  catch: change at an added +10 dB Q12 resonance MINUS the change of th
 air        lift: change of 8-16 kHz on vowels; side effects at equal lift: sibilants (change of 5-11 kHz on fricatives
            minus that on vowels), noise floor (change of 6-16 kHz in the pauses), harsh band (2-5 kHz on vowels).
 deess      reduction of 5-11 kHz on fricatives against the change of 5-11 kHz on vowels and the worst band below 4 kHz.
+           Vowels and fricatives of air and deess were told apart in v0.4 by the share of 4-11 kHz in the frame. The v0.5
+           detector of SPECTRAIR decides on the same quantity, so that rule favours it: since v0.5 every measure is also
+           taken ("..._blind") on classes that never look at it - the laryngograph of PTDB-TUG for the read clips, the
+           periodicity below 1.2 kHz (calibrated on the laryngograph of the dev readers) for the others.
 rings      ring: change of the energy at an added ring (1.2 kHz, Q 30, +14 dB) 60-250 ms after each hit, minus the change of
            the drum loop without it; attack: change of the 0-15 ms peak level of each hit.
 
 usage: v04_competitors.py material
        v04_competitors.py run TEST [PRODUCT ...] [--quick] [--parallel N]
+       v04_competitors.py labels         (how well the periodicity rule finds the laryngograph's voicing)
        v04_competitors.py report [TAG]   (Markdown tables at equal reduction; TAG: the build of this plug-in, default @v04)
 Results: Research/Reports/v0.4_raw/competitors/TEST/PRODUCT.json (one entry per amount); audio is deleted after measuring.
 """
@@ -139,9 +144,13 @@ PRODUCTS = {
         # Depth at 1 %: the resonance control (which De-Ess belongs to) is on but cuts next to nothing.
         "spectrair": dict(plugin=OWN, label="ZYGOTE SPECTRAIR, De-Ess, Depth 1 %", set={"Depth": 0.01}, amount=("De-Ess", pct(25, 50, 75, 100)),
                           labels=["25 %", "50 %", "75 %", "100 %"], default=None),
-        "prods": dict(plugin=VST3 / "FabFilter" / "FabFilter Pro-DS.vst3", label="FabFilter Pro-DS, Single Vocal, threshold -inf",
+        # Wide Band is the product's default and turns the whole signal down on a sibilant; Split Band only the high band.
+        "prods": dict(plugin=VST3 / "FabFilter" / "FabFilter Pro-DS.vst3", label="FabFilter Pro-DS, Single Vocal, threshold -inf, Wide Band",
                       set={"Threshold": 0.0}, amount=("Range", lin(0, 24, 2, 4, 6, 9, 12)),
                       labels=["2 dB", "4 dB", "6 dB", "9 dB", "12 dB"], default=None),
+        "prods_split": dict(plugin=VST3 / "FabFilter" / "FabFilter Pro-DS.vst3", label="FabFilter Pro-DS, Single Vocal, threshold -inf, Split Band",
+                            set={"Threshold": 0.0}, text={"Band Processing": "Split Band"}, amount=("Range", lin(0, 24, 2, 4, 6, 9, 12)),
+                            labels=["2 dB", "4 dB", "6 dB", "9 dB", "12 dB"], default=None),
         "soothe2": dict(plugin=VST3 / "oeksound" / "soothe2_x64.vst3", label="oeksound soothe2, soft, low cut 4.5 kHz",
                         text={"low cut freq": "4.5k"}, amount=("depth", lin(-18, 18, 0, 3, 8, 14)), labels=["0", "3", "8", "14"], default=None),
     },
@@ -256,6 +265,123 @@ def frame_classes(x: np.ndarray, n: int = 2048, hop: int = 512) -> tuple[np.ndar
     return cls, starts
 
 
+def periodicity(x: np.ndarray, starts: np.ndarray, n: int = 2048) -> np.ndarray:
+    """Per frame, the highest normalised autocorrelation of the signal below 1.2 kHz at lags of 2-16 ms (62-500 Hz): near 1
+    where the voice is voiced, whatever the high band does."""
+    low = sps.sosfiltfilt(sps.butter(4, [60, 1200], "bandpass", fs=FS, output="sos"), x)[::8]   # 6 kHz is enough
+    m, l0, l1 = n // 8, int(0.002 * FS / 8), int(0.016 * FS / 8)
+    pad = np.concatenate([np.zeros(l1 // 2), low, np.zeros(m + 2 * l1)])
+    seg = np.lib.stride_tricks.sliding_window_view(pad, m + l1 // 2 + l1)[starts // 8]   # starts l1/2 before the frame
+    width = m + l1 // 2
+    a = seg[:, :width]
+    ea = np.einsum("ij,ij->i", a, a)
+    cs = np.concatenate([np.zeros((len(seg), 1)), np.cumsum(seg ** 2, axis=1)], axis=1)
+    best = np.zeros(len(starts))
+    for k in range(l0, l1):
+        r = np.einsum("ij,ij->i", a, seg[:, k: k + width]) / np.sqrt(ea * (cs[:, k + width] - cs[:, k]) + 1e-30)
+        best = np.maximum(best, r)
+    best[ea <= 1e-8 * np.max(np.abs(low)) ** 2 * m] = 0.0
+    return best
+
+
+def laryngograph(reader: str, length: int, starts: np.ndarray, n: int = 2048) -> tuple[np.ndarray, np.ndarray] | None:
+    """Voiced / unvoiced per frame of a "read" clip from the reference pitch of PTDB-TUG (measured on the laryngograph, 10 ms
+    steps, 32 ms windows), cut and joined exactly as v02_voices.material cuts the microphone files."""
+    root = V.folder("SPECTRAIR_PTDB")
+    if not root:
+        return None
+    base = root / ("FEMALE" if reader[0] == "F" else "MALE")
+    track = []
+    for f in sorted((base / "MIC" / reader).glob("*.wav"))[2:5]:
+        fs, d = wavfile.read(f)
+        assert fs == FS
+        x = d.astype(np.float64)
+        i = np.flatnonzero(np.abs(x) > 0.02 * np.abs(x).max())
+        a, b = max(0, i[0] - 2400), min(len(x), i[-1] + 4800)
+        b = min(b, a + 8 * FS)
+        f0 = np.loadtxt(base / "REF" / reader / f"{f.stem.replace('mic', 'ref')}.f0")[:, 0]
+        k = np.clip(np.round((np.arange(a, b) / FS - 0.016) / 0.010).astype(int), 0, len(f0) - 1)
+        track.append(f0[k] > 0)
+    voiced = np.concatenate(track)
+    voiced = np.tile(voiced, int(np.ceil(length / len(voiced))))[:length]
+    cs = np.concatenate([[0], np.cumsum(voiced)])
+    share = (cs[np.minimum(starts + n, length)] - cs[starts]) / n
+    return share >= 1.0, share <= 0.0
+
+
+# Calibrated on the laryngograph of the four "dev" readers (v04_competitors.py labels): see labels_check().
+VOICED, UNVOICED = 0.80, 0.50
+
+
+_BLIND: dict[str, tuple] = {}
+
+
+def frame_classes_blind(x: np.ndarray, clip: dict) -> tuple[np.ndarray, np.ndarray, str]:
+    """classify_blind of a clip, computed once (the classes depend on the input only)."""
+    key = clip["files"]["0"]
+    if key not in _BLIND:
+        _BLIND[key] = classify_blind(x, clip)
+    return _BLIND[key]
+
+
+def classify_blind(x: np.ndarray, clip: dict, n: int = 2048, hop: int = 512) -> tuple[np.ndarray, np.ndarray, str]:
+    """The same classes from rules that never look at the balance of high and low band (on which SPECTRAIR's own detector and
+    frame_classes both decide): 0 voiced (laryngograph for the PTDB-TUG clips, periodicity below 1.2 kHz for the others),
+    1 sibilant (unvoiced, 4-11 kHz within 15 dB of its loudest frame), 2 pause, 3 neither (edges, weak consonants)."""
+    w = np.hanning(n)
+    starts = np.arange(1 + (len(x) - n) // hop) * hop
+    f = np.fft.rfftfreq(n, 1 / FS)
+    p = np.abs(np.fft.rfft(np.stack([x[s:s + n] for s in starts]) * w, axis=1)) ** 2
+    total, high = p[:, (f > 60) & (f < 16000)].sum(axis=1), p[:, (f >= 4000) & (f < 11000)].sum(axis=1)
+    lar = laryngograph(clip["name"], len(x), starts, n) if clip["group"] == "read" else None
+    if lar is not None:
+        voiced, unvoiced, how = *lar, "laryngograph"
+    else:
+        r = periodicity(x, starts, n)
+        voiced, unvoiced, how = r >= VOICED, r <= UNVOICED, "periodicity"
+    cls = np.full(len(starts), 3)
+    cls[voiced] = 0
+    cls[unvoiced & (high > high.max() * 10 ** -1.5)] = 1
+    cls[total < total.max() * 10 ** (-4.5)] = 2
+    return cls, starts, how
+
+
+def frame_mean_change(x: np.ndarray, y: np.ndarray, starts: np.ndarray, sel: np.ndarray, lo: float, hi: float, n: int = 2048) -> float:
+    """Mean over the frames selected of the change in dB of the lo-hi band (every frame counts the same)."""
+    if sel.sum() < 4:
+        return float("nan")
+    w = np.hanning(n)
+    f = np.fft.rfftfreq(n, 1 / FS)
+    band = (f >= lo) & (f < hi)
+    def level(sig):
+        return (np.abs(np.fft.rfft(np.stack([sig[s:s + n] for s in starts[sel]]) * w, axis=1)) ** 2)[:, band].sum(axis=1)
+    return float(np.mean(10 * np.log10((level(y) + 1e-30) / (level(x) + 1e-30))))
+
+
+def labels_check() -> None:
+    """How well the periodicity rule finds the laryngograph's voicing on the four "dev" readers, for several thresholds, and
+    how much the two sets of classes agree on the clips of the de-ess test."""
+    rs, vs, us = [], [], []
+    for part, group, name, x in V.material("dev"):
+        if group != "read":
+            continue
+        starts = np.arange(1 + (len(x) - 2048) // 512) * 512
+        voiced, unvoiced = laryngograph(name, len(x), starts)
+        rs.append(periodicity(x, starts)); vs.append(voiced); us.append(unvoiced)
+    r, v, u = np.concatenate(rs), np.concatenate(vs), np.concatenate(us)
+    print(f"dev readers: {v.sum()} voiced, {u.sum()} unvoiced frames")
+    for t in (0.5, 0.6, 0.7, 0.75, 0.8, 0.85, 0.9):
+        print(f"  periodicity >= {t:.2f}: {np.mean(r[v] >= t):.1%} of the voiced, {np.mean(r[u] >= t):.1%} of the unvoiced frames")
+    for clip in clips(False, "deess"):
+        x = read(Path(clip["files"]["0"]))
+        a, starts = frame_classes(x)
+        b, _, how = frame_classes_blind(x, clip)
+        keep = starts >= START * FS
+        print(f"  {clip['key']:18} {how:12} voiced {np.sum(keep & (b == 0)):4d} sibilant {np.sum(keep & (b == 1)):4d} | band rule: vowel "
+              f"{np.sum(keep & (a == 0)):4d} fricative {np.sum(keep & (a == 1)):4d} | voiced frames the band rule calls fricative "
+              f"{np.sum(keep & (b == 0) & (a == 1)):3d}, sibilants it calls vowel {np.sum(keep & (b == 1) & (a == 0)):3d}")
+
+
 def band_change(x: np.ndarray, y: np.ndarray, starts: np.ndarray, sel: np.ndarray, lo: float, hi: float, n: int = 2048) -> float:
     """Level change (dB) of the lo-hi band over the frames selected."""
     if sel.sum() < 4:
@@ -360,14 +486,22 @@ def measure_other(test: str, clip: dict, outs: dict, latency: int, rtf: float) -
         keep = starts >= a
         vowel, fric, pause = keep & (cls == 0), keep & (cls == 1), keep & (cls == 2)
         row = {"key": clip["key"], "group": clip["group"], "lag": d, "gain": g, "latency": latency, "rtf": rtf}
+        # The same measures on classes that share no rule with SPECTRAIR's detector ("blind" keys).
+        cls_b, _, row["labels"] = frame_classes_blind(x, clip)
+        voiced_b, sib_b, pause_b = keep & (cls_b == 0), keep & (cls_b == 1), keep & (cls_b == 2)
         if test == "air":
             row.update(lift=band_change(x, y, starts, vowel, 8000, 16000), harsh=band_change(x, y, starts, vowel, 2000, 5000),
                        sib=band_change(x, y, starts, fric, 5000, 11000) - band_change(x, y, starts, vowel, 5000, 11000),
                        noise=band_change(x, y, starts, pause, 6000, 16000))
+            row.update(lift_blind=band_change(x, y, starts, voiced_b, 8000, 16000), harsh_blind=band_change(x, y, starts, voiced_b, 2000, 5000),
+                       sib_blind=band_change(x, y, starts, sib_b, 5000, 11000) - band_change(x, y, starts, voiced_b, 5000, 11000),
+                       noise_blind=band_change(x, y, starts, pause_b, 6000, 16000))
         else:
             change = band_levels_db(y[a:], FS, EDGES) - band_levels_db(x[a:], FS, EDGES)
             row.update(sib=band_change(x, y, starts, fric, 5000, 11000), vowel=band_change(x, y, starts, vowel, 5000, 11000),
                        low=float(change[CENTRES < 4000].min()))
+            row.update(sib_blind=band_change(x, y, starts, sib_b, 5000, 11000), vowel_blind=band_change(x, y, starts, voiced_b, 5000, 11000),
+                       vowel_frames=frame_mean_change(x, y, starts, voiced_b, 5000, 11000))
         return row
     # rings: ring removal at the ring, attack of the hits
     row = {"key": clip["key"], "group": clip["group"], "latency": latency, "rtf": rtf}
@@ -549,7 +683,11 @@ def interp(points: list[tuple[float, float]], at: float) -> float | None:
 
 
 def fmt(v: float | None, plus: bool = False) -> str:
-    return "—" if v is None else (f"{v:+.2f}" if plus else f"{v:.2f}").replace("-", "−")
+    if v is None:
+        return "—"
+    if abs(v) < 0.005:
+        return "0.00"
+    return (f"{v:+.2f}" if plus else f"{v:.2f}").replace("-", "−")
 
 
 def report(tag: str = "@v04") -> None:
@@ -597,36 +735,74 @@ def report(tag: str = "@v04") -> None:
             print(f"| {label}, at its own catch {fmt(p['catch'], True)} dB | {fmt(p['harm'], True)} | {fmt(p['low'], True)} | "
                   f"{fmt(p['flutter'])} | {fmt(p['catch'], True)} | {p['latency'] / FS * 1000:.1f} |")
         print()
-    # de-ess: equal reduction of the sibilants
+    # the same at two other catches, all voices: where a product with a single point works, and the strongest of Deep Range
+    extra = [(f"the catch of {who(d)}", summarise(d["results"][0])["catch"], name) for name, d in res.items() if len(d["results"]) == 1]
+    if "spectrair_deep" in res:
+        extra.append(("the strongest catch of ZYGOTE SPECTRAIR with Deep Range (Depth 100 %)",
+                      min(summarise(r)["catch"] for r in res["spectrair_deep"]["results"]), None))
+    for what, target, single_name in extra:
+        print(f"### all 22 voices, at {what}: {fmt(target, True)} dB\n")
+        print("| Product (version) | worst band of the clean voice (dB) | worst band 200–3000 Hz (dB) | flutter (dB) |")
+        print("|---|---|---|---|")
+        for name, d in res.items():
+            pts = [summarise(r) for r in d["results"]]
+            if name == single_name:
+                line = [pts[0][k] for k in ("harm", "low", "flutter")]
+            elif len(pts) == 1:
+                continue
+            else:
+                line = [interp([(p["catch"], p[k]) for p in pts], target) for k in ("harm", "low", "flutter")]
+            if line[0] is not None:
+                print(f"| {who(d)} | {fmt(line[0], True)} | {fmt(line[1], True)} | {fmt(line[2])} |")
+        print("\nProducts not listed do not reach this catch.\n")
+    # de-ess: equal reduction of the sibilants, first with the classes that share no rule with SPECTRAIR's detector
     de = load("deess")
-    pts_own = [means(r, ("sib", "vowel", "low")) for r in de["spectrair"]["results"]]
-    target = next(p for p in pts_own if p["label"] == "50 %")["sib"]
-    print(f"## De-essing: at the reduction of ZYGOTE SPECTRAIR's De-Ess 50 % on the sibilants ({fmt(target, True)} dB)\n")
-    print("| Product (version) | vowels 5–11 kHz (dB) | worst band below 4 kHz (dB) | strongest reduction in the sweep (dB) |")
-    print("|---|---|---|---|")
-    for name, d in de.items():
-        pts = [means(r, ("sib", "vowel", "low")) for r in d["results"]]
-        print(f"| {who(d)} | {fmt(interp([(p['sib'], p['vowel']) for p in pts], target), True)} | "
-              f"{fmt(interp([(p['sib'], p['low']) for p in pts], target), True)} | {fmt(min(p['sib'] for p in pts), True)} |")
-    print()
-    # air: side effects per dB of lift, and at equal lift where the sweeps overlap
+    keys = ("sib", "vowel", "low", "sib_blind", "vowel_blind", "vowel_frames")
+    blind = all("sib_blind" in r for d in de.values() for q in d["results"] for r in q["rows"] if "error" not in r)
+    for sib, cols, title, head in (
+            ("sib_blind", ("vowel_blind", "vowel_frames", "low"), "voiced frames and sibilants told apart by laryngograph or periodicity",
+             "voiced frames 5–11 kHz, energy (dB) | the same, mean of the frames (dB) | worst band below 4 kHz (dB)"),
+            ("sib", ("vowel", "low"), "frames told apart by the share of 4–11 kHz, the quantity SPECTRAIR's v0.5 detector decides on: favours it",
+             "vowels 5–11 kHz (dB) | worst band below 4 kHz (dB)")):
+        if sib == "sib_blind" and not blind:
+            continue
+        ks = keys if blind else keys[:3]
+        pts_own = [means(r, ks) for r in de["spectrair"]["results"]]
+        target = next(p for p in pts_own if p["label"] == "50 %")[sib]
+        print(f"## De-essing, {title}: at the reduction of ZYGOTE SPECTRAIR's De-Ess 50 % on the sibilants ({fmt(target, True)} dB)\n")
+        print(f"| Product (version) | {head} | strongest reduction in the sweep (dB) |")
+        print("|---|" + "---|" * (len(cols) + 1))
+        for name, d in de.items():
+            pts = [means(r, ks) for r in d["results"]]
+            print(f"| {who(d)} | " + " | ".join(fmt(interp([(p[sib], p[c]) for p in pts], target), True) for c in cols)
+                  + f" | {fmt(min(p[sib] for p in pts), True)} |")
+        print()
+    # air: side effects per dB of lift, and at equal lift where the sweeps overlap; the same two sets of classes
     air = load("air")
-    pts_own = [means(r, ("lift", "harsh", "sib", "noise")) for r in air["spectrair"]["results"]]
-    target = next(p for p in pts_own if p["label"] == "50 %")["lift"]
-    print(f"## Air: side effects at the lift of ZYGOTE SPECTRAIR's Mid + High Air 50 % ({fmt(target, True)} dB on vowels, 8–16 kHz), "
-          "and per dB of lift over each sweep\n")
-    print("| Product (version) | lift range in the sweep (dB) | at equal lift: harsh 2–5 kHz / sibilants / noise floor (dB) | per dB of lift: harsh / sibilants / noise floor |")
-    print("|---|---|---|---|")
-    for name, d in air.items():
-        pts = [means(r, ("lift", "harsh", "sib", "noise")) for r in d["results"]]
-        at = [interp([(p["lift"], p[k]) for p in pts], target) for k in ("harsh", "sib", "noise")]
-        up = [p for p in pts if p["lift"] > 0.3]
-        slope = [float(np.polyfit([0.0] + [p["lift"] for p in up], [0.0] + [p[k] for p in up], 1)[0]) if len(up) >= 2 else None
-                 for k in ("harsh", "sib", "noise")]
-        at_text = " / ".join(fmt(v, True) for v in at) if at[0] is not None else "outside the sweep"
-        print(f"| {who(d)} | {fmt(min(p['lift'] for p in pts), True)} to {fmt(max(p['lift'] for p in pts), True)} | {at_text} | "
-              f"{' / '.join(fmt(v, True) for v in slope)} |")
-    print()
+    blind = all("lift_blind" in r for d in air.values() for q in d["results"] for r in q["rows"] if "error" not in r)
+    for tail, title in (("_blind", "voiced frames and sibilants told apart by laryngograph or periodicity"),
+                        ("", "frames told apart by the share of 4–11 kHz, as SPECTRAIR's v0.5 detector does")):
+        if tail and not blind:
+            continue
+        lift, ks = "lift" + tail, tuple(k + tail for k in ("lift", "harsh", "sib", "noise"))
+        pts_own = [means(r, ks) for r in air["spectrair"]["results"]]
+        target = next(p for p in pts_own if p["label"] == "50 %")[lift]
+        print(f"## Air, {title}: side effects at the lift of ZYGOTE SPECTRAIR's Mid + High Air 50 % ({fmt(target, True)} dB on voiced frames, "
+              "8–16 kHz), and per dB of lift over each sweep\n")
+        print("| Product (version) | lift range in the sweep (dB) | at equal lift: harsh 2–5 kHz / sibilants / noise floor (dB) | per dB of lift: harsh / sibilants / noise floor |")
+        print("|---|---|---|---|")
+        for name, d in air.items():
+            if any(lift not in r for q in d["results"] for r in q["rows"] if "error" not in r):
+                continue
+            pts = [means(r, ks) for r in d["results"]]
+            at = [interp([(p[lift], p[k]) for p in pts], target) for k in ks[1:]]
+            up = [p for p in pts if p[lift] > 0.3]
+            slope = [float(np.polyfit([0.0] + [p[lift] for p in up], [0.0] + [p[k] for p in up], 1)[0]) if len(up) >= 2 else None
+                     for k in ks[1:]]
+            at_text = " / ".join(fmt(v, True) for v in at) if at[0] is not None else "outside the sweep"
+            print(f"| {who(d)} | {fmt(min(p[lift] for p in pts), True)} to {fmt(max(p[lift] for p in pts), True)} | {at_text} | "
+                  f"{' / '.join(fmt(v, True) for v in slope)} |")
+        print()
     # rings: equal reduction of the ring
     ri = load("rings")
     pts_own = [means(r, ("ring", "attack", "harm")) for r in ri["spectrair"]["results"]]
@@ -655,6 +831,8 @@ def main() -> None:
         parallel = int(args[args.index("--parallel") + 1]) if "--parallel" in args else 3
         names = [a for a in args[2:] if not a.startswith("--") and not a.isdigit()]
         run(args[1], names, quick, parallel)
+    elif args[0] == "labels":
+        labels_check()
     elif args[0] == "report":
         sys.stdout.reconfigure(encoding="utf-8")
         report(args[1] if len(args) > 1 else "@v04")
@@ -668,7 +846,7 @@ def main() -> None:
                 if not rows:
                     print(f"  {res['label']}: no result {res['rows'][0].get('error', '')[:200] if res['rows'] else ''}")
                     continue
-                keys = [k for k in rows[0] if k not in ("key", "group", "lag", "gain", "latency", "rtf")]
+                keys = [k for k in rows[0] if k not in ("key", "group", "lag", "gain", "latency", "rtf", "labels")]
                 print(f"  {res['label']:>8}: " + " ".join(f"{k} {np.nanmean([r[k] for r in rows]):+.2f}" for k in keys)
                       + f" lat {rows[0]['latency']} rtf {np.median([r['rtf'] for r in rows]):.3f} lag {sorted({r['lag'] for r in rows})} n {len(rows)}")
     elif args[0] == "summary":

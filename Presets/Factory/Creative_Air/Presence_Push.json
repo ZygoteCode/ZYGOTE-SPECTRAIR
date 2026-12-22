@@ -29,7 +29,8 @@
     "character": 0.45,
     "transientProtection": 0.55,
     "budget": 1.0,
-    "midAir": 0.8,
+    "midAir": 0.53,
+    "midAirHz": 5000,
     "ceiling": 9
   }
 }
