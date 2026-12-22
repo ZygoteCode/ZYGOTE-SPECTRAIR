@@ -110,7 +110,7 @@ public:
     [[nodiscard]] juce::String jobStatus() const;
     [[nodiscard]] bool isJobRunning() const noexcept { return jobRunning.load(); }
     /** For tests and tools: waits until the file jobs and the search are done (message thread pumps nothing). */
-    void waitForJobs();
+    void waitForJobs (double maxSeconds = 60.0);
     /** The host restarts playback (a bounce, a jump): with a song profile in use, the next block starts from scratch so
         that every bounce is the same. */
     void reset() override;

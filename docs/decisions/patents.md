@@ -146,8 +146,55 @@ l'equalizzatore), Steinberg FreeFilter (1998), WO2015035492A1 (MixGenius, indica
 | Waves US11687314B2 (2041), Adobe US11900902B2, Sony US11069369B2, Yamaha US12682874B2 | modelli addestrati su lavori di fonici o reti che danno parametri | nessun modello addestrato |
 | Widex US9992586B2 (2034) | modello delle preferenze dell'utente da coppie valutate | non si impara dalle scelte dell'utente |
 
+## Aggiunte della v0.4 (22/12/2026)
+Ricerche: `docs/research/research_notes/Gara concorrenti e quarta versione/` (`instances_and_surround.md`, `tsn_and_ml.md`,
+`dsp_quality.md`, `vocal_detection.md`). Stati e scadenze **presunti** da Google Patents; nessuna lettura dei registri
+nazionali. Nessun parere legale.
+
+### Istanze che si parlano e "fa' spazio"
+| Brevetto (presunto attivo) | Che cosa rivendica, in breve | Soluzione della v0.4 |
+|---|---|---|
+| iZotope (ora Native Instruments) US11469731B2, US10396744B2, US10763812B2, US10972065B2 (solo USA, priorità 2017, fino al 2038 circa) | '731: loudness di una sorgente da sola e in presenza delle altre, in una banda e in una finestra, confronto, misura correttiva; '744 e '065: catena di loudness per frequenza di due tracce, loudness parziale, "loudness loss"; '812: un display che sceglie e mostra gli eventi di mascheramento con la perdita più alta | la regola di ZLINK è quella di Unmask della v0.2: **rapporti di livello** di densità di potenza (dB/Hz) per punto, una "presenza" della chiave sopra il suo fondo e vicino al suo massimo, una "competizione" (principale meno chiave), due smoothstep. Nessun modello di loudness, né parziale né specifica, nessun pattern di eccitazione (il `MaskingModel` di ZAPE non entra in questa decisione), nessuna "loudness loss", nessuna classifica di eventi nel display (solo la forma tratteggiata "room for"). Da far esaminare prima di un marketing rivolto agli USA |
+| US9654869B2 (elaborazione multitraccia autonoma), US20040008851A1 (compressore multicanale) | — | stato e rivendicazioni non letti; le istanze si scambiano solo spettri medi, non c'è un mixer centrale che decide per le tracce |
+
+Le istanze pubblicano lo spettro su una bacheca in memoria condivisa del processo (lettura senza blocchi); non esiste un
+processo o un collegamento esterno (US10983842B2 riguarda plug-in in un processo separato).
+
+### Surround
+Gruppi di canali con un'analisi per gruppo (coppie speculari, oppure tutti, oppure ciascuno), LFE lasciato com'è, pesi di
+BS.1770 nella misura della loudness. Nessun brevetto trovato; US20040008851A1 (raggruppare i canali di un compressore) non
+è stato letto per intero e, se concesso, sarebbe già scaduto per durata.
+
+### Tonal Focus (taglio solo della parte tonale)
+| Brevetto (presunto attivo) | Che cosa rivendica, in breve | Soluzione della v0.4 |
+|---|---|---|
+| Fraunhofer US10770051B2 (2037), EP3430612B1 | classificare ogni bin in base a una **variazione di frequenza** stimata dallo spettrogramma di modulo (tensore di struttura) | nessun tensore di struttura né stima di variazione di frequenza: mediane di Fitzgerald (DAFx 2010, arte nota pubblicata) lungo il tempo (7 frame) e lungo la frequenza (17 bin) |
+| Eventide US10430154B2 (2037) | due segnali da sorgenti distinte; divisione in flussi tonale e transiente tramite stabilità dei picchi; combinazione selettiva dei flussi | un solo ingresso; nessun flusso separato né ricombinato: la quota tonale m = H/(H+P) **pesa il taglio** già calcolato (g_eff = 1 − m·(1 − g)), un guadagno reale per bin |
+| US9230557, US12175988 | trattamento a parte di un evento transiente; sottrazione "originale meno porzione senza transienti" | rivendicazioni non lette; il motore non forma mai due porzioni del segnale |
+
+### Rilevatore addestrato sulle voci
+| Brevetto (presunto attivo) | Che cosa rivendica, in breve | Soluzione della v0.4 |
+|---|---|---|
+| Sony US11069369B2 (2038) | una rete dà i parametri di un profilo spettrale **bersaglio**; i guadagni sono bersaglio meno spettro | nessun bersaglio: la rete (MLP 15→24→12→1 per banda di mezzo ERB) dà solo una **probabilità** che la banda sia una risonanza aggiunta; la legge di guadagno delle regole resta quella e la probabilità ne scala il taglio |
+| Dolby US9621124B2, iZotope US10635389B2 e US9031243B2 | un classificatore del tipo di audio (voce, batteria) guida l'equalizzatore o eventi di controllo | nessun classificatore del tipo di contenuto: il peso vale solo dove le regole già misurano una voce (la quota di voce della v0.2) |
+| Waves US11687314B2, Adobe US11900902B2, Yamaha US12682874B2 | modelli addestrati su lavori di fonici o reti che danno parametri | addestrato solo su voci con risonanze aggiunte di proposito (VocalSet, PTDB-TUG); mai su uscite di altri prodotti |
+
+Licenze dei concorrenti: FabFilter vieta di usare il suo software per addestrare intelligenza artificiale, Slate di usarlo per
+creare, addestrare o provare modelli: le uscite dei concorrenti non entrano mai nei dati del rilevatore.
+
+### Low Latency e Zero Latency, bassi chirurgici, exciter
+- Le campane IIR guidate dall'analisi (Low Latency come Zero Latency, Surgical Bass sotto 250 Hz): arte nota Sabine
+  US5245665A (scaduto 2010: notch stretti impostati da una FFT) e GN/Kates US7277554B2 (scaduto 2021). I guadagni diventano
+  parametri di campane (frequenza, Q, profondità), nessuna convoluzione con una risposta ricavata dall'analisi, nessun
+  filtro a fase minima per Hilbert o cepstro.
+- Nessun banco a basso ritardo di Fraunhofer (CLDFB US8452605B2, attivo fino al 2030 circa; LD-MDCT US8036903B2): non usati.
+- Exciter: passa-basso del 4° ordine a 10 kHz sull'ingresso del generatore d'armoniche. Nessun brevetto trovato su questo
+  limite d'ingresso; US8145478 e US8346542 ("band widening" con oversampling) non letti.
+
 ## Da fare prima di una distribuzione commerciale
 - Leggere i testi completi delle rivendicazioni (US10587238B2, US20260057866A1 nella forma concessa, EP4513895).
 - Leggere i testi completi dei brevetti sul restauro della banda elencati sopra (qui solo le rivendicazioni indipendenti, in forma
   condensata) e verificarne lo stato nei registri nazionali.
 - Far esaminare da un professionista la tabella rivendicazioni / soluzione del motore.
+- v0.4: leggere le rivendicazioni di US9230557, US12175988, US8145478, US8346542 e la famiglia iZotope nella forma in vigore
+  (tasse di mantenimento), prima di un marketing rivolto agli USA.

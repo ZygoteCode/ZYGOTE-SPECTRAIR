@@ -4,6 +4,101 @@ All notable changes to ZYGOTE SPECTRAIR are documented here. Versions follow
 [Semantic Versioning](https://semver.org/); while the major version is 0 the software is in initial
 development and parameters or presets may still change.
 
+## [0.4.0] — 2026-12-22
+
+A round measured against other products. The same 22 held-out voices, drum loops and synthetic signals went through one
+offline VST3 host, at equal loudness and with each product swept over its own amount, next to oeksound soothe2 and
+spiff, iZotope Ozone 12 (Stabilizer, Clarity, Exciter) and Neutron 5 (Sculptor, Exciter), FabFilter Pro-Q 4 and Pro-DS
+and Slate Digital Fresh Air; sonible smart:EQ 4 could not be measured, its learning does not start in an offline host
+(versions, method and limits in [COMPETITORS_v0.4.md](Research/Reports/COMPETITORS_v0.4.md)).
+What came out of it: surround up to 9.1.6, instances that make room for each other, Low Latency with filters, a learned
+voice detector, Tonal Focus, Surgical Bass, a De-Ess that leaves vowels alone, a lighter Zero Latency and an exciter
+without fold-back. Sessions of v0.3 open with the new options off (see Compatibility). Numbers:
+[VALIDATION_v0.4.md](Research/Reports/VALIDATION_v0.4.md), [PERF_v0.4.md](Research/Reports/PERF_v0.4.md).
+
+### Added
+- **Surround and Atmos beds**: any discrete layout up to 16 channels (5.1, 7.1, 7.1.4, 9.1.6 and smaller; not Ambisonics).
+  **Surround Link** (All / Pairs / Each, default Pairs): the channels of a group share one analysis and one cut, so a
+  mirrored pair keeps its image. The LFE is never processed (it gets the latency and the output stage only). Loudness
+  meters and Gain Match use the BS.1770 channel weights. The CPU grows with the groups: in Balanced 5.1 takes about 2.7
+  times and 9.1.6 about 7.4 times the stereo load.
+- **Instances that talk** (new page LINK & SURROUND): **Link Group** (Off, A–H), **Role** (Lead, Support, Background) and
+  **Make Room**. Instances of one group share the spectrum of their input through a lock-free board inside the host
+  process; each one makes room where the instances that rank above it play, and only where their spectrum matters (within
+  20–40 dB of its peak), with the Unmask rule of v0.2. Frames follow the host timeline (20 ms, read 80 ms back), so offline
+  bounces repeat whatever order the host processes the tracks in. The display draws the shape an instance makes room for.
+  Instances must run in the same process: hosts that sandbox each plug-in keep them apart.
+- **Tonal Focus** (INTELLIGENCE, 0 % by default): cuts reach only the sustained part of each bin; attacks, consonants and
+  noise keep their level. Two medians of the power spectrum (seven frames along time, 17 bins along frequency, Fitzgerald
+  2010) give the tonal share of each bin, which weighs its cut. Drum loop with a ring at 1.2 kHz, at 100 %: the attacks move
+  by −0.01 dB instead of −0.27 while the ring still drops by 1.76 dB (1.92 at 0 %). Voice: consonants −0.14 instead of
+  −0.48 dB, for 20 % less catch. A new note is cut after about 40 ms.
+- **Learned voice** (INTELLIGENCE; on in new instances, off in sessions of v0.3): a small network (15 → 24 → 12 → 1 per
+  half-ERB band) trained on eight singers and twelve readers, with resonances added on purpose, says how likely each band
+  holds an added resonance; on voices it weighs the cuts of the rules (it never sets a target or a cut of its own). Telling
+  an added resonance from a clean band on people it never saw: ROC area 0.71 against 0.51–0.55 for the rules' own
+  measures. On the held-out singers and readers (Hybrid, defaults) the clean voices change less in three groups of four
+  (vibrato −1.69 → −1.45 dB, straight −2.72 → −2.65, spoken −1.02 → −0.97, read equal) and the catch at added resonances
+  grows in all four; non-voice material does not change. Trained only on voice datasets, never on the output of another
+  product.
+- **Surgical Bass** (RESONANCE, off by default): below 250 Hz the cuts come from narrow filters that follow the long
+  low-band analysis (a bin of 5.9 Hz at 48 kHz instead of 23.4), the main path taking over up to 400 Hz. On melodic lines
+  it catches more at body resonances (a guitar line at 165 Hz −1.91 → −2.98 dB, a bass line −0.80 → −1.43, strings at
+  280 Hz −2.03 → −2.79) but it also cuts deeper where a recurring note is taken for a resonance (worst false cut on clean
+  lines −1.41 → −2.01 dB): hence an option.
+- **Comparison tools**: `spectrair_bench_host` (an offline VST3 host that plays any plug-in over the same files at equal
+  settings, with saved states and sidechain), `Research/Experiments/v04_competitors.py` (resonance, air, de-ess and
+  drum-ring tests) and `v04_listening.py`, a blind listening page (MUSHRA, ITU-R BS.1534-3, with hidden reference and
+  anchors) built locally from the datasets.
+
+### Changed
+- **Low Latency cuts with filters.** The 256-point STFT saw the highs only in steps of 187 Hz. Low Latency now runs the
+  path of Zero Latency (the 2048-point analysis drives a bank of state-variable bells, known cuts wait between notes)
+  with the audio delayed by its old latency, so the analysis is 6 ms ahead of what it cuts. Same reported latency
+  (292 samples at 48 kHz). Held-out voices, v0.3.0 → v0.4: net catch at added resonances spoken −0.52 → −1.09 dB, read
+  −0.64 → −1.27, sung straight −0.22 → −0.55, vibrato −0.26 → −0.49; the clean voices change about as in Balanced.
+  CPU: the same in the typical case; in the worst case it now costs as much as Zero Latency (+38 %).
+- **Zero Latency is lighter**: the short analysis and its bridge run only for about 30 ms after a new sound (a rise of
+  3 dB in one of six bands from 300 Hz to 16 kHz). Reaction within a few ms of v0.3, cuts within 0.01 dB; CPU 7.0–7.3 %
+  against 7.7 % of one core for v0.3.0 on the same machine and load (typical case).
+- **De-Ess has its own path**: at once on a sibilant frame and gone 15 ms later, only on frames that are clearly sibilant.
+  Same setting, same reduction: at 50 % the sibilants drop by 2.64 dB (v0.3.0: 2.66) and the vowels by 0.33 dB (0.48);
+  at 100 % 4.75 dB on sibilants (4.25) and 0.51 on vowels (0.74).
+- **Harmonics without fold-back**: a 4th-order low-pass at 10 kHz on what drives the harmonic generator. At 44.1 kHz with
+  Excitation at 100 % the alias of a 14.1 kHz tone drops from −3 to −66 dB (ANMR), at 11.2 kHz from −27 to −51 dB; the
+  2nd and 3rd harmonics of 3.5–9 kHz tones are unchanged within 0.2 dB.
+
+### Compatibility
+- Sessions of v0.3 load with Learned voice off, Tonal Focus 0 % and Surgical Bass off. Eco, Balanced, High Quality and
+  Ultra are then bit-identical to v0.3.0 unless De-Ess or Harmonics are in use (30 cases, mono and stereo, 44.1/48/96 kHz:
+  `v04_identity.py`). Low Latency keeps its latency but cuts differently; Zero Latency differs by at most 0.0015 in
+  sample value in those cases.
+- Seven new parameters (101 in all). Surround Link, Link Group, Role and Make Room belong to the session and are not
+  stored in presets.
+
+### Measured against other products
+Equal loudness, values interpolated where each product reaches the same reduction as ZYGOTE SPECTRAIR; full tables and
+limits in [COMPETITORS_v0.4.md](Research/Reports/COMPETITORS_v0.4.md). Not a listening test.
+- 22 held-out voices with an added +10 dB resonance, same catch (−0.71 dB): worst band of the clean voice −1.15 dB for
+  ZYGOTE SPECTRAIR, −1.24 / −1.31 for Ozone 12 Stabilizer (mode 1 / 0), −1.54 / −1.75 for Pro-Q 4 (with / without
+  spectral tilt), −1.74 for soothe2, −3.05 for Neutron 5 Sculptor; between 200 and 3000 Hz −0.76 against −0.94 to −3.05.
+- On speech the margin is widest (spoken −0.72 against −1.85 to −3.19 dB). On held sung notes it is the other way round:
+  −2.11 dB against −0.75 for Stabilizer and −0.89 for soothe2.
+- De-essing at the same reduction of the sibilants: Pro-DS moves the vowels less (−0.17 against −0.33 dB), ZYGOTE
+  SPECTRAIR the region below 4 kHz (−0.06 against −0.19 dB).
+- Drum rings: the only product measured that removes 2 dB of an added ring; with Tonal Focus at 100 % the attacks move
+  by −0.03 dB (soothe2, at the 1 dB it reaches: −0.49 dB).
+- Air: far less lift than Clarity or Fresh Air; per dB of lift less noise and more 2–5 kHz than Clarity, Fresh Air and
+  Neutron 5 Exciter; at the same lift Ozone 12 Exciter raises noise, sibilants and that band less.
+
+### Known limitations
+- Singing with held notes: the clean voice changes more than with Ozone 12 Stabilizer or soothe2 at the same catch, and
+  the strongest reduction on voices (about 1.1 dB of an added +10 dB resonance at Depth 100 %) is smaller than theirs.
+- Air lifts little on bright sources and raises 2–5 kHz more per dB of lift than other air processors.
+- Instances talk only within one host process; Ambisonics layouts are not supported.
+- No listening tests yet; sonible smart:EQ 4 could not be measured offline; soothe2 and spiff were measured in older
+  versions (1.1.2 and 1.3.0).
+
 ## [0.3.0] — 2026-12-21
 
 Four things that make the plug-in act sooner and more consistently: a profile of the whole song, a faster Zero Latency,

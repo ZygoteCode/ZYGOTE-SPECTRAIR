@@ -101,34 +101,57 @@ bool LearnedDetector::available() noexcept
     return learned::kTrained;
 }
 
-void LearnedDetector::predict (const float* x, float* excess) const noexcept
+void LearnedDetector::predict (const float* x, float* out) const noexcept
 {
     using namespace learned;
+    static_assert (kHidden1 == 24 && kHidden2 == 12, "scratch sizes follow the network");
+    // Feature-major and normalised; the lanes past the last band hold zeros and are never read back.
+    for (int i = 0; i < kFeatures; ++i)
+    {
+        float* in = input[(std::size_t) i].data();
+        for (int b = 0; b < kBands; ++b)
+            in[b] = (x[b * kFeatures + i] - kMean[i]) * kInvStd[i];
+    }
+    // Each unit, for every band at once: the same sums in the same order as one band at a time.
+    for (int j = 0; j < kHidden1; ++j)
+    {
+        float* h = hidden1[(std::size_t) j].data();
+        for (int b = 0; b < kLanes; ++b)
+            h[b] = kB1[j];
+        for (int i = 0; i < kFeatures; ++i)
+        {
+            const float w = kW1[j * kFeatures + i];
+            const float* in = input[(std::size_t) i].data();
+            for (int b = 0; b < kLanes; ++b)
+                h[b] += w * in[b];
+        }
+        for (int b = 0; b < kLanes; ++b)
+            h[b] = std::max (0.0f, h[b]);
+    }
+    for (int j = 0; j < kHidden2; ++j)
+    {
+        float* h = hidden2[(std::size_t) j].data();
+        for (int b = 0; b < kLanes; ++b)
+            h[b] = kB2[j];
+        for (int i = 0; i < kHidden1; ++i)
+        {
+            const float w = kW2[j * kHidden1 + i];
+            const float* in = hidden1[(std::size_t) i].data();
+            for (int b = 0; b < kLanes; ++b)
+                h[b] += w * in[b];
+        }
+        for (int b = 0; b < kLanes; ++b)
+            h[b] = std::max (0.0f, h[b]);
+    }
     for (int b = 0; b < kBands; ++b)
     {
-        const float* in = x + b * kFeatures;
-        float h1[kHidden1], h2[kHidden2];
-        for (int j = 0; j < kHidden1; ++j)
-        {
-            float acc = kB1[j];
-            for (int i = 0; i < kFeatures; ++i)
-                acc += kW1[j * kFeatures + i] * ((in[i] - kMean[i]) * kInvStd[i]);
-            h1[j] = std::max (0.0f, acc);
-        }
-        for (int j = 0; j < kHidden2; ++j)
-        {
-            float acc = kB2[j];
-            for (int i = 0; i < kHidden1; ++i)
-                acc += kW2[j * kHidden1 + i] * h1[i];
-            h2[j] = std::max (0.0f, acc);
-        }
         float y = kB3;
         for (int i = 0; i < kHidden2; ++i)
-            y += kW3[i] * h2[i];
+            y += kW3[i] * hidden2[(std::size_t) i][(std::size_t) b];
         if constexpr (kClassifier)
-            excess[b] = 1.0f / (1.0f + std::exp (-std::clamp (y, -30.0f, 30.0f))); // probability of an added resonance
+            out[b] = 1.0f / (1.0f + std::exp (-std::clamp (y, -30.0f, 30.0f))); // probability of an added resonance
         else
-            excess[b] = y > 20.0f ? y : std::log1p (std::exp (y)); // softplus: a smooth, non-negative excess in dB
+            out[b] = y > 20.0f ? y : std::log1p (std::exp (y)); // softplus: a smooth, non-negative excess in dB
     }
 }
 } // namespace spectrair

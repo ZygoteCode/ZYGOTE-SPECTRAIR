@@ -37,7 +37,8 @@ VST3 installation (Windows 10/11 x64)
    C:\Program Files\Common Files\VST3\
    (administrator rights are required for that folder).
 2. Rescan plug-ins in your host. The plug-in appears as "ZYGOTE SPECTRAIR" by "ZygoteCode",
-   category Fx | EQ. An optional stereo sidechain input is available.
+   category Fx | EQ. It works on mono, stereo and discrete surround tracks up to 9.1.6;
+   an optional stereo sidechain input is available.
 
 Standalone
 Run "ZYGOTE SPECTRAIR.exe" and choose the audio device in its settings.

@@ -1,4 +1,4 @@
-# ZYGOTE SPECTRAIR — Manuale utente (v0.3)
+# ZYGOTE SPECTRAIR — Manuale utente (v0.4)
 
 ## 1. Che cos'è
 ZYGOTE SPECTRAIR è un processore spettrale che unisce tre cose in un solo motore coordinato:
@@ -10,7 +10,8 @@ ZYGOTE SPECTRAIR è un processore spettrale che unisce tre cose in un solo motor
   ricostruisce la parte alta delle registrazioni tagliate.
 
 Dalla v0.3 può anche **imparare la canzone intera** (le risonanze fisse si tagliano dalla prima nota, uguali in ogni bounce) e
-**avvicinare il bilanciamento a quello di un brano che ti piace**.
+**avvicinare il bilanciamento a quello di un brano che ti piace**. Dalla v0.4 lavora anche in **surround fino al 9.1.6** e più
+istanze **si parlano**: ciascuna fa spazio alle tracce più importanti del suo gruppo.
 
 Il coordinamento (ZSCI) evita che l'aria ricrei ciò che la soppressione ha tolto; il **budget spettrale** (ZSB) limita la
 trasformazione totale: quando si chiede troppo, il motore riduce prima l'enhancement e poi la soppressione.
@@ -66,7 +67,10 @@ Clic su un modo: carica anche le impostazioni consigliate. Ctrl+clic: cambia sol
 
 **RESONANCE.** Attack e Release (a 1 kHz; più veloci in alto, più lenti in basso), Max Cut (la riduzione non lo supera mai) e
 **Max Cut Tilt** (positivo: tagli più profondi concessi agli acuti), Tilt (sensibilità inclinata), Low/High Limit, De-Ess
-(sibilanti forti), Detection **Soft** (relativa, indipendente dal livello) o **Hard** (soglia assoluta, come un EQ dinamico).
+(sibilanti forti: dalla v0.4 agisce subito sul fotogramma sibilante e se ne va 15 ms dopo, così le vocali restano quasi intatte),
+Detection **Soft** (relativa, indipendente dal livello) o **Hard** (soglia assoluta, come un EQ dinamico). **Surgical Bass** (spento
+di default): sotto 250 Hz i tagli li fanno filtri stretti pochi hertz, guidati dall'analisi lunga dei bassi; prende di più le
+risonanze del corpo di chitarre, bassi e archi, ma taglia anche più a fondo una nota su cui la linea torna spesso.
 
 **BANDS.** Sei bande che cambiano il comportamento attorno a una frequenza: Sensitivity (più o meno attento qui), Depth (0 % =
 lascia stare questa zona, 200 % = taglia il doppio), Focus (larghezza in ottave), Attack e Release (moltiplicano quelli
@@ -82,6 +86,10 @@ plausibile, non quello perso.
 **INTELLIGENCE.** Character (protegge i picchi che si muovono e, sulle voci, le formanti seguite), Transients (sospende la
 riduzione sugli attacchi), Sibilance (niente aria e armoniche sulle sibilanti), **Audible Only** (lascia stare le risonanze che il
 resto del suono copre; abbassalo se dopo c'è un compressore o un EQ che le farà emergere), Amount (quantità globale).
+**Tonal Focus** (0 % di default): i tagli toccano solo la parte che suona tenuta; attacchi, consonanti e rumore restano al loro livello
+(a 100 % su una batteria gli attacchi non si muovono e lo squillo cala quasi come prima; su una voce le consonanti restano intatte ma si
+prende un po' meno). **Learned voice** (acceso nelle istanze nuove, spento nelle sessioni della v0.3): sulle voci un rilevatore
+addestrato su cantanti e lettori pesa ogni taglio delle regole, meno dove la voce è naturale e più dove la risonanza è aggiunta.
 **LEARN** cattura 8 secondi (le pause non contano), poi prova in sottofondo decine di impostazioni del controllo delle risonanze su quel
 pezzo, mentre continui a lavorare, e ne propone fino a tre: **LIGHT** (la più delicata), **NATURAL** (la più efficace che tocca poco il resto), **FIRM**
 (solo se toglie davvero di più). Per ciascuna mostra quanto toglie e quanto tocca altrove; nei suggerimenti, i valori. Un clic la applica, con De-Ess e aria
@@ -106,6 +114,15 @@ Air** (solo in Mid/Side: tutto a sinistra lavora sul centro, tutto a destra sui 
 (Off; Soft Clip, senza latenza, controlla i picchi dei campioni; True Peak, aggiunge 1,8 ms, tiene il picco reale entro 0,1 dB dal
 soffitto), Gain Match (a loudness uguale, BS.1770), Detector Drive (alza solo il livello visto dall'analisi), **morphing A ↔ B**,
 Copy/Paste, **Colour-blind safe** (colori distinguibili con il daltonismo, vale per tutte le sessioni), RESET LUFS.
+
+**LINK & SURROUND.** *Istanze che si parlano*: metti nello stesso **Link Group** (A-H) le istanze che devono convivere (voce, chitarre,
+synth) e dai a ciascuna un **Role**: **Lead** (la più importante, non fa spazio a nessuno), **Support**, **Background**. Ogni istanza fa
+spazio, dove suonano le istanze di ruolo più alto, quanto dice **Make Room**, e solo dove il loro spettro conta; la forma tratteggiata nel
+display mostra a che cosa sta facendo spazio. Lo scambio avviene in memoria dentro il programma host, legato alla timeline: due bounce
+danno lo stesso risultato. Le istanze devono girare nello stesso processo (se l'host isola ogni plug-in, non si vedono). *Surround*:
+su tracce 5.1, 7.1, 7.1.4, 9.1.6 e altri formati discreti fino a 16 canali, **Surround Link** decide chi condivide analisi e taglio:
+**Pairs** (default: coppie speculari, il centro da solo), **All** (tutti insieme) o **Each** (ogni canale per sé). L'LFE non viene mai
+elaborato. Queste impostazioni restano nella sessione, non nei preset.
 
 **Intestazione.** Preset, preferiti, SAVE, A/B, Undo/Redo, qualità, Bypass (senza clic, la latenza resta riportata).
 
@@ -139,7 +156,7 @@ picchi e LUFS (M = 0,4 s, S = 3 s, I = integrata).
 | Modo | Latenza a 48 kHz | Note |
 |---|---|---|
 | **Zero Latency** | 0 campioni | filtri guidati dall'analisi: per suonare e per il palco. Una risonanza già sentita resta pronta fra una nota e l'altra; una nuova e forte è tagliata dopo circa 20 ms (prima 50), le altre un po' dopo; i transienti passano |
-| Low Latency | 292 campioni (6 ms) | risoluzione grossolana sopra 2,5 kHz |
+| Low Latency | 292 campioni (6 ms) | dalla v0.4 gli stessi filtri dello Zero Latency, con l'analisi 6 ms in anticipo su ciò che tagliano: tagli fini come in Balanced |
 | Eco | 1060 campioni (22 ms) | CPU minima: analizza un fotogramma sì e uno no, più ogni attacco |
 | Balanced | 2116 campioni (44 ms) | default |
 | High Quality | 2116 campioni (44 ms) | evoluzione temporale più fine |
@@ -147,7 +164,8 @@ picchi e LUFS (M = 0,4 s, S = 3 s, I = integrata).
 
 Il basso non richiede più Ultra: l'analisi lunga delle basse frequenze lavora in tutti i modi. A 88,2/96 kHz i campioni raddoppiano,
 a 176,4/192 kHz quadruplicano (stessi millisecondi). Il limitatore true-peak aggiunge 88 campioni. Cambiando qualità durante la
-riproduzione c'è un breve silenzio.
+riproduzione c'è un breve silenzio. In surround la CPU cresce con il numero di gruppi (con Pairs: circa uno ogni due canali; vedi
+`Research/Reports/PERF_v0.4.md`).
 
 ## 9. Preset
 271 preset in 36 categorie, con ricerca per nome, sorgente, risultato e tag (per esempio *steady*, *mud*, *harshness*, *wide*,
@@ -155,15 +173,18 @@ riproduzione c'è un breve silenzio.
 partenza. I tuoi vengono salvati in `Documenti\ZYGOTE SPECTRAIR\Presets\User`.
 
 ## 10. Limiti noti
-- Niente test d'ascolto, niente confronti con altri prodotti: le tarature vengono da misure su materiale sintetico, canto e parlato.
+- Nessun test d'ascolto ancora svolto: le tarature vengono da misure su materiale sintetico, canto e parlato. La pagina per un ascolto
+  alla cieca c'è (`Research/Experiments/v04_listening.py`). I confronti misurati con altri prodotti sono in
+  `Research/Reports/COMPETITORS_v0.4.md`, con versioni e limiti.
 - Un picco stabile e naturale somiglia a una risonanza. Il caso più difficile sono le formanti alte di chi canta (3-8 kHz): sulle note
-  tenute la banda più toccata di una registrazione intatta si muove di circa 2 dB al default, come nella v0.1. Una zona così si
-  esclude con Character, con i limiti o con una banda a Depth 0 %.
+  tenute la banda più toccata di una registrazione intatta si muove di circa 2,5 dB al default (Learned voice lo riduce di poco). Una
+  zona così si esclude con Character, con i limiti o con una banda a Depth 0 %.
 - Sulle voci le risonanze sotto 700 Hz vengono prese solo in parte: lì ci sono le prime formanti.
 - Con Selectivity alta il tono di un rullante può essere scambiato per uno squillo (alza Low Limit sopra il suo tono) e una nota su cui la
-  melodia torna sempre per una risonanza.
-- Il profilo del brano serve soprattutto alle risonanze sempre presenti: dove una risonanza si sente solo su certe note, il taglio cresce ancora
-  in un tempo fino a un secondo.
+  melodia torna sempre per una risonanza (fino a circa 1,4 dB; con Surgical Bass, sotto 250 Hz, fino a 2 dB).
+- Dove una risonanza si sente solo su certe note, la prima volta che una di quelle note suona il taglio non c'è ancora; con Selectivity
+  sopra il 50 % arriva pieno dalla seconda. Il profilo del brano non cambia questo caso.
+- Le istanze si parlano solo dentro lo stesso processo dell'host; il surround non accetta formati Ambisonics.
 - Il riferimento è stato verificato con voci e rumore, non con mix interi.
 - Senza un processore con AVX2 (prima del 2013 circa) serve da 1,5 a 2,5 volte la CPU.
 - Solo Windows x64, VST3 e standalone; binari non firmati.

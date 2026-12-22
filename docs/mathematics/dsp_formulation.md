@@ -404,3 +404,43 @@ risultato, e le misure sono mostrate.
 - **Rnonlin** (Tan, Moore, Zacharov, Mattila 2004): correlazione pesata in 40 bande gammatone; 1 = nessuna distorsione percepibile.
 
 Nessuno di questi indicatori è stato validato con ascolti su soppressori di risonanze.
+
+## 13. Aggiunte della v0.4
+
+**Canali** (`Engine/Channels.h`). Fino a 16 canali; ogni canale ha un gruppo $g$, un flag "elaborato" e un peso di loudness $w$
+(BS.1770: 1,41 per surround, laterali e wide, altrimenti 1). Lo spettro di un gruppo è la somma delle potenze dei suoi canali; analisi e
+taglio sono del gruppo. L'LFE non è elaborato: riceve solo la latenza e lo stadio d'uscita. Loudness: $L=-0{,}691+10\log_{10}\sum_c w_c\,
+\overline{y_c^2}$ con pesatura K.
+
+**Istanze che si parlano** (`Engine/ZLINK/LinkBoard.*`). Ogni istanza pubblica su frame di 20 ms della timeline la densità del suo ingresso
+(dBFS/Hz) su 60 punti a 1/6 d'ottava da 20 Hz, con il suo fondo; legge il frame che finisce 4 frame (80 ms) prima dell'inizio del suo
+blocco (senza posizione di riproduzione: l'ultimo frame, se più giovane di 250 ms). La chiave di un'istanza è la combinazione (potenze
+sommate) di ciò che pubblicano le istanze del suo gruppo con ruolo più alto (Lead > Support > Background). Sulla chiave vale la regola
+Unmask della v0.2 (§ 7), moltiplicata per Make Room e per la rilevanza $S(K-K_{max};-40,-20)$ (solo dove la chiave è entro 20–40 dB dal
+suo massimo). Solo rapporti di livello: nessun modello di loudness parziale (vedi `docs/decisions/patents.md`).
+
+**Low Latency** come Zero Latency (§ 9) con l'audio ritardato di $D$ = latenza della v0.3 (292 campioni a 48 kHz): le campane seguono
+un'analisi che vede $D$ campioni prima.
+
+**Zero Latency, analisi corta a richiesta.** Livelli dell'analisi corta in sei bande (300 Hz–16 kHz); se uno sale di 3 dB rispetto al frame
+precedente, evidenza corta e ponte girano per sei frame; altrimenti l'analisi corta aggiorna solo i livelli (`SpectralAnalyzer::track`).
+
+**De-Ess** (dopo la lisciatura, `ResonanceControl::deEssDb`): $D=0{,}9\cdot\mathrm{DeEss}\cdot S(\sigma;0{,}35;0{,}75)\cdot E_{HF}\cdot
+\mathrm{Amount}$, pesato in frequenza da $S(f;3{,}2;4{,}5\,\mathrm{kHz})\,(1-S(f;11;14\,\mathrm{kHz}))$, con $\sigma$ probabilità di
+sibilante ed $E_{HF}$ eccesso dell'alta frequenza; attacco immediato, rilascio 15 ms; moltiplicato per $\lambda_R$ e per la quota di
+sovrapposizione come gli altri tagli.
+
+**Exciter**: passa-basso Butterworth del 4° ordine a 10 kHz su ciò che entra nel generatore (§ 6.2).
+
+**Tonal Focus** (`Engine/ZTCE/TonalMask.h`). $H_k$ = mediana di $P_k$ sugli ultimi 7 frame, $P^\perp_k$ = mediana sui 17 bin attorno a $k$
+nello stesso frame; $m_k=H_k/(H_k+P^\perp_k)$; con il guadagno lineare $g_k$ del taglio: $g'_k=1-\phi\,m_k(1-g_k)-(1-\phi)(1-g_k)$, cioè
+$g'=1-(1-g)\,[\,1-\phi(1-m)\,]$ con $\phi$ = Tonal Focus (a $\phi=1$: $g'=1-m(1-g)$).
+
+**Rilevatore addestrato** (`Engine/ZLD/*`). 74 bande di mezzo ERB da 2,79 ERB (circa 80 Hz–16 kHz); per banda 15 caratteristiche
+dell'analisi (eccessi istantaneo, persistente, statico, largo; tonalità; presenza; livello sopra il fondo; protezione delle formanti; quota
+di voce; onset; sibilanza; $\log_2(f/1\,\mathrm{kHz})$; taglio delle regole; livello rispetto alla banda più forte; evidenza dell'analisi
+bassa). Rete $15\to24\to12\to1$, ReLU, uscita logistica $p$. Sulle voci, con quota di voce $v$: taglio delle regole $\times\,[1+v\,(0{,}85\,(0{,}5+p)-1)]$.
+
+**Surgical Bass.** Sotto 400 Hz il percorso principale si moltiplica per $S(f;250;400)$; la differenza la fanno campane a variabili di stato
+(§ 9) che seguono il taglio dell'analisi lunga (5,9 Hz per bin a 48 kHz) pesato da $1-S(f;250;400)$, lisciato con attacco e rilascio
+del taglio principale.

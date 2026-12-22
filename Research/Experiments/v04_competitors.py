@@ -23,7 +23,7 @@ rings      ring: change of the energy at an added ring (1.2 kHz, Q 30, +14 dB) 6
 
 usage: v04_competitors.py material
        v04_competitors.py run TEST [PRODUCT ...] [--quick] [--parallel N]
-       v04_competitors.py report
+       v04_competitors.py report [TAG]   (Markdown tables at equal reduction; TAG: the build of this plug-in, default @v04)
 Results: Research/Reports/v0.4_raw/competitors/TEST/PRODUCT.json (one entry per amount); audio is deleted after measuring.
 """
 from __future__ import annotations
@@ -138,6 +138,9 @@ PRODUCTS = {
     "rings": {
         "spectrair": dict(plugin=OWN, label="ZYGOTE SPECTRAIR, Selectivity 80 %", set={"Selectivity": 0.8},
                           amount=("Depth", pct(25, 50, 75, 100)), labels=["25 %", "50 %", "75 %", "100 %"], default=1),
+        "spectrair_tonal": dict(plugin=OWN, label="ZYGOTE SPECTRAIR, Selectivity 80 %, Tonal Focus 100 %",
+                                set={"Selectivity": 0.8, "Tonal Focus": 1.0}, amount=("Depth", pct(25, 50, 75, 100)),
+                                labels=["25 %", "50 %", "75 %", "100 %"], default=None),
         "spiff": dict(plugin=VST3 / "oeksound" / "spiff_x64.vst3", label="oeksound spiff, cut",
                       text={"gain mode": "cut"}, amount=("cut depth", pct(20, 40, 60, 80, 100)),
                       labels=["2", "4", "6", "8", "10"], default=None),
@@ -490,8 +493,8 @@ def run(test: str, names: list[str], quick: bool, parallel: int) -> None:
 
 
 # -------------------------------------------------------------------------------------------------------------- report
-def summarise(res: dict) -> dict:
-    rows = [r for r in res["rows"] if "error" not in r]
+def summarise(res: dict, group: str | None = None) -> dict:
+    rows = [r for r in res["rows"] if "error" not in r and (group is None or r["group"] == group)]
     if not rows:
         return {"label": res["label"], "n": 0}
     net = np.array([r["net"] for r in rows])
@@ -512,6 +515,108 @@ def at_catch(points: list[dict], target: float, key: str) -> float | None:
     return float(np.interp(target, xs, ys))
 
 
+def means(res: dict, keys: tuple[str, ...]) -> dict:
+    """Mean of each key over the rows of one amount (air, deess, rings)."""
+    rows = [r for r in res["rows"] if "error" not in r]
+    return {"label": res["label"], "n": len(rows), **{k: float(np.nanmean([r[k] for r in rows])) for k in keys},
+            "latency": int(rows[0]["latency"]) if rows else 0}
+
+
+def interp(points: list[tuple[float, float]], at: float) -> float | None:
+    """Linear interpolation along a sweep given as (x, y) pairs; None outside the measured range."""
+    pts = sorted(points)
+    if not pts or at < pts[0][0] - 1e-9 or at > pts[-1][0] + 1e-9:
+        return None
+    return float(np.interp(at, [p[0] for p in pts], [p[1] for p in pts]))
+
+
+def fmt(v: float | None, plus: bool = False) -> str:
+    return "—" if v is None else (f"{v:+.2f}" if plus else f"{v:.2f}").replace("-", "−")
+
+
+def report(tag: str = "@v04") -> None:
+    """Markdown tables at equal reduction (COMPETITORS_v0.4.md): every product interpolated along its own sweep at the
+    value that ZYGOTE SPECTRAIR (the build with `tag`) reaches at its reference setting."""
+    def load(test: str) -> dict:
+        out = {}
+        for f in sorted((RAW / test).glob("*.json")):
+            name = f.stem
+            if name.startswith("spectrair") and not name.endswith(tag) and (RAW / test / f"{name}{tag}.json").exists():
+                continue   # an older build of this plug-in, replaced by the tagged one
+            if "@" in name and not name.endswith(tag):
+                continue
+            out[name.replace(tag, "")] = json.loads(f.read_text())
+        return out
+
+    def who(d: dict) -> str:
+        r = next((r for r in d["results"] if r.get("version")), d["results"][0])
+        return f"{d['label']} ({r.get('version', '?')})"
+
+    # resonance: equal catch
+    res = load("resonance")
+    own = res["spectrair"]
+    groups = [None, "sung, straight", "sung, vibrato", "spoken", "read"]
+    print("## Resonance control: at the catch of ZYGOTE SPECTRAIR's default (Depth 50 %)\n")
+    for g in groups:
+        target = summarise(own["results"][own["default"]], g)["catch"]
+        print(f"### {g or 'all 22 voices'}: catch {fmt(target, True)} dB\n")
+        print("| Product (version) | worst band of the clean voice (dB) | worst band 200–3000 Hz (dB) | flutter (dB) | strongest catch in the sweep (dB) | latency (ms) |")
+        print("|---|---|---|---|---|---|")
+        for name, d in res.items():
+            pts = [summarise(r, g) for r in d["results"]]
+            pts = [p for p in pts if p["n"]]
+            if not pts:
+                continue
+            line = [interp([(p["catch"], p[k]) for p in pts], target) for k in ("harm", "low", "flutter")]
+            strongest = min(p["catch"] for p in pts)
+            print(f"| {who(d)} | {fmt(line[0], True)} | {fmt(line[1], True)} | {fmt(line[2])} | {fmt(strongest, True)} | "
+                  f"{pts[0]['latency'] / FS * 1000:.1f} |")
+        print()
+    # de-ess: equal reduction of the sibilants
+    de = load("deess")
+    pts_own = [means(r, ("sib", "vowel", "low")) for r in de["spectrair"]["results"]]
+    target = next(p for p in pts_own if p["label"] == "50 %")["sib"]
+    print(f"## De-essing: at the reduction of ZYGOTE SPECTRAIR's De-Ess 50 % on the sibilants ({fmt(target, True)} dB)\n")
+    print("| Product (version) | vowels 5–11 kHz (dB) | worst band below 4 kHz (dB) | strongest reduction in the sweep (dB) |")
+    print("|---|---|---|---|")
+    for name, d in de.items():
+        pts = [means(r, ("sib", "vowel", "low")) for r in d["results"]]
+        print(f"| {who(d)} | {fmt(interp([(p['sib'], p['vowel']) for p in pts], target), True)} | "
+              f"{fmt(interp([(p['sib'], p['low']) for p in pts], target), True)} | {fmt(min(p['sib'] for p in pts), True)} |")
+    print()
+    # air: side effects per dB of lift, and at equal lift where the sweeps overlap
+    air = load("air")
+    pts_own = [means(r, ("lift", "harsh", "sib", "noise")) for r in air["spectrair"]["results"]]
+    target = next(p for p in pts_own if p["label"] == "50 %")["lift"]
+    print(f"## Air: side effects at the lift of ZYGOTE SPECTRAIR's Mid + High Air 50 % ({fmt(target, True)} dB on vowels, 8–16 kHz), "
+          "and per dB of lift over each sweep\n")
+    print("| Product (version) | lift range in the sweep (dB) | at equal lift: harsh 2–5 kHz / sibilants / noise floor (dB) | per dB of lift: harsh / sibilants / noise floor |")
+    print("|---|---|---|---|")
+    for name, d in air.items():
+        pts = [means(r, ("lift", "harsh", "sib", "noise")) for r in d["results"]]
+        at = [interp([(p["lift"], p[k]) for p in pts], target) for k in ("harsh", "sib", "noise")]
+        up = [p for p in pts if p["lift"] > 0.3]
+        slope = [float(np.polyfit([0.0] + [p["lift"] for p in up], [0.0] + [p[k] for p in up], 1)[0]) if len(up) >= 2 else None
+                 for k in ("harsh", "sib", "noise")]
+        at_text = " / ".join(fmt(v, True) for v in at) if at[0] is not None else "outside the sweep"
+        print(f"| {who(d)} | {fmt(min(p['lift'] for p in pts), True)} to {fmt(max(p['lift'] for p in pts), True)} | {at_text} | "
+              f"{' / '.join(fmt(v, True) for v in slope)} |")
+    print()
+    # rings: equal reduction of the ring
+    ri = load("rings")
+    pts_own = [means(r, ("ring", "attack", "harm")) for r in ri["spectrair"]["results"]]
+    for target, what in ((next(p for p in pts_own if p["label"] == "50 %")["ring"], "of ZYGOTE SPECTRAIR's Depth 50 %"),
+                         (-1.0, "of 1 dB, which oeksound soothe2 also reaches")):
+        print(f"## Drum rings: at a reduction of the ring {what} ({fmt(target, True)} dB)\n")
+        print("| Product (version) | attacks (dB) | worst band of the loop without the ring (dB) | strongest reduction of the ring in the sweep (dB) |")
+        print("|---|---|---|---|")
+        for name, d in ri.items():
+            pts = [means(r, ("ring", "attack", "harm")) for r in d["results"]]
+            print(f"| {who(d)} | {fmt(interp([(p['ring'], p['attack']) for p in pts], target), True)} | "
+                  f"{fmt(interp([(p['ring'], p['harm']) for p in pts], target), True)} | {fmt(min(p['ring'] for p in pts), True)} |")
+        print()
+
+
 def main() -> None:
     args = sys.argv[1:]
     if not args:
@@ -525,6 +630,9 @@ def main() -> None:
         parallel = int(args[args.index("--parallel") + 1]) if "--parallel" in args else 3
         names = [a for a in args[2:] if not a.startswith("--") and not a.isdigit()]
         run(args[1], names, quick, parallel)
+    elif args[0] == "report":
+        sys.stdout.reconfigure(encoding="utf-8")
+        report(args[1] if len(args) > 1 else "@v04")
     elif args[0] == "summary" and len(args) > 1 and args[1] != "resonance":
         test = args[1]
         for f in sorted((RAW / test).glob("*.json")):

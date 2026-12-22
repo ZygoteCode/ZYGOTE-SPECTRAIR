@@ -2,7 +2,8 @@
 // material (harmonic voice-like tone with a resonance, sibilant bursts), so the interface can be
 // reviewed without a host.
 //
-//   spectrair_ui_snapshot <out.png> [width height [page 0..6 [bands|history|browser|safe|song|reference|learn ...]]]
+//   spectrair_ui_snapshot <out.png> [width height [page 0..7 [bands|history|browser|safe|song|reference|learn|link ...]]]
+//   link: a second instance, Lead of group A, plays a voice-like part next to this one (Background of group A).
 //   song: the song profile is learned from the material; reference: a brighter reference is matched (with song);
 //   learn: LEARN captures 3 s and proposes its settings.
 
@@ -15,7 +16,7 @@ int main (int argc, char** argv)
 {
     if (argc < 2)
     {
-        std::printf ("usage: spectrair_ui_snapshot <out.png> [width height [page [bands|history|browser|safe|song|reference|learn ...]]]\n");
+        std::printf ("usage: spectrair_ui_snapshot <out.png> [width height [page [bands|history|browser|safe|song|reference|learn|link ...]]]\n");
         return 2;
     }
     const juce::File out (juce::File::getCurrentWorkingDirectory().getChildFile (argv[1]));
@@ -57,6 +58,22 @@ int main (int argc, char** argv)
     processor.setPlayConfigDetails (2, 2, fs, block);
     processor.prepareToPlay (fs, block);
 
+    // Instances that talk: this one makes room for a lead in the same group (both in this process, as in a host).
+    std::unique_ptr<spectrair::SpectrairProcessor> lead;
+    if (options.contains ("link"))
+    {
+        set (id::linkGroup, 1.0f);  // A
+        set (id::linkRole, 2.0f);   // Background
+        set (id::makeRoom, 0.7f);
+        lead = std::make_unique<spectrair::SpectrairProcessor>();
+        for (auto [pid, v] : { std::pair { id::linkGroup, 1.0f }, std::pair { id::linkRole, 0.0f } }) // A, Lead
+            if (auto* p = lead->getValueTreeState().getParameter (pid))
+                p->setValueNotifyingHost (p->convertTo0to1 (v));
+        lead->setPlayConfigDetails (2, 2, fs, block);
+        lead->prepareToPlay (fs, block);
+    }
+    juce::AudioBuffer<float> leadBuffer (2, block);
+
     std::unique_ptr<juce::AudioProcessorEditor> editorBase (processor.createEditorAndMakeActive());
     auto* editor = dynamic_cast<spectrair::SpectrairEditor*> (editorBase.get());
     if (editor == nullptr)
@@ -96,6 +113,20 @@ int main (int argc, char** argv)
             z2 = (b2 * v - a2 * y) / a0;
             buffer.setSample (0, i, (float) y);
             buffer.setSample (1, i, (float) y);
+        }
+        if (lead != nullptr) // a part around 1-4 kHz, syllable by syllable
+        {
+            for (int i = 0; i < block; ++i)
+            {
+                const double t = (b * block + i) / fs;
+                double v = 0.0;
+                for (int k = 4; k * 330 < 4500; ++k)
+                    v += std::sin (2.0 * juce::MathConstants<double>::pi * k * 330.0 * t) / k;
+                v *= 0.1 * (std::fmod (t, 0.4) < 0.25 ? 1.0 : 0.0);
+                leadBuffer.setSample (0, i, (float) v);
+                leadBuffer.setSample (1, i, (float) v);
+            }
+            lead->processBlock (leadBuffer, midi);
         }
         processor.processBlock (buffer, midi);
         if (b % 3 == 0)

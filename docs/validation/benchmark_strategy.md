@@ -100,7 +100,7 @@ risposta nota (stesso brano con un EQ noto), altri brani, materiale inadatto; lo
 Impara su una registrazione, giudica su **un'altra** della stessa persona con danno e presa del §2.8, contro le impostazioni di partenza sugli stessi file;
 si contano solo le proposte offerte. Limite dichiarato: le misure sono della stessa famiglia di quelle con cui LEARN sceglie.
 
-## 3. Test d'ascolto (11.6) — protocollo, non ancora eseguiti
+## 3. Test d'ascolto (11.6) — protocollo, non ancora eseguiti (pagina pronta: `v04_listening.py`)
 - **ABX** per l'udibilità (artefatti, differenze a parità di livello), almeno 16 prove per condizione,
   significatività con test binomiale.
 - **Valutazioni a stimoli multipli** (stile MUSHRA, con riferimento nascosto e ancore) per naturalezza,
@@ -110,10 +110,16 @@ si contano solo le proposte offerte. Limite dichiarato: le misure sono della ste
 - Analisi: modelli misti (ascoltatore come effetto casuale); nessuna superiorità statistica dichiarata senza
   partecipanti e analisi adeguati.
 
-## 4. Confronto con i concorrenti (11.7) — politica
+## 4. Confronto con i concorrenti (11.7) — politica ed esecuzione
 Solo con demo o licenze legalmente disponibili, stessi segnali e livelli, impostazioni, versione, frequenza,
-buffer e latenza documentati; nessun tentativo di replicare algoritmi non pubblici. **Non eseguito nella v0.1, v0.2 e v0.3**
-(nessuna licenza disponibile in questo ambiente): tutte le affermazioni comparative restano ipotesi.
+buffer e latenza documentati; nessun tentativo di replicare algoritmi non pubblici. Non eseguito nella v0.1, v0.2 e v0.3.
+
+**Eseguito nella v0.4** sulla macchina dove i prodotti hanno licenza (mai in CI: la licenza FabFilter vieta l'elaborazione automatica
+su server; le uscite non entrano mai nei dati di addestramento): `spectrair_bench_host` e `v04_competitors.py`, 48 kHz, blocchi di
+512, offline, allineamento per latenza e correlazione, loudness integrata uguale, ogni prodotto lungo la propria quantità e
+interpolato alla stessa riduzione. Prove: risonanze sulle voci (presa netta, danno, 200–3000 Hz, flutter), aria, de-ess, squilli
+dei tamburi. Risultati, versioni e limiti: `Research/Reports/COMPETITORS_v0.4.md`. Le affermazioni pubbliche riportano versione,
+materiale e metrica (Direttiva 2006/114/CE, D.Lgs. 145/2007); nessuna affermazione di "suono migliore" senza ascolto.
 
 ## 5. Riproducibilità
 Ogni report in `Research/Reports/` riporta versione DSP, impostazioni, frequenza, blocco e latenza (sidecar

@@ -763,12 +763,14 @@ void SpectrairProcessor::pollJobs()
         learnState = (int) (searchDone.load() ? LearnPhase::Ready : LearnPhase::Idle);
 }
 
-void SpectrairProcessor::waitForJobs()
+void SpectrairProcessor::waitForJobs (double maxSeconds)
 {
-    for (int i = 0; i < 6000 && (jobs.getNumJobs() > 0 || jobRunning.load()); ++i)
+    // Each wait lasts at most maxSeconds (a LEARN search on a busy machine can take minutes).
+    const int steps = juce::jmax (1, (int) (maxSeconds * 100.0));
+    for (int i = 0; i < steps && (jobs.getNumJobs() > 0 || jobRunning.load()); ++i)
         juce::Thread::sleep (10);
     pollJobs();
-    for (int i = 0; i < 6000 && jobs.getNumJobs() > 0; ++i)
+    for (int i = 0; i < steps && jobs.getNumJobs() > 0; ++i)
         juce::Thread::sleep (10);
     pollJobs();
 }

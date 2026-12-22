@@ -77,6 +77,10 @@ latenza non cambia con i parametri. Zero Latency: 0. Il limitatore true-peak, qu
 | **ZSB** — Spectral Budget | vettore di trasformazione, costo quadratico, scala prima l'enhancement poi la riduzione | `Source/Engine/ZSB/SpectralBudget.h`, `computeBudget` |
 | **ZRM** — Reference Match *(v0.3)* | spettro medio di brano e riferimento, curva calcolata una volta, filtri fissi sull'uscita | `Source/Engine/ZRM/*` |
 | **ZLS** — Learn Search *(v0.3)* | prova decine di impostazioni sull'audio catturato e propone tre | `Source/Engine/ZLS/SettingsSearch.*` |
+| **ZLD** — Learned Detector *(v0.4)* | rete 15 → 24 → 12 → 1 per banda di mezzo ERB, addestrata su voci con risonanze aggiunte: probabilità di una risonanza aggiunta, che sulle voci pesa il taglio delle regole | `Source/Engine/ZLD/*` |
+| **ZLINK** — istanze che si parlano *(v0.4)* | bacheca lock-free nel processo dell'host: spettri delle istanze su frame di 20 ms della timeline, gruppi A–H, ruoli; la regola Unmask fa spazio ai ruoli più alti | `Source/Engine/ZLINK/LinkBoard.*`, `SpectrairEngine::setLinkKey` |
+| — Tonal Focus *(v0.4)* | mediane di Fitzgerald (7 frame × 17 bin), quota tonale per bin che pesa il taglio | `Source/Engine/ZTCE/TonalMask.h` |
+| — canali *(v0.4)* | fino a 16 canali: gruppi che condividono analisi e taglio, LFE non elaborato, pesi BS.1770 | `Source/Engine/Channels.h`, `Source/Plugin/ChannelLayout.*` |
 | — regole di Learn | De-Ess e aria da regole fisse su 8 s di programma | `Source/Engine/LearnCollector.h` |
 
 Interfacce: tutto il DSP è nella libreria `spectrair_dsp` (C++20, nessuna dipendenza da JUCE). Il plug-in (`Source/Plugin`)
@@ -88,7 +92,7 @@ lock-free. Il renderer offline (`Tools/RenderTool`) usa lo stesso motore, più l
 | Modo | N (48 kHz) | Overlap | Latenza (campioni @ 48 kHz) | Uso |
 |---|---|---|---|---|
 | ECO | 1024 | 2 | 1060 (22,1 ms) | CPU minima: un'analisi ogni due frame, più gli attacchi |
-| LOW LATENCY | 256 | 4 | 292 (6,1 ms) | tracking; risoluzione 187 Hz sopra 2,5 kHz, il basso dall'analisi lunga |
+| LOW LATENCY | 2048 (solo analisi, come Zero Latency) | 8 | 292 (6,1 ms) | tracking: dalla v0.4 i filtri dello Zero Latency con l'audio ritardato di 6 ms (l'analisi è in anticipo); nella v0.3 STFT di 256 punti, 187 Hz per bin |
 | BALANCED | 2048 | 4 | 2116 (44,1 ms) | default |
 | HIGH QUALITY | 2048 | 8 | 2116 (44,1 ms) | evoluzione temporale più fine |
 | ULTRA | 4096 | 8 | 4164 (86,8 ms) | massima risoluzione in frequenza (11,7 Hz) |
@@ -156,5 +160,5 @@ silenzio, canali collegati ed Eco evitano il lavoro inutile (§10 della formulaz
 ## 10. Stato rispetto alla specifica
 
 Implementato e misurato: tutti i sottosistemi sopra. **Non ancora implementato** (dichiarato, nessun controllo decorativo): Presence e
-Brilliance come controlli separati (coperti da Mid/High Air), Spectral Contrast, multicanale oltre lo stereo, macOS. Vedi
+Brilliance come controlli separati (coperti da Mid/High Air), Spectral Contrast, Ambisonics, macOS. Vedi
 [`technical_roadmap.md`](technical_roadmap.md).

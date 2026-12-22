@@ -6,11 +6,15 @@ one or two resonances added on purpose (peaking filters, 150 Hz-9 kHz log-unifor
 octave apart), with the engine's defaults; the renderer writes the detector's features per frame (--features). The label of
 a band is what the added filter lifts there (mean dB over the band's bins), 0 on clean clips.
 
-Model: 15 features -> 24 -> 12 -> 1, ReLU, softplus out (dB >= 0), shared by all bands. Loss: squared error weighted by
-presence, three times heavier where it would cut more than was added (a false cut costs more than a missed one). Adam,
-validation on two singers and three readers kept apart, early stop. Writes Source/Engine/ZLD/LearnedWeights.h.
+Model: 15 features -> 24 -> 12 -> 1, ReLU, shared by all bands; validation on two singers and three readers kept apart.
+Shipped (--classify): a classifier, logistic output = probability that the band holds an added resonance; bands with
+presence above 0.3, positive where the added filter lifts more than 1 dB, negative below 0.1 dB; binary cross-entropy
+with balanced classes, Adam, the weights of the epoch with the best ROC area on the validation people. The engine scales
+the cuts of its rules by 0.85 (0.5 + p) on voices. First try (without --classify): the dB an added filter
+lifts (softplus out, squared error three times heavier on over-cuts); too timid, dropped. Both write
+Source/Engine/ZLD/LearnedWeights.h.
 
-usage: v04_learned.py [--clips N] [--epochs N]
+usage: v04_learned.py [--clips N] [--epochs N] [--classify]
 """
 from __future__ import annotations
 

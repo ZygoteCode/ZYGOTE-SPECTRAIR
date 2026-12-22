@@ -1021,3 +1021,27 @@ TEST_CASE ("The air does not fill in a confirmed resonance", "[engine][coordinat
     CHECK (series > with + 0.7);
     CHECK (beside > 0.7);
 }
+
+TEST_CASE ("Surgical Bass cuts a low resonance deeper and leaves its neighbours", "[engine][bass]")
+{
+    // White noise with a +10 dB, Q 12 resonance at 100 Hz: the main path cuts about 80-120 Hz alike (a bin of 23.4 Hz),
+    // the bells of the long analysis (5.9 Hz) cut the resonance itself.
+    const double fs = 48000.0;
+    const auto x = withResonance (noise ((int) (8.0 * fs), 7, 0.1), 100.0, 10.0, 12.0, fs);
+    auto change = [&] (bool surgical, double f) {
+        EngineSettings s;
+        s.depth = 0.8;
+        s.surgicalBass = surgical;
+        SpectrairEngine e;
+        const auto y = run (x, fs, s, 512, 1, nullptr, &e)[0];
+        const int start = (int) (4.0 * fs);
+        return levelAt (y, start + e.latencySamples(), f, fs, 6.0) - levelAt (x, start, f, fs, 6.0);
+    };
+    const double offAt = change (false, 100.0), onAt = change (true, 100.0);
+    const double offBelow = change (false, 80.0), onBelow = change (true, 80.0);
+    const double offAbove = change (false, 120.0), onAbove = change (true, 120.0);
+    INFO ("100 Hz " << offAt << " -> " << onAt << ", 80 Hz " << offBelow << " -> " << onBelow << ", 120 Hz " << offAbove << " -> " << onAbove);
+    CHECK (onAt < offAt - 0.3);
+    CHECK (std::abs (onBelow) < 0.5 * std::abs (offBelow));
+    CHECK (std::abs (onAbove) < 0.5 * std::abs (offAbove));
+}

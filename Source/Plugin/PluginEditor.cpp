@@ -586,7 +586,7 @@ void SpectrairEditor::updateLink()
         }
         const int heard = processor.getMeters().linkHeard.load();
         t << ".\n" << (role == 0 ? juce::String ("As a Lead it makes room for nobody.")
-                                  : heard > 0 ? "It makes room where " + juce::String (heard) + (heard == 1 ? " instance" : " instances") + " above it play (dashed line)."
+                                  : heard > 0 ? "It makes room where " + juce::String (heard) + (heard == 1 ? " instance above it plays" : " instances above it play") + " (dashed line)."
                                               : juce::String ("Nothing above it in this group is playing."));
         // The combined spectrum of what it makes room for, as a shape in the display.
         float level[LinkBoard::kPoints], floor[LinkBoard::kPoints];

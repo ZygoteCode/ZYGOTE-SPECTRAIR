@@ -333,7 +333,7 @@ TEST_CASE ("Learn tries settings on the captured audio and applies a proposal as
     p.startLearn (3.0);
     CHECK (p.learnPhase() == SpectrairProcessor::LearnPhase::Listening);
     processResonantTone (p, 3.2);
-    p.waitForJobs();
+    p.waitForJobs (600.0); // the search of dozens of settings takes minutes when the machine is busy
     REQUIRE (p.learnPhase() == SpectrairProcessor::LearnPhase::Ready);
     const auto& picks = p.learnProposals();
     for (int i = 0; i < 3; ++i)

@@ -260,3 +260,44 @@ Zero Latency e regressione contro il renderer costruito dal tag v0.2.0; in Balan
     peggiore (al più 0,08 fra 200 e 3000 Hz) insieme a una presa più alta del 4–40 %.
 64. *Misura della CPU con il computer occupato*: la prima diceva 5,6 % per Balanced (stamattina 3,9). Altri programmi lavoravano; non si potevano fermare. Rifatta
     tenendo il migliore di 15–45 passaggi: 3,9 %, come nella v0.2.
+
+## 2026-12-22 · v0.4 · Gara con gli altri prodotti
+Host VST3 offline (`spectrair_bench_host`) e `v04_competitors.py`: stessi file, stesso volume, ogni prodotto lungo la propria
+quantità, valori interpolati alla stessa riduzione; presa = cambiamento con la risonanza meno quello della voce intatta nella
+stessa banda (tagliare la voce pulita lì non è un merito). Rapporto: `Research/Reports/COMPETITORS_v0.4.md`.
+65. *Gli stati di Ozone* non espongono il modo di Stabilizer come parametro: lo stato è JSON compresso dentro un blocco VC2!/JUCE
+    in base64 (`zsp/vst3state.py`) e si cambia lì.
+66. *smart:EQ 4* non avvia l'apprendimento in un host offline: non misurato, ed è scritto.
+67. *Risultato scomodo*: sul canto tenuto SPECTRAIR tocca la voce pulita più degli altri a pari presa. Scritto in README,
+    CHANGELOG e rapporto, non nascosto.
+
+## 2026-12-22 · v0.4 · Surround e istanze
+68. *Stack overflow*: con otto exciter e generatori del restauro dentro il motore, il motore e il processore non stavano più nello
+    stack dei test. Exciter e generatori ora in vettori allocati in prepare (per coppia di canali); i test creano i processori
+    sull'heap.
+69. *Test surround misurato fra due armoniche* (2500 Hz): il taglio si legge su un parziale (2420 Hz).
+70. *Istanze: tagli fuori dalla zona del Lead*: aggiunto il peso di rilevanza S(chiave − picco della chiave; −40, −20).
+71. *Ordine di elaborazione degli host*: REAPER elabora in anticipo, Cubase pre-carica; una bacheca "ultimo valore" dava bounce
+    diversi. Ora frame di 20 ms legati alla timeline, letti 4 frame indietro.
+
+## 2026-12-22 · v0.4 · Qualità DSP
+72. *Lisciatura dei guadagni deboli in Ultra* contro il rumore musicale: nessun effetto sull'indicatore. Il confronto che sembrava
+    funzionare girava senza le voci vere (variabili d'ambiente dei dataset non caricate nella stessa shell). Tolta.
+73. *Zero Latency, primo filtro sul "suono nuovo"* (1,5 dB in 8 bande): scattava di continuo sul rumore. Ora 3 dB in 6 bande da 300 Hz.
+74. *Il primo rilevatore addestrato stimava i dB* di risonanza aggiunta: troppo timido (prendeva meno delle regole). Sostituito da un
+    classificatore che pesa i tagli delle regole, salvato all'epoca con la migliore area ROC sulle persone di validazione.
+75. *Peso della fondamentale nel profilo delle note* (0,25 e 0,5) e *conferma dei soli picchi stretti sulle voci*: risultati misti
+    (presa sul vibrato −13 %), tolti.
+76. *Script che confrontavano due renderer da più thread* passando l'eseguibile in una variabile d'ambiente condivisa: potevano
+    usare quello sbagliato. `zsp.render.render()` ora riceve il renderer.
+77. *Surgical Bass acceso di default*: più presa ai corpi, ma tagli falsi più profondi sulle note ricorrenti (−1,41 → −2,01 dB).
+    Diventa un'opzione spenta; spenta, ogni modo è identico a prima.
+78. *CPU*: con il rilevatore addestrato la v0.4 sembrava il 10–16 % più pesante della v0.3 in Balanced e HQ. Misurando con e senza,
+    alternati, il costo era tutto nella rete valutata banda per banda; valutata per tutte le bande insieme (vettori lungo le bande,
+    uscita identica bit per bit) il costo scende sotto il rumore di misura.
+79. *Misure di CPU su un computer occupato da altri lavori*: fra due esecuzioni dello stesso codice ±5–8 %. Ora v0.3.0 e v0.4 si
+    alternano modo per modo e si riporta il rapporto (`PERF_v0.4.md`).
+
+## 2026-12-22 · v0.4 · Validazione (`Research/Reports/VALIDATION_v0.4.md`)
+Con le opzioni nuove spente 21 dei 30 casi di `v04_identity.py` sono identici alla v0.3.0 bit per bit; i 9 che cambiano sono
+quelli voluti. Suite di regressione: nessun caso che non sia una voce cambia di 0,05 dB.

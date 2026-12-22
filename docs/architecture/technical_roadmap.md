@@ -1,6 +1,6 @@
 # Roadmap tecnica (milestone e criteri di accettazione)
 
-Stato al 2026-12-21, versione 0.2.0. Ogni milestone ha criteri verificabili; non si passa alla successiva con errori critici aperti.
+Stato al 2026-12-22, versione 0.4.0. Ogni milestone ha criteri verificabili; non si passa alla successiva con errori critici aperti.
 
 | Milestone | Contenuto | Criteri di accettazione | Stato |
 |---|---|---|---|
@@ -9,25 +9,27 @@ Stato al 2026-12-21, versione 0.2.0. Ogni milestone ha criteri verificabili; non
 | **M2** Fondamenta DSP | FFT, STFT/WOLA, scale ERB, parametri, kernel SIMD | ricostruzione < 2·10⁻⁵, latenza esatta, zero allocazioni, kernel uguali alla versione portabile | **fatto** (test) |
 | **M3** Analisi | picchi, tonalità, presenza, persistenza a eventi, banda bassa, lungo periodo, note, formanti, mascheramento | selettività su armoniche, falsi positivi bassi su rumore e voce pulita | **fatto** (test, `VALIDATION_v0.2.md`) |
 | **M4** Controllo risonanze | soglia, Depth, Detail, Selectivity, Max Cut con pendenza, bande, range, protezioni | ≥ 3 dB sulla risonanza, < 0,3 dB sulle altre armoniche, Max Cut mai superato, indipendenza dal livello | **fatto** (test) |
-| **M5** Ricostruzione armonica | lift dinamico, generatore ADAA 4×, Timbre, Restore | aliasing udibile assente (ANMR < −10 dB), nessuna armonica dalla banda bassa, nessun intervento sulle registrazioni scure | **fatto**, salvo 14 kHz a 44,1 kHz con Excitation al massimo (−3 dB) |
+| **M5** Ricostruzione armonica | lift dinamico, generatore ADAA 4×, Timbre, Restore | aliasing udibile assente (ANMR < −10 dB), nessuna armonica dalla banda bassa, nessun intervento sulle registrazioni scure | **fatto** (v0.4: a 14 kHz, 44,1 kHz, Excitation al massimo −66 dB) |
 | **M6** Coerenza temporale | smussatura frequenza/tempo, limiti di velocità | nessun bin isolato, invarianza a blocchi, kurtosis ≤ 0,2 ai default | **fatto** (≤ 0,04 ai default; fino a 0,39 in Ultra con impostazioni forti) |
 | **M7** Coordinamento | ZSCI, ZSB | test A/B/C/D; budget che scala prima l'enhancement | **fatto** |
 | **M8** Stereo e sidechain | L/R, M/S con bilanciamento, link adattivo, Key, Unmask | mono resta mono, sidechain efficace | **fatto** (test) |
 | **M9** GUI | display modificabile, cronologia, pagine, browser, A/B e morphing, tastiera, colori per il daltonismo | snapshot, nessun lavoro nel thread audio | **fatto**; uso con lettori di schermo **da provare** |
 | **M10** Preset | 271 in 36 categorie, tag, ritaratura oggettiva | validazione automatica di tutti i file | **fatto**; ascolti **da fare** |
-| **M11** Validazione | sintetici, canto, parlato, confronto fra versioni | report riproducibili | **fatto** per misure; **ascolti, strumenti reali e confronti con altri prodotti da fare** |
+| **M11** Validazione | sintetici, canto, parlato, confronto fra versioni, confronto con altri prodotti | report riproducibili | **fatto** per misure, confronto tecnico con sette prodotti (v0.4, `COMPETITORS_v0.4.md`); **ascolti e strumenti reali da fare** |
 | **M12** Ottimizzazione | CPU, memoria | CPU misurata per modo | **fatto**: circa metà della v0.1 |
 | **M13** Compatibilità | DAW principali, pluginval | prove reali | **da fare** (serve il proprietario; pluginval è un download da approvare) |
 | **M14** Release candidate | stabilità, installazione, recall | checklist | **da fare** |
 
 ## Prossimi passi tecnici (in ordine)
-1. **Ascolti a loudness allineata** dei preset e delle impostazioni di default: tutto ciò che è tarato oggi lo è con le misure.
-2. **Canto senza profilo**: il profilo del brano (v0.3) migliora presa e danno sulle voci; quando non c'è, la v0.3 lavora come la v0.2, alla pari
-   con la v0.1. Idea: evidenza di lungo periodo per fonema invece che per frame. Sotto 700 Hz si prende poco su tutte le voci.
-3. Profilo delle note: distinguere la nota su cui la melodia torna sempre da una risonanza (falso taglio fino a −1,7 dB a Depth 60 %), per
-   esempio confrontando i livelli della stessa nota suonata con parziali diversi.
-4. Fatto nella v0.3: Zero Latency con tagli noti in attesa e analisi corta (sotto 350–700 Hz resta l'analisi lunga).
-5. Tagli più stretti di tre bin nel basso nei modi STFT, con lo stesso banco di campane di Zero Latency.
-6. Strumenti e mix reali con licenza esplicita nella validazione.
-7. Prove in più DAW e con pluginval; firma dei binari; macOS.
+1. **Canto con note tenute**: è dove il confronto della v0.4 mette SPECTRAIR dietro Stabilizer e soothe2 (a pari presa −2,11 dB sulla voce
+   pulita contro −0,75 e −0,89). Le regole provate nella v0.4 davano risultati misti; idee: evidenza che si accumula solo attraverso un
+   cambio d'altezza (una risonanza resta ferma, i parziali di una voce si spostano con la nota), un rilevatore addestrato con più peso
+   dove la voce è tenuta, più cantanti per l'addestramento.
+2. **Ascolti a loudness allineata** con la pagina di `v04_listening.py` (MUSHRA) e dei preset: tutto ciò che è tarato oggi lo è con le misure.
+3. Riduzione massima più profonda sulle voci (oggi circa 1,1 dB di una risonanza aggiunta di +10 dB a Depth 100 %).
+4. Sotto 700 Hz si prende poco su tutte le voci.
+5. Fatto nella v0.4: Low Latency con i filtri dello Zero Latency, Surgical Bass (opzione), De-Ess sul proprio percorso, exciter senza
+   ripiegamento, surround fino al 9.1.6, istanze che si parlano, Tonal Focus, rilevatore addestrato.
+6. Strumenti e mix reali con licenza esplicita nella validazione; versioni più recenti di soothe2 e spiff e smart:EQ 4 nel confronto.
+7. Prove in più DAW (anche con il surround e le istanze collegate) e con pluginval; firma dei binari; macOS.
 8. Revisione brevettuale professionale prima di qualunque distribuzione commerciale.
