@@ -1,4 +1,4 @@
-# ZYGOTE SPECTRAIR — Manuale utente (v0.4)
+# ZYGOTE SPECTRAIR — Manuale utente (v0.5)
 
 ## 1. Che cos'è
 ZYGOTE SPECTRAIR è un processore spettrale che unisce tre cose in un solo motore coordinato:
@@ -11,7 +11,9 @@ ZYGOTE SPECTRAIR è un processore spettrale che unisce tre cose in un solo motor
 
 Dalla v0.3 può anche **imparare la canzone intera** (le risonanze fisse si tagliano dalla prima nota, uguali in ogni bounce) e
 **avvicinare il bilanciamento a quello di un brano che ti piace**. Dalla v0.4 lavora anche in **surround fino al 9.1.6** e più
-istanze **si parlano**: ciascuna fa spazio alle tracce più importanti del suo gruppo.
+istanze **si parlano**: ciascuna fa spazio alle tracce più importanti del suo gruppo. La v0.5 tocca meno le voci (il motore guarda
+anche i respiri e le consonanti per riconoscere le risonanze vere), toglie le sibilanti lasciando le vocali, dà più aria senza
+indurire la voce e, con **Deep Range**, arriva a riduzioni profonde.
 
 Il coordinamento (ZSCI) evita che l'aria ricrei ciò che la soppressione ha tolto; il **budget spettrale** (ZSB) limita la
 trasformazione totale: quando si chiede troppo, il motore riduce prima l'enhancement e poi la soppressione.
@@ -67,8 +69,11 @@ Clic su un modo: carica anche le impostazioni consigliate. Ctrl+clic: cambia sol
 
 **RESONANCE.** Attack e Release (a 1 kHz; più veloci in alto, più lenti in basso), Max Cut (la riduzione non lo supera mai) e
 **Max Cut Tilt** (positivo: tagli più profondi concessi agli acuti), Tilt (sensibilità inclinata), Low/High Limit, De-Ess
-(sibilanti forti: dalla v0.4 agisce subito sul fotogramma sibilante e se ne va 15 ms dopo, così le vocali restano quasi intatte),
-Detection **Soft** (relativa, indipendente dal livello) o **Hard** (soglia assoluta, come un EQ dinamico). **Surgical Bass** (spento
+(sibilanti forti: dalla v0.5 decide quanto è sibilante un frame dalla sola quota di energia fra 4 e 11 kHz, così una vocale con un
+po' di fiato non viene più toccata, e se ne va 6 ms dopo; sopra il 50 % arriva più a fondo),
+Detection **Soft** (relativa, indipendente dal livello) o **Hard** (soglia assoluta, come un EQ dinamico). **Deep Range** (spento di
+default): sopra il 50 % Depth va più a fondo, togliendo tutto l'eccesso di ciò che supera la soglia; fino al 50 % non cambia nulla. Serve
+per le risonanze forti, quando "tanto" deve voler dire tanto. **Surgical Bass** (spento
 di default): sotto 250 Hz i tagli li fanno filtri stretti pochi hertz, guidati dall'analisi lunga dei bassi; prende di più le
 risonanze del corpo di chitarre, bassi e archi, ma taglia anche più a fondo una nota su cui la linea torna spesso.
 
@@ -123,6 +128,13 @@ danno lo stesso risultato. Le istanze devono girare nello stesso processo (se l'
 su tracce 5.1, 7.1, 7.1.4, 9.1.6 e altri formati discreti fino a 16 canali, **Surround Link** decide chi condivide analisi e taglio:
 **Pairs** (default: coppie speculari, il centro da solo), **All** (tutti insieme) o **Each** (ogni canale per sé). L'LFE non viene mai
 elaborato. Queste impostazioni restano nella sessione, non nei preset.
+
+**Algorithm** (OUTPUT & MONITOR): **v0.5** è il motore attuale; **v0.4** è esattamente quello della v0.4, campione per campione. Le
+sessioni salvate con la v0.4 o prima si aprono in v0.4 e suonano come prima; puoi passare a v0.5 quando vuoi. In v0.5, sulle voci, il
+motore guarda anche i frame rumorosi (respiri, consonanti): una risonanza del microfono, della stanza o di un EQ li colora come colora la
+voce, una formante della voce no. Dove i rumori non mostrano la gobba, il taglio sulla voce si ritira; dove i rumori sono troppo pochi
+per giudicare, lavora come prima. L'aria della v0.5 sta più in alto (7-16 kHz), sale di più e non indurisce la banda 2-5 kHz; sui
+frame sibilanti sparisce subito.
 
 **Intestazione.** Preset, preferiti, SAVE, A/B, Undo/Redo, qualità, Bypass (senza clic, la latenza resta riportata).
 

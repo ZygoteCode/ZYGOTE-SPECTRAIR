@@ -222,7 +222,7 @@ private:
     std::vector<float> linkBinPosition;
     // De-Ess: the broadband depth the last analysis asked for, the one applied now (instant attack, 25 ms release), and
     // its shape over the bins (band and Low / High Limit).
-    double deEssTarget = 0.0, deEssLevel = 0.0, aDeEssRelease = 0.0, deEssLowHz = -1.0, deEssHighHz = -1.0;
+    double deEssTarget = 0.0, deEssLevel = 0.0, aDeEssRelease = 0.0, aDeEssRelease5 = 0.0, deEssLowHz = -1.0, deEssHighHz = -1.0;
     // Tonal Focus: the share of each bin that is sustained content (from the linked spectrum), while it is asked for.
     TonalMask tonal;
     bool tonalRunning = false;

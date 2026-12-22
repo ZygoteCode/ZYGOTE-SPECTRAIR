@@ -76,6 +76,8 @@ PRODUCTS = {
     "resonance": {
         "spectrair": dict(plugin=OWN, label="ZYGOTE SPECTRAIR, Balanced", amount=("Depth", pct(25, 50, 75, 100)),
                           labels=["25 %", "50 %", "75 %", "100 %"], default=1),
+        "spectrair_deep": dict(plugin=OWN, label="ZYGOTE SPECTRAIR, Balanced, Deep Range", set={"Deep Range": 1.0},
+                               amount=("Depth", pct(25, 50, 75, 100)), labels=["25 %", "50 %", "75 %", "100 %"], default=None),
         "soothe2": dict(plugin=VST3 / "oeksound" / "soothe2_x64.vst3", label="oeksound soothe2, soft",
                         amount=("depth", lin(-18, 18, -6, 0, 3, 8, 14)), labels=["-6", "0", "3", "8", "14"], default=2),
         "proq4": dict(plugin=VST3 / "FabFilter" / "FabFilter Pro-Q 4.vst3", label="FabFilter Pro-Q 4, spectral dynamics",
@@ -100,8 +102,12 @@ PRODUCTS = {
         "stabilizer_shape": dict(plugin=VST3 / "iZotope" / "Ozone 12 Stabilizer.vst3", label="Ozone 12 Stabilizer, mode 0",
                                  state="stabilizer_mode0.bin", amount=("STBL: Stereo/Main Amount", pct(25, 50, 75, 100)),
                                  labels=["25", "50", "75", "100"], default=None),
-        "smarteq4": dict(plugin=VST3 / "Sonible" / "smartEQ4.vst3", label="sonible smart:EQ 4, learned (2 passes)",
-                         text={"Learn On/Off": "On"}, passes=2, fresh=True, amount=None, labels=["learned"], default=None),
+        # smart:EQ 4 learns only in real time (v0.5 bench host: audio at the real pace on its own thread, message loop
+        # running, editor open off screen); 16 s of the clip, then the learned curve is rendered offline. No amount
+        # parameter is exposed to the host: one point.
+        "smarteq4": dict(plugin=VST3 / "Sonible" / "smartEQ4.vst3", label="sonible smart:EQ 4, Universal, learned on the clip",
+                         text={"Learn On/Off": "On", "Profile": "Universal"}, learn_seconds=16.0, editor=True, fresh=True,
+                         amount=None, labels=["learned"], default=None, chunks=4),
         "sculptor": dict(plugin=VST3 / "iZotope" / "Neutron 5 Sculptor.vst3", label="Neutron 5 Sculptor, Vocals/Dialogue",
                          text_by_group={"sung, straight": {"SC Target": "Vocals"}, "sung, vibrato": {"SC Target": "Vocals"},
                                         "spoken": {"SC Target": "Dialogue"}, "read": {"SC Target": "Dialogue"}},
@@ -385,11 +391,11 @@ def measure_other(test: str, clip: dict, outs: dict, latency: int, rtf: float) -
     return row
 
 
-def run_batch(test: str, name: str, step: int, items: list[dict], keep: bool = False) -> dict:
+def run_batch(test: str, name: str, step: int, items: list[dict], keep: bool = False, part: int = 0) -> dict:
     p = PRODUCTS[test][name]
     amount = p["amount"][1][step] if p.get("amount") else None
     label = p["labels"][step]
-    out_dir = WORK / "out" / test / name / f"a{step}"
+    out_dir = WORK / "out" / test / name / f"a{step}" / f"p{part}"
     out_dir.mkdir(parents=True, exist_ok=True)
     jobs = []
     for clip in items:
@@ -397,6 +403,8 @@ def run_batch(test: str, name: str, step: int, items: list[dict], keep: bool = F
         for hz, path in clip["files"].items():
             job = {"in": path, "out": str(out_dir / f"{clip['key']}_{hz}.wav"), "set": set_, "text": text,
                    "passes": p.get("passes", 1), "reuse": not p.get("fresh", False)}
+            if p.get("learn_seconds"):
+                job.update(learnSeconds=p["learn_seconds"], editor=bool(p.get("editor")))
             if p.get("state"):
                 job["state"] = str(STATES / p["state"])
             jobs.append(job)
@@ -469,19 +477,25 @@ def run_batch(test: str, name: str, step: int, items: list[dict], keep: bool = F
 def run(test: str, names: list[str], quick: bool, parallel: int) -> None:
     items = clips(quick, test)
     names = names or list(PRODUCTS[test])
-    batches = [(n, s) for n in names for s in range(len(PRODUCTS[test][n]["labels"]))]
+    # Products that learn in real time are split into several host processes (each clip takes its own duration).
+    batches = [(n, s, c, PRODUCTS[test][n].get("chunks", 1)) for n in names for s in range(len(PRODUCTS[test][n]["labels"]))
+               for c in range(PRODUCTS[test][n].get("chunks", 1))]
     results: dict[str, list] = {n: [] for n in names}
 
     def one(b):
-        n, s = b
-        r = run_batch(test, n, s, items)
+        n, s, c, chunks = b
+        r = run_batch(test, n, s, items[c::chunks], part=c)
         ok = sum(1 for row in r["rows"] if "error" not in row)
-        print(f"{n} {r['label']}: {ok}/{len(r['rows'])} ok", flush=True)
+        print(f"{n} {r['label']} part {c + 1}/{chunks}: {ok}/{len(r['rows'])} ok", flush=True)
         return n, r
 
     with ThreadPoolExecutor(parallel) as pool:
         for n, r in pool.map(one, batches):
-            results[n].append(r)
+            same = next((x for x in results[n] if x["step"] == r["step"]), None)
+            if same is None:
+                results[n].append(r)
+            else:  # parts of one step: one result
+                same["rows"] += r["rows"]
     folder = RAW / test
     folder.mkdir(parents=True, exist_ok=True)
     for n in names:
@@ -562,15 +576,22 @@ def report(tag: str = "@v04") -> None:
         print(f"### {g or 'all 22 voices'}: catch {fmt(target, True)} dB\n")
         print("| Product (version) | worst band of the clean voice (dB) | worst band 200–3000 Hz (dB) | flutter (dB) | strongest catch in the sweep (dB) | latency (ms) |")
         print("|---|---|---|---|---|---|")
+        single = []
         for name, d in res.items():
             pts = [summarise(r, g) for r in d["results"]]
             pts = [p for p in pts if p["n"]]
             if not pts:
                 continue
+            if len(pts) == 1:
+                single.append((who(d), pts[0]))
+                continue
             line = [interp([(p["catch"], p[k]) for p in pts], target) for k in ("harm", "low", "flutter")]
             strongest = min(p["catch"] for p in pts)
             print(f"| {who(d)} | {fmt(line[0], True)} | {fmt(line[1], True)} | {fmt(line[2])} | {fmt(strongest, True)} | "
                   f"{pts[0]['latency'] / FS * 1000:.1f} |")
+        for label, p in single:  # no amount to sweep: its own point
+            print(f"| {label}, at its own catch {fmt(p['catch'], True)} dB | {fmt(p['harm'], True)} | {fmt(p['low'], True)} | "
+                  f"{fmt(p['flutter'])} | {fmt(p['catch'], True)} | {p['latency'] / FS * 1000:.1f} |")
         print()
     # de-ess: equal reduction of the sibilants
     de = load("deess")

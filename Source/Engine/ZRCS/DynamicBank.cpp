@@ -233,9 +233,19 @@ void DynamicBank::update (int c, const float* cutDb, const float* liftDb, float*
         for (int k = a; k <= b; ++k) sum += liftDb[k];
         return sum / (b - a + 1);
     };
-    const double high = mean (12000.0, 16000.0), mid = std::max (0.0, mean (4200.0, 6000.0) - 0.06 * high); // the shelf at 5 kHz: 6 %
-    aim (midAir, c, kMidAirHz, kMidAirQ, mid < 0.01 ? 0.0 : mid);
-    aim (highAir, c, kHighAirHz, kHighAirQ, high < 0.01 ? 0.0 : high);
+    if (airV5)
+    {
+        // v0.5 curve: bell at 7 kHz (steep below, wide above) and a shelf from 7 to 11 kHz.
+        const double high = mean (11000.0, 16000.0), mid = std::max (0.0, mean (6500.0, 8000.0) - 0.3 * high); // shelf at 7.2 kHz: 30 %
+        aim (midAir, c, 7500.0, 1.2, mid < 0.01 ? 0.0 : mid);
+        aim (highAir, c, 9000.0, 0.8, high < 0.01 ? 0.0 : high);
+    }
+    else
+    {
+        const double high = mean (12000.0, 16000.0), mid = std::max (0.0, mean (4200.0, 6000.0) - 0.06 * high); // the shelf at 5 kHz: 6 %
+        aim (midAir, c, kMidAirHz, kMidAirQ, mid < 0.01 ? 0.0 : mid);
+        aim (highAir, c, kHighAirHz, kHighAirQ, high < 0.01 ? 0.0 : high);
+    }
     left = hop;
     if (jump)
     {

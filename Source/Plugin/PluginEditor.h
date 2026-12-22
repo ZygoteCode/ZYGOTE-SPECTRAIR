@@ -84,10 +84,10 @@ private:
     ui::SpectrumDisplay spectrum;
     ActivityPanel activity;
     juce::TextButton abButton { "A" }, undoButton { "UNDO" }, redoButton { "REDO" }, copyButton { "COPY" }, pasteButton { "PASTE" };
-    juce::ComboBox quality, detection, scMode, stereoMode, monitor, limiterMode, linkGroup, linkRole, surroundLink;
+    juce::ComboBox quality, detection, scMode, stereoMode, monitor, limiterMode, linkGroup, linkRole, surroundLink, algorithm;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> qualityAtt, detectionAtt, scModeAtt, stereoModeAtt, monitorAtt, limiterAtt,
-        linkGroupAtt, linkRoleAtt, surroundLinkAtt;
-    ui::Toggle bypass, gainMatch, restoreAuto, adaptiveLink, learnedVoice, surgicalBass;
+        linkGroupAtt, linkRoleAtt, surroundLinkAtt, algorithmAtt;
+    ui::Toggle bypass, gainMatch, restoreAuto, adaptiveLink, learnedVoice, surgicalBass, deepRange;
     juce::OwnedArray<ui::Knob> macro;
     std::array<juce::OwnedArray<ui::Knob>, (std::size_t) kPages> pages;
     juce::OwnedArray<juce::TextButton> pageButtons;

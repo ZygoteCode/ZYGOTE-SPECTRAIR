@@ -37,6 +37,8 @@ public:
     /** New curves of one channel, dB >= 0 per bin. The gains arrive there after `hop` more samples (at once with
         jump, for a start: no signal has passed yet). realisedCut receives what the bells do at the bins. */
     void update (int channel, const float* cutDb, const float* liftDb, float* realisedCutDb, bool jump = false) noexcept;
+    /** v0.5 air (SpectralAir): the bell around 7.5 kHz and the shelf from 9 kHz instead of 5 and 10.6 kHz. */
+    void setAirV5 (bool on) noexcept { airV5 = on; }
     /** Channel `to` gets what channel 0 has (linked channels). */
     void copyUpdate (int to = 1) noexcept;
 
@@ -78,5 +80,6 @@ private:
     std::array<std::array<Slot, kBells>, kMaxChannels> slots {};
     std::array<Section, kBells> bells {};
     Section midAir {}, highAir {};
+    bool airV5 = false;
 };
 } // namespace spectrair

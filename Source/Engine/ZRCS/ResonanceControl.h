@@ -40,12 +40,14 @@ struct FormantProtection
 struct FrameState
 {
     double transient = 0.0, sibilance = 0.0, hfExcess = 0.0;
+    double sibShare = 0.0, sibFlat = 0.0; // the two halves of sibilance (SpectralAnalyzer::sibilantShare, ...Flatness)
     static FrameState of (const SpectralAnalyzer& a) noexcept
     {
-        return { a.transient(), a.sibilance(), std::clamp (a.hfLevelDb() - a.hfReferenceDb() - 2.0, 0.0, 12.0) };
+        return { a.transient(), a.sibilance(), std::clamp (a.hfLevelDb() - a.hfReferenceDb() - 2.0, 0.0, 12.0),
+                 a.sibilantShare(), a.sibilantFlatness() };
     }
     /** The same frame for the resonance targets, which leave the sibilants to De-Ess. */
-    [[nodiscard]] FrameState withoutSibilance() const noexcept { return { transient, 0.0, hfExcess }; }
+    [[nodiscard]] FrameState withoutSibilance() const noexcept { return { transient, 0.0, hfExcess, 0.0, 0.0 }; }
 };
 
 class ResonanceControl
@@ -56,13 +58,29 @@ public:
     struct Known { float* reductionDb = nullptr; const float* audible = nullptr; };
 
     static double threshold0 (double sensitivity) noexcept { return 9.0 - 7.5 * clamp01 (sensitivity); }
+    /** Deep Range: how far Depth is into its deep half (0 up to 50 %, 1 at 100 %). */
+    static double deepShare (const EngineSettings& s) noexcept { return s.deepRange ? smoothstep (clamp01 (s.depth), 0.5, 1.0) : 0.0; }
 
     /** De-Ess: broadband depth of this frame (dB) on its band. Only frames that are clearly sibilant count (the gate
         keeps vowels with some noise out of it), as much as the 4-11 kHz band stands above its own average. */
     static double deEssDb (const EngineSettings& s, const FrameState& frame) noexcept
     {
+        if (s.algorithm >= 5)
+        {
+            // v0.5: the share of 4-11 kHz in the frame decides how sibilant it is (flatness only tells noise from tones):
+            // a vowel with some breath in it no longer gets part of the cut. Ten spoken and read voices used for tuning,
+            // De-Ess 50 %: sibilants -2.45 dB (v0.4: -2.11), vowels -0.05 dB (-0.16). Above 50 % the control goes on
+            // 1.5 times as fast: at 100 % -4.20 dB on sibilants (-3.79), -0.10 on vowels (-0.25). A De-Ess in the time
+            // domain, with a fast detector and the latency as lookahead, was tried: it touched vowels far from any
+            // sibilant and the band below 4 kHz.
+            const double d = clamp01 (s.deEss);
+            const double amount = d <= 0.5 ? d : 0.5 + (d - 0.5) * 1.5;
+            const double gate = smoothstep (frame.sibShare, 0.55, 0.80) * smoothstep (frame.sibFlat, 0.15, 0.4);
+            return 1.35 * amount * gate * frame.hfExcess * clamp01 (s.amount);
+        }
         return 0.9 * clamp01 (s.deEss) * smoothstep (frame.sibilance, 0.35, 0.75) * frame.hfExcess * clamp01 (s.amount);
     }
+
     static double deEssBand (double f) noexcept
     {
         return smoothstep (f, 3200.0, 4500.0) * (1.0 - smoothstep (f, 11000.0, 14000.0));
@@ -111,7 +129,14 @@ public:
         const double knee = (s.detection == DetectionMode::Soft) ? 3.0 : 0.5;
         // Depth 0..1 removes 0..1.5 times the excess above threshold (capped by Max Cut): the measured
         // excess of a resonance underestimates its true lift because its skirt also lifts the neighbours.
+        // Deep Range (v0.5, opt-in): above 50 % Depth keeps going. The threshold still decides WHETHER a peak is cut
+        // (lowering it let the natural peaks of voices through: dev voices at 100 %, twice the change of the clean voice);
+        // what passes it loses, towards 100 %, the part below the threshold as well - its whole excess. Letting the
+        // protections of voices give way too was tried: hardly more catch, much more change. Up to 50 %, and with Deep
+        // Range off, nothing changes.
+        const bool v5 = s.algorithm >= 5;
         const double depth = 1.5 * clamp01 (s.depth) * clamp01 (s.amount);
+        const double wholeExcess = deepShare (s);
         const double tp = clamp01 (s.transientProtection) * frame.transient;
         const double cp = clamp01 (s.characterPreservation);
         const double sp = clamp01 (s.deEss) * frame.sibilance;
@@ -119,6 +144,9 @@ public:
         const double masked = audible != nullptr ? clamp01 (s.audibleOnly) : 0.0;
         const double voice = clamp01 (formants.voice);
         const float* songVoice = a.songVoiceDb();
+        // v0.5: the noise-like frames tell a resonance of the chain (which filters them too) from a formant of the voice.
+        const float* noiseBump = v5 ? a.noiseBumpDb() : nullptr;
+        const float* noiseTrust = v5 ? a.noiseTrust() : nullptr;
         const double unproven = 0.6 * (1.0 - clamp01 (s.selectivity));
         const float* xi = a.instantExcessDb();
         const float* xp = a.persistentExcessDb();
@@ -160,8 +188,19 @@ public:
             // formant of a held note (from full strength down to nothing as Selectivity rises, a third at 50 %).
             // Six singers never used for tuning, profile from their other songs: 40 % more cut at an added resonance on
             // sung notes for about the same change of the clean voice.
-            const double stays = songVoice != nullptr ? smoothstep (songVoice[k], 4.0, 8.0) : fixedPeak;
-            const double strength = songVoice != nullptr ? unproven + (3.0 - unproven) * stays : 1.0 + fixedPeak;
+            // v0.5, without a song: on a voice the confirmation counts as far as the noise-like frames show the bump too
+            // (where little noise reached this frequency, as before). The singer's formant and the formants of held
+            // vowels stay in place but do not shape breaths and fricatives; a resonance of microphone, room or EQ does.
+            double heardInNoise = 1.0, notInNoise = 0.0;
+            if (noiseBump != nullptr)
+            {
+                // Below about a kilohertz breaths carry formants of their own and fricatives little energy: as before there.
+                const double t = noiseTrust[k] * smoothstep (f, 800.0, 1500.0), seen = smoothstep (noiseBump[k], 2.0, 5.0);
+                heardInNoise = 1.0 - t + t * seen;
+                notInNoise = t * (1.0 - seen);
+            }
+            const double stays = songVoice != nullptr ? smoothstep (songVoice[k], 4.0, 8.0) : fixedPeak * heardInNoise;
+            const double strength = songVoice != nullptr ? unproven + (3.0 - unproven) * stays : 1.0 + fixedPeak * heardInNoise;
             if (confirmed != nullptr)
                 confirmed[k] = (float) (fixedPeak + voice * (stays - fixedPeak));
             const double th = std::max (0.5, (th0 + 1.1 * voice - s.tiltDbPerOct * lf[k]) * (1.0 - 0.5 * (1.0 - voice) * fixedPeak) - bandOffset[k]);
@@ -171,8 +210,12 @@ public:
                 if (over >= 0.5 * knee) return over;
                 return (over + 0.5 * knee) * (over + 0.5 * knee) / (2.0 * knee);
             };
-            const double scale = depth * bandDepth[k] * (1.0 + voice * (strength - 1.0));
-            double r = scale * above (evidence);
+            // ...and the cut itself withdraws where the noise is known and shows nothing there (dev voices, Depth 50 %:
+            // clean sung straight -2.17 -> -1.63 dB, vibrato -1.39 -> -1.20, spoken -1.24 -> -1.03, read equal; the
+            // catch at added resonances equal or larger in every group).
+            const double scale = depth * bandDepth[k] * (1.0 + voice * (strength - 1.0)) * (1.0 - voice * notInNoise);
+            const double over = above (evidence);
+            double r = scale * (over + (wholeExcess > 0.0 ? wholeExcess * th * smoothstep (over, 0.0, knee) : 0.0));
             if (s.detection == DetectionMode::Hard)
                 r *= smoothstep (L[k] - fsDb, -48.0, -36.0); // fixed absolute threshold, like a dynamic EQ
             // Never process background: presence combines an absolute gate and, for noise-like bins,

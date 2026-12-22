@@ -156,6 +156,7 @@ SpectrairEditor::SpectrairEditor (SpectrairProcessor& p)
       adaptiveLink (p.getValueTreeState(), params::id::adaptiveLink, "Adaptive link", "Links the channels at the frequencies where they carry the same signal, so that cuts do not move the stereo image"),
       learnedVoice (p.getValueTreeState(), params::id::learnedVoice, "Learned voice", "On voices, a detector trained on singers and speakers weighs each cut: less on what is natural to the voice, more on what was added"),
       surgicalBass (p.getValueTreeState(), params::id::surgicalBass, "Surgical bass", "Below 250 Hz, cuts by narrow filters that follow the long analysis (a few Hz wide): more precise, also deeper where a note is taken for a resonance"),
+      deepRange (p.getValueTreeState(), params::id::deepRange, "Deep range", "Above 50 % Depth goes deeper: what passes the threshold loses its whole excess and the protections of voices give way gradually (up to 50 % nothing changes)"),
       useSong (p.getValueTreeState(), params::id::useSong, "Use", "Use the learned song profile: fixed resonances are cut from the first note, the same in every bounce"),
       slots (p.getSlots()),
       browser (p.getPresetManager(), slots)
@@ -186,6 +187,8 @@ SpectrairEditor::SpectrairEditor (SpectrairProcessor& p)
     bindCombo (stereoMode, params::id::stereoMode, stereoModeAtt, {}, "Process left/right or mid/side");
     bindCombo (monitor, params::id::monitor, monitorAtt, "Listen: ", "Listen to the output, the difference, only what is removed or only what is added");
     bindCombo (limiterMode, params::id::limiter, limiterAtt, "Limiter: ", "Output protection: soft clipper (no latency) or true-peak limiter (adds 1.8 ms)");
+    bindCombo (algorithm, params::id::algorithm, algorithmAtt, "Algorithm: ",
+               "v0.5: the current engine. v0.4: exactly the engine of v0.4, which sessions saved with v0.4 or older keep");
     bindCombo (linkGroup, params::id::linkGroup, linkGroupAtt, "Group: ", "Instances that talk: instances of ZYGOTE SPECTRAIR in the same group make room for each other, without sidechain routing");
     bindCombo (linkRole, params::id::linkRole, linkRoleAtt, "Role: ", "Lead: the others make room for it. Support: makes room for the Leads. Background: makes room for Leads and Supports");
     bindCombo (surroundLink, params::id::surroundLink, surroundLinkAtt, "Surround: ", "More than two channels: one analysis for all of them, one per pair of mirrored speakers, or one per channel. The LFE is never processed");
@@ -351,9 +354,9 @@ SpectrairEditor::SpectrairEditor (SpectrairProcessor& p)
     cutoffText.setJustificationType (juce::Justification::centredLeft);
     morphLabel.setJustificationType (juce::Justification::centredLeft);
     const std::pair<juce::Component*, int> extras[] = {
-        { &detection, 0 }, { &surgicalBass, 0 }, { &bandListen, 1 }, { &bandText, 1 }, { &restoreAuto, 2 }, { &cutoffText, 2 }, { &learnButton, 3 }, { &learnPick[0], 3 },
+        { &detection, 0 }, { &surgicalBass, 0 }, { &deepRange, 0 }, { &bandListen, 1 }, { &bandText, 1 }, { &restoreAuto, 2 }, { &cutoffText, 2 }, { &learnButton, 3 }, { &learnPick[0], 3 },
         { &learnPick[1], 3 }, { &learnPick[2], 3 }, { &learnText, 3 }, { &learnedVoice, 3 }, { &scMode, 4 }, { &stereoMode, 4 }, { &adaptiveLink, 4 }, { &monitor, 5 },
-        { &limiterMode, 5 }, { &gainMatch, 5 }, { &copyButton, 5 }, { &pasteButton, 5 }, { &morphSlider, 5 }, { &morphLabel, 5 }, { &safeColours, 5 },
+        { &limiterMode, 5 }, { &algorithm, 5 }, { &gainMatch, 5 }, { &copyButton, 5 }, { &pasteButton, 5 }, { &morphSlider, 5 }, { &morphLabel, 5 }, { &safeColours, 5 },
         { &loudnessReset, 5 }, { &songLearn, 6 }, { &songFile, 6 }, { &songClear, 6 }, { &useSong, 6 }, { &songText, 6 }, { &refLoad, 6 },
         { &refClear, 6 }, { &refText, 6 }, { &linkGroup, 7 }, { &linkRole, 7 }, { &surroundLink, 7 }, { &linkText, 7 }
     };
@@ -874,7 +877,7 @@ void SpectrairEditor::resized()
         linkText.setBounds (pageArea.reduced (0, 6));
     }
     if (currentPage == 0)
-        rows (pageArea, { &detection, &surgicalBass });
+        rows (pageArea, { &detection, &surgicalBass, &deepRange });
     if (currentPage == 2)
     {
         restoreAuto.setBounds (pageArea.getX(), pageArea.getY() + 12, 90, 28);
@@ -910,7 +913,7 @@ void SpectrairEditor::resized()
         line.removeFromLeft (8);
         pasteButton.setBounds (line.removeFromLeft (90));
         pageArea.removeFromLeft (16);
-        rows (pageArea.removeFromLeft (170), { &safeColours, &loudnessReset });
+        rows (pageArea.removeFromLeft (170), { &safeColours, &loudnessReset, &algorithm });
     }
 }
 } // namespace spectrair

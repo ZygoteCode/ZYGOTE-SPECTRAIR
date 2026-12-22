@@ -70,7 +70,7 @@ TEST_CASE ("The processor exposes every parameter with sensible defaults", "[plu
     juce::ScopedJuceInitialiser_GUI juce;
     auto pOwner = std::make_unique<SpectrairProcessor>(); // on the heap, as hosts create them
     auto& p = *pOwner;
-    CHECK (p.getParameters().size() == 101); // 37 of v0.1, 12 of v0.2, 6 bands of 7, 3 of v0.3, 7 of v0.4
+    CHECK (p.getParameters().size() == 103); // 37 of v0.1, 12 of v0.2, 6 bands of 7, 3 of v0.3, 7 of v0.4, 2 of v0.5
     CHECK (p.getBypassParameter() != nullptr);
     std::set<juce::String> ids;
     for (auto* param : p.getParameters())
@@ -648,4 +648,34 @@ TEST_CASE ("The learned voice detector is on in new instances and off in session
     auto loadedOwner = std::make_unique<SpectrairProcessor>();
     loadedOwner->setStateInformation (old.getData(), (int) old.getSize());
     CHECK (getParam (*loadedOwner, params::id::learnedVoice) < 0.5f);
+}
+
+TEST_CASE ("New instances run the v0.5 algorithm, sessions of v0.4 and older keep v0.4", "[plugin][state][algorithm]")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    auto freshOwner = std::make_unique<SpectrairProcessor>();
+    CHECK (juce::roundToInt (getParam (*freshOwner, params::id::algorithm)) == 1); // v0.5
+    CHECK (params::isExcludedFromPresets (params::id::algorithm));                 // a preset never switches it
+    juce::MemoryBlock blob;
+    freshOwner->getStateInformation (blob);
+    auto xml = juce::AudioProcessor::getXmlFromBinary (blob.getData(), (int) blob.getSize());
+    REQUIRE (xml != nullptr);
+    for (auto* child = xml->getFirstChildElement(); child != nullptr;)
+    {
+        auto* next = child->getNextElement();
+        if (child->getStringAttribute ("id") == params::id::algorithm)
+            xml->removeChildElement (child, true);
+        child = next;
+    }
+    juce::MemoryBlock old;
+    juce::AudioProcessor::copyXmlToBinary (*xml, old);
+    auto loadedOwner = std::make_unique<SpectrairProcessor>();
+    loadedOwner->setStateInformation (old.getData(), (int) old.getSize());
+    CHECK (juce::roundToInt (getParam (*loadedOwner, params::id::algorithm)) == 0); // v0.4, as saved
+    // Saved again, it stays v0.4.
+    juce::MemoryBlock again;
+    loadedOwner->getStateInformation (again);
+    auto thirdOwner = std::make_unique<SpectrairProcessor>();
+    thirdOwner->setStateInformation (again.getData(), (int) again.getSize());
+    CHECK (juce::roundToInt (getParam (*thirdOwner, params::id::algorithm)) == 0);
 }

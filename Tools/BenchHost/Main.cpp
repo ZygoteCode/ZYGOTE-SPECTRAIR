@@ -13,12 +13,16 @@
 // "set" takes normalised values (0..1), "text" takes the plug-in's own text for a value, "state" loads a state saved
 // with --state-out first, "sc" feeds a file to the first sidechain bus (the product must have one). Every job gets a
 // fresh instance unless "reuse": true. With "passes": 2 the whole file is played once before the pass that is
-// recorded (for products that adapt or learn while they play). The report lists, per job, the latency, the
-// parameters as the plug-in shows them after setting, and the processing time.
+// recorded (for products that adapt or learn while they play). With "learnSeconds": N the file is first played in
+// real time for N seconds (audio on its own thread at the real pace, the message loop running, optionally the editor
+// open off screen with "editor": true; "afterLearn" sets parameters by text afterwards), for products that only learn
+// in real time; the recorded pass then runs offline. The report lists, per job, the latency, the parameters as the
+// plug-in shows them after setting, and the processing time.
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include "../RenderTool/WavFile.h"
 
+#include <atomic>
 #include <cstdio>
 #include <memory>
 #include <string>
@@ -29,18 +33,20 @@ namespace
 {
 struct BenchPlayHead final : juce::AudioPlayHead
 {
-    juce::int64 samples = 0;
+    std::atomic<juce::int64> samples { 0 };
     double sampleRate = 48000.0;
     bool playing = true;
 
     juce::Optional<PositionInfo> getPosition() const override
     {
         PositionInfo info;
-        info.setTimeInSamples (samples);
-        info.setTimeInSeconds ((double) samples / sampleRate);
+        const auto at = samples.load();
+        info.setTimeInSamples (at);
+        info.setTimeInSeconds ((double) at / sampleRate);
+        info.setHostTimeNs ((juce::uint64) (juce::Time::getMillisecondCounterHiRes() * 1.0e6));
         info.setBpm (120.0);
         info.setTimeSignature (TimeSignature { 4, 4 });
-        info.setPpqPosition ((double) samples / sampleRate * 2.0);
+        info.setPpqPosition ((double) at / sampleRate * 2.0);
         info.setIsPlaying (playing);
         return info;
     }
@@ -184,10 +190,57 @@ struct JobResult
     double seconds = 0.0, audioSeconds = 0.0;
 };
 
+/** Plays `in` in real time on its own thread (looping) for `seconds`, while the caller's thread runs the message loop. */
+class RealTimePlayer final : public juce::Thread
+{
+public:
+    RealTimePlayer (juce::AudioPluginInstance& proc, const AudioData& audio, double rate, int blockSize, BenchPlayHead& playHead, double seconds)
+        : juce::Thread ("bench real time"), p (proc), in (audio), fs (rate), block (blockSize), head (playHead), total ((juce::int64) (seconds * rate)) {}
+
+    void run() override
+    {
+        const int channels = juce::jmax (2, p.getTotalNumInputChannels(), p.getTotalNumOutputChannels());
+        juce::AudioBuffer<float> buffer (channels, block);
+        juce::MidiBuffer midi;
+        const int n = juce::jmax (1, in.numSamples());
+        const double start = juce::Time::getMillisecondCounterHiRes();
+        juce::int64 pos = 0;
+        while (! threadShouldExit() && pos < total)
+        {
+            const double due = start + 1000.0 * (double) pos / fs, now = juce::Time::getMillisecondCounterHiRes();
+            if (now < due)
+            {
+                wait (juce::jmax (1, (int) (due - now)));
+                continue;
+            }
+            buffer.clear();
+            for (int c = 0; c < 2; ++c)
+            {
+                const auto& src = in.channels[(size_t) juce::jmin (c, in.numChannels() - 1)];
+                for (int i = 0; i < block; ++i)
+                    buffer.setSample (c, i, src[(size_t) ((pos + i) % n)]);
+            }
+            head.samples = pos;
+            p.processBlock (buffer, midi);
+            midi.clear();
+            pos += block;
+        }
+    }
+
+private:
+    juce::AudioPluginInstance& p;
+    const AudioData& in;
+    double fs;
+    int block;
+    BenchPlayHead& head;
+    juce::int64 total;
+};
+
 /** Plays `in` through the plug-in (passes - 1 unrecorded passes first) and returns the recorded output, already
-    shifted by the reported latency. */
+    shifted by the reported latency. learnSeconds > 0: first a real-time phase (see the file comment). */
 JobResult runJob (juce::AudioPluginInstance& p, const AudioData& in, const AudioData* sc, AudioData& out, double fs,
-                  int block, int passes, double warmupSeconds, const juce::var& set, const juce::var& text)
+                  int block, int passes, double warmupSeconds, const juce::var& set, const juce::var& text,
+                  double learnSeconds = 0.0, bool openEditor = false, const juce::var& afterLearn = {})
 {
     JobResult r;
     BenchPlayHead head;
@@ -232,6 +285,40 @@ JobResult runJob (juce::AudioPluginInstance& p, const AudioData& in, const Audio
         head.samples += block;
     }
     pump (50);
+    if (learnSeconds > 0.0)
+    {
+        // Real time: the plug-in learns as it would in a host that plays, its timers and editor running.
+        p.setNonRealtime (false);
+        std::unique_ptr<juce::AudioProcessorEditor> editor;
+        std::unique_ptr<juce::DocumentWindow> window;
+        if (openEditor && p.hasEditor())
+        {
+            editor.reset (p.createEditorAndMakeActive());
+            if (editor != nullptr)
+            {
+                window = std::make_unique<juce::DocumentWindow> ("bench", juce::Colours::black, 0);
+                window->setContentNonOwned (editor.get(), true);
+                window->setTopLeftPosition (-30000, -30000); // off screen
+                window->setVisible (true);
+            }
+        }
+        RealTimePlayer player (p, in, fs, block, head, learnSeconds);
+        player.startThread (juce::Thread::Priority::high);
+        while (player.isThreadRunning())
+            pump (20);
+        player.stopThread (5000);
+        pump (500);
+        apply (afterLearn, true);
+        pump (200);
+        if (window != nullptr)
+        {
+            window->setContentNonOwned (nullptr, false);
+            window.reset();
+        }
+        editor.reset(); // its destructor tells the processor
+        p.setNonRealtime (true);
+        pump (50);
+    }
     r.latency = p.getLatencySamples();
     r.parameters = describeParameters (p, false);
 
@@ -416,7 +503,9 @@ int main (int argc, char** argv)
                     r.error = "cannot load state " + statePath;
                 else
                     r = runJob (*p, in, scPath.isNotEmpty() ? &sc : nullptr, out, fs, block, passes, warmup,
-                                job.getProperty ("set", juce::var()), job.getProperty ("text", juce::var()));
+                                job.getProperty ("set", juce::var()), job.getProperty ("text", juce::var()),
+                                (double) job.getProperty ("learnSeconds", 0.0), (bool) job.getProperty ("editor", false),
+                                job.getProperty ("afterLearn", juce::var()));
                 if (r.ok && ! spectrair::tools::writeWavFloat32 (outPath.toStdString(), out, err))
                 {
                     r.ok = false;

@@ -184,6 +184,7 @@ void SpectrairEngine::prepare (double sampleRate, int maxBlockSize, int numChann
     learnedBand.assign ((std::size_t) LearnedDetector::kBands, 0.0f);
     deEssLowHz = deEssHighHz = -1.0;
     aDeEssRelease = onePoleCoefficient (0.015, fs / stft.hopSize());
+    aDeEssRelease5 = onePoleCoefficient (0.006, fs / stft.hopSize());
     linkBinPosition.assign ((std::size_t) n, 0.0f);
     for (int k = 0; k < n; ++k)
     {
@@ -612,7 +613,10 @@ void SpectrairEngine::processFrame (std::complex<float>* const* synthesis, int n
                 std::copy (appliedReduction[0].begin(), appliedReduction[0].end(), r);
             }
             else
+            {
+                bank.setAirV5 (settings.algorithm >= 5);
                 bank.update (c, r, e, r);
+            }
         }
         else
         {
@@ -659,7 +663,8 @@ void SpectrairEngine::processFrame (std::complex<float>* const* synthesis, int n
 bool SpectrairEngine::smoothTargets (int numChannels, int numBins) noexcept
 {
     const bool copySecond = numChannels == 2 && targetsEqual && smoothersEqual;
-    deEssLevel = std::max (deEssTarget, aDeEssRelease * deEssLevel); // a sibilant at once, gone 25 ms after it
+    // A sibilant at once; gone about 25 ms after it (v0.5: 10 ms, so that the next vowel is not ducked).
+    deEssLevel = std::max (deEssTarget, (settings.algorithm >= 5 ? aDeEssRelease5 : aDeEssRelease) * deEssLevel);
     if (deEssLevel < 1.0e-4)
         deEssLevel = 0.0;
     for (int c = 0; c < numChannels; ++c)
@@ -708,8 +713,13 @@ bool SpectrairEngine::smoothTargets (int numChannels, int numBins) noexcept
             for (int k = 0; k < numBins; ++k)
                 r[k] = std::min (maxCut[k], r[k] + d * deEssShape[(std::size_t) k]);
         }
+        // v0.5: on a sibilant frame the air drops at once (after the smoothing, which would carry the lift of the vowel
+        // before into the sibilant); the next vowel gets it back as soon. The v0.5 air sits where sibilants are.
+        const float sibilantDuck = settings.algorithm >= 5
+            ? (float) (1.0 - clamp01 (settings.sibilanceProtection) * smoothstep (analyzerLinked.sibilantShare(), 0.3, 0.55))
+            : 1.0f;
         for (int k = 0; k < numBins; ++k) // the smoother keeps its own state
-            e[k] = (settings.coordination && eSmooth[k] > 0.0f) ? eSmooth[k] * coordinationFactor (r[k]) : eSmooth[k];
+            e[k] = sibilantDuck * ((settings.coordination && eSmooth[k] > 0.0f) ? eSmooth[k] * coordinationFactor (r[k]) : eSmooth[k]);
     }
     if (! copySecond)
         smoothersEqual = numChannels == 2 && targetsEqual && smoothReduction[0].distance (smoothReduction[1]) < 1.0e-4f
@@ -754,6 +764,7 @@ void SpectrairEngine::analyseFrame (const std::complex<float>* const* spectra, i
     // so it withdraws there; and a note that a tune keeps coming back to looks a little like one, so it joins only
     // when Selectivity asks for resonances that stay (from 50 %, fully at 75 %).
     const double melodic = s.noteProfile ? (1.0 - voiceShare) * smoothstep (s.selectivity, 0.5, 0.75) : 0.0;
+    analyzerLinked.setNoiseEvidence (s.algorithm >= 5);
     analyzerLinked.analyse (keyed ? powerSidechain.data() : powerLinked.data(), detail, persistTau, s.eventPersistence, melodic, voiceShare);
     // Stereo: Link below 100 % gives each channel its own analysis. More channels: one analysis per group (mirrored
     // pairs of speakers by default, ChannelRole), on the larger power of its members; Link does not apply.
@@ -761,7 +772,10 @@ void SpectrairEngine::analyseFrame (const std::complex<float>* const* spectra, i
     const bool perChannel = ! surround && link < 0.999 && numChannels > 1 && ! keyed;
     if (perChannel || (songLearning && numChannels == 2 && ! keyed)) // a profile knows the channels too, whatever Link is
         for (int c = 0; c < numChannels; ++c)
+        {
+            analyzerOwn[(std::size_t) c].setNoiseEvidence (s.algorithm >= 5);
             analyzerOwn[(std::size_t) c].analyse (powerOwn[(std::size_t) c].data(), detail, persistTau, s.eventPersistence, melodic, voiceShare);
+        }
     const bool grouped = surround && groupCount > 1 && ! keyed;
     if (grouped)
     {
@@ -773,6 +787,7 @@ void SpectrairEngine::analyseFrame (const std::complex<float>* const* spectra, i
                 if (roles[(std::size_t) c].processed && roles[(std::size_t) c].group == g)
                     for (int k = 0; k < numBins; ++k)
                         groupPower[(std::size_t) k] = std::max (groupPower[(std::size_t) k], powerOwn[(std::size_t) c][(std::size_t) k]);
+            analyzerOwn[(std::size_t) g].setNoiseEvidence (s.algorithm >= 5);
             analyzerOwn[(std::size_t) g].analyse (groupPower.data(), detail, persistTau, s.eventPersistence, melodic, voiceShare);
         }
     }
@@ -1012,7 +1027,7 @@ void SpectrairEngine::analyseFrame (const std::complex<float>* const* spectra, i
         suppressedTarget /= std::max (1, k1 - k0 + 1);
     }
     const double noiseGuard = smoothstep (analyzerLinked.hfLevelDb() - (-90.0), 0.0, 20.0);
-    exciterGainTarget = clamp01 (s.harmonicDensity) * clamp01 (s.amount) * airScale * noiseGuard
+    exciterGainTarget = clamp01 (s.harmonicDensity) * clamp01 (s.amount) * SpectralAir::adaptiveScale (analyzerLinked, s, false) * noiseGuard
                         * (s.coordination ? (1.0 - smoothstep (suppressedTarget, 0.5, 4.0)) : 1.0);
 
     // --- ZSB: budget (sets lambdaR, lambdaE) ---
@@ -1212,6 +1227,7 @@ void SpectrairEngine::primeKnown (int numChannels) noexcept
         auto& r = appliedReduction[(std::size_t) c];
         smoothReduction[(std::size_t) c].prime (overlay.data());
         std::copy_n (smoothReduction[(std::size_t) c].current(), r.size(), r.begin());
+        bank.setAirV5 (settings.algorithm >= 5);
         bank.update (c, r.data(), appliedEnhance[(std::size_t) c].data(), r.data(), true);
     }
     smoothersEqual = true;

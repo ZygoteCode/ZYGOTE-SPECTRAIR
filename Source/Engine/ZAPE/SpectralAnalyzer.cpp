@@ -96,6 +96,26 @@ void SpectralAnalyzer::prepare (const Config& c)
     for (int g = 0; g < gridSize; ++g)
         gridBin[(std::size_t) g] = std::clamp ((int) std::lround (erb::hzFromNumber (gridZ0 + g * FrameEnvelope::kStepErb) / df), 0, bins - 1);
     floorHistogram.assign ((std::size_t) gridSize * (std::size_t) kFloorSteps, 0);
+    // Noise evidence: the bins of each grid point (0.25 ERB wide, at least one bin), 1-12 kHz for the frame's noisiness.
+    noiseCellFirst.assign ((std::size_t) gridSize, 0);
+    noiseCellLast.assign ((std::size_t) gridSize, 0);
+    for (int g = 0; g < gridSize; ++g)
+    {
+        const double z = gridZ0 + g * FrameEnvelope::kStepErb, half = 0.5 * FrameEnvelope::kStepErb;
+        const int first = std::clamp ((int) std::ceil (erb::hzFromNumber (z - half) / df), 1, bins - 1);
+        const int last = std::clamp ((int) std::floor (erb::hzFromNumber (z + half) / df), 1, bins - 1);
+        noiseCellFirst[(std::size_t) g] = last >= first ? first : gridBin[(std::size_t) g];
+        noiseCellLast[(std::size_t) g] = last >= first ? last : gridBin[(std::size_t) g];
+    }
+    noiseK0 = std::clamp ((int) (1000.0 / df), 1, bins - 1);
+    noiseK1 = std::clamp ((int) (std::min (12000.0, 0.45 * c.sampleRate) / df), noiseK0, bins - 1);
+    noiseDecay = std::exp (-1.0 / (60.0 * frameRate)); // a minute of noisy frames
+    noiseSum.assign ((std::size_t) gridSize, 0.0);
+    noiseWeight.assign ((std::size_t) gridSize, 0.0);
+    noiseCellDb.assign ((std::size_t) gridSize, -200.0f);
+    noiseCellPresence.assign ((std::size_t) gridSize, 0.0f);
+    noiseBumpBins.assign ((std::size_t) bins, 0.0f);
+    noiseTrustBins.assign ((std::size_t) bins, 0.0f);
     // Noise of density D (relative to a full-scale sine, per Hz) gives |X|^2 = N mean(w^2) fs / 4 D per bin.
     densityDb = -10.0 * std::log10 (c.fftSize * c.windowPower * c.sampleRate / 4.0);
     totalScale = 10.0 * std::log10 (0.25 * c.windowPower * c.fftSize * (double) c.fftSize); // sum of |X|^2 of that sine
@@ -105,6 +125,10 @@ void SpectralAnalyzer::prepare (const Config& c)
 
 void SpectralAnalyzer::reset() noexcept
 {
+    std::fill (noiseSum.begin(), noiseSum.end(), 0.0);
+    std::fill (noiseWeight.begin(), noiseWeight.end(), 0.0);
+    std::fill (noiseBumpBins.begin(), noiseBumpBins.end(), 0.0f);
+    std::fill (noiseTrustBins.begin(), noiseTrustBins.end(), 0.0f);
     std::fill (power.begin(), power.end(), 0.0f);
     std::fill (level.begin(), level.end(), -120.0f);
     std::fill (excessInst.begin(), excessInst.end(), 0.0f);
@@ -119,7 +143,7 @@ void SpectralAnalyzer::reset() noexcept
     numPeaks = 0;
     bumpCounter = 0;
     fluxMean = 0.0;
-    transientValue = sibilanceValue = 0.0;
+    transientValue = sibilanceValue = sibShareValue = sibFlatValue = 0.0;
     hfLevel = hfRef = -120.0;
     brightness = 0.0;
     programme = -200.0;
@@ -444,6 +468,8 @@ void SpectralAnalyzer::analyse (const float* framePower, double detail, double p
     computeExcess (detail);
     if (! cfg.momentary)
         updateMemory (persistenceTauS, eventGated);
+    if (noiseOn && ! cfg.momentary)
+        updateNoiseEvidence (framePower);
     // The instantaneous evidence is trusted only where the neighbourhood is tonal: the random peaks of
     // noise (fricatives, cymbals, hiss) are not resonances (found with the UI test signal: sibilant
     // bursts produced up to 8 dB of reduction at random high frequencies). Measured (N = 2048, 48 kHz,
@@ -456,6 +482,57 @@ void SpectralAnalyzer::analyse (const float* framePower, double detail, double p
         if (cfg.clearDb > 0.0)
             trust = std::max (trust, smoothstep (x, 0.625 * cfg.clearDb, cfg.clearDb));
         excessInst[(std::size_t) k] = (float) (x * trust);
+    }
+}
+
+void SpectralAnalyzer::updateNoiseEvidence (const float* framePower) noexcept
+{
+    // How noise-like the programme of this frame is (1-12 kHz): breaths and fricatives put most of their power in bins
+    // whose neighbourhood is not tonal; a sung or spoken vowel does not.
+    double pAll = 0.0, pNoise = 0.0;
+    for (int k = noiseK0; k <= noiseK1; ++k)
+    {
+        const double p = (double) std::max (framePower[k], 0.0f) * presenceValue[(std::size_t) k];
+        pAll += p;
+        pNoise += p * (1.0 - tonal[(std::size_t) k]);
+    }
+    const double w = pAll > 1.0e-20 ? smoothstep (pNoise / pAll, 0.55, 0.8) : 0.0;
+    if (w <= 0.0)
+        return;
+    for (int g = 0; g < gridSize; ++g)
+    {
+        double p = 0.0, pr = 0.0;
+        const int a = noiseCellFirst[(std::size_t) g], b = noiseCellLast[(std::size_t) g];
+        for (int k = a; k <= b; ++k)
+        {
+            p += std::max (framePower[k], 1.0e-20f);
+            pr += presenceValue[(std::size_t) k];
+        }
+        noiseCellDb[(std::size_t) g] = (float) powerToDb (p / (b - a + 1));
+        noiseCellPresence[(std::size_t) g] = (float) (pr / (b - a + 1));
+    }
+    // Height above the mean of both sides, 1-3 ERB away (4-12 grid points), where the noise reached this frequency.
+    constexpr int inner = 4, outer = 12;
+    for (int g = outer; g < gridSize - outer; ++g)
+    {
+        double left = 0.0, right = 0.0;
+        for (int d = inner; d <= outer; ++d)
+        {
+            left += noiseCellDb[(std::size_t) (g - d)];
+            right += noiseCellDb[(std::size_t) (g + d)];
+        }
+        const double bump = noiseCellDb[(std::size_t) g] - 0.5 * (left + right) / (outer - inner + 1);
+        const double wg = w * noiseCellPresence[(std::size_t) g];
+        noiseSum[(std::size_t) g] = noiseDecay * noiseSum[(std::size_t) g] + wg * bump;
+        noiseWeight[(std::size_t) g] = noiseDecay * noiseWeight[(std::size_t) g] + wg;
+    }
+    const double full = 1.0 * frameRate; // a second of noisy frames at this frequency
+    for (int k = 0; k < bins; ++k)
+    {
+        const int g = std::clamp ((int) std::lround (((double) erbNum[(std::size_t) k] - gridZ0) / FrameEnvelope::kStepErb), 0, gridSize - 1);
+        const double weight = noiseWeight[(std::size_t) g];
+        noiseBumpBins[(std::size_t) k] = weight > 1.0e-9 ? (float) (noiseSum[(std::size_t) g] / weight) : 0.0f;
+        noiseTrustBins[(std::size_t) k] = (float) clamp01 (weight / full);
     }
 }
 
@@ -549,5 +626,7 @@ void SpectralAnalyzer::track (const float* framePower) noexcept
     const double share = pSib / std::max (pAll, 1.0e-20);
     const double flat = std::exp (logSib / nSib) / std::max (pSib / nSib, 1.0e-20);
     sibilanceValue = smoothstep (share, 0.25, 0.6) * smoothstep (flat, 0.15, 0.4);
+    sibShareValue = share;
+    sibFlatValue = flat;
 }
 } // namespace spectrair

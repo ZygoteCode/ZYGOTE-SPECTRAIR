@@ -107,6 +107,14 @@ public:
     [[nodiscard]] const float* floorDb() const noexcept { return floor.data(); }
     /** 0..1 per bin: how clearly the bin carries programme rather than background (see analyse()). */
     [[nodiscard]] const float* presence() const noexcept { return presenceValue.data(); }
+
+    /** v0.5: what the noise-like frames (breaths, fricatives, plosive bursts) show at each frequency. A resonance of the
+        microphone, the room or an equaliser filters them as it filters the voice; a formant of the voice - the singer's
+        formant above all - does not shape them. Height of their average spectrum above its surroundings 1-3 ERB away (dB)
+        and how much noise has been heard there (0..1, a second of noisy frames = 1); nullptr while switched off. */
+    void setNoiseEvidence (bool on) noexcept { noiseOn = on; }
+    [[nodiscard]] const float* noiseBumpDb() const noexcept { return noiseOn ? noiseBumpBins.data() : nullptr; }
+    [[nodiscard]] const float* noiseTrust() const noexcept { return noiseOn ? noiseTrustBins.data() : nullptr; }
     /** Mean level of the 1-ERB neighbourhood of a bin, dBFS per Hz: comparable between analysers of any size. */
     [[nodiscard]] double regionDbFs (int k) const noexcept { return regionDb[(std::size_t) k] + densityDb; }
     /** Offset from levelDb() / floorDb() to dBFS per Hz. */
@@ -115,6 +123,9 @@ public:
     [[nodiscard]] double fullScaleDb() const noexcept { return fullScale; }
     [[nodiscard]] double transient() const noexcept { return transientValue; }
     [[nodiscard]] double sibilance() const noexcept { return sibilanceValue; }
+    /** The two halves of sibilance(): share of 4-11 kHz in the frame's power, and the flatness of that band. */
+    [[nodiscard]] double sibilantShare() const noexcept { return sibShareValue; }
+    [[nodiscard]] double sibilantFlatness() const noexcept { return sibFlatValue; }
     [[nodiscard]] double hfLevelDb() const noexcept { return hfLevel; }
     [[nodiscard]] double hfReferenceDb() const noexcept { return hfRef; }
     /** The same below a full-scale sine, whatever the FFT size. */
@@ -141,13 +152,21 @@ private:
     int bins = 0, numPeaks = 0;
     double df = 0.0, frameRate = 0.0, aLevelRise = 0.0, aLevelFall = 0.0, aFloorRise = 0.0;
     std::vector<float> erbNum, power, level, excessInst, excessPers, tonal, floor, scratch, prevBandDb, bandDb, presenceValue;
+    // v0.5 noise evidence (setNoiseEvidence): per grid point of the envelope grid, then per bin.
+    void updateNoiseEvidence (const float* framePower) noexcept;
+    bool noiseOn = false;
+    int noiseK0 = 0, noiseK1 = 0;
+    double noiseDecay = 1.0;
+    std::vector<int> noiseCellFirst, noiseCellLast;
+    std::vector<double> noiseSum, noiseWeight;
+    std::vector<float> noiseCellDb, noiseCellPresence, noiseBumpBins, noiseTrustBins;
     double fullScale = 0.0;
     std::vector<float> log2Freq, regionDb;
     std::vector<int> peaks, bandOf, bandStart, tonalHalf;
     std::vector<double> prefixLog, prefixLin;
     std::vector<float> peakLevel, peakErb, peakWeight, peakQuality;
     int numBands = 0;
-    double fluxMean = 0.0, transientValue = 0.0, sibilanceValue = 0.0;
+    double fluxMean = 0.0, transientValue = 0.0, sibilanceValue = 0.0, sibShareValue = 0.0, sibFlatValue = 0.0;
     double hfLevel = -120.0, hfRef = -120.0, brightness = 0.0, programme = -200.0, framesSeen = 0.0;
     int kLow = 1, kHigh = 1, kHfLo = 1, kHfHi = 1, kSibLo = 1, kSibHi = 1, kRefLo = 1, kRefHi = 1;
     // Long-term evidence on a 0.25 ERB grid: following the programme, and learning the whole song.

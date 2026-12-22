@@ -191,6 +191,35 @@ creare, addestrare o provare modelli: le uscite dei concorrenti non entrano mai 
 - Exciter: passa-basso del 4° ordine a 10 kHz sull'ingresso del generatore d'armoniche. Nessun brevetto trovato su questo
   limite d'ingresso; US8145478 e US8346542 ("band widening" con oversampling) non letti.
 
+## Aggiunte della v0.5 (22/12/2026)
+Ricerche: `docs/research/research_notes/Punti deboli quinta versione/` (`deess_selectivity.md`, `singing_held_notes.md`,
+`air_enhancement.md`, `deep_reduction_and_smarteq.md`). Stati e scadenze **presunti** da Google Patents. Nessun parere legale.
+
+### De-Ess che lascia le vocali
+| Brevetto (presunto attivo) | Che cosa rivendica, in breve | Soluzione della v0.5 |
+|---|---|---|
+| Dolby US10867620 (~2037); US11322170, US12051435, EP3692530 (~2039); US12462826, EP4000064 (~2041) | combinazioni di: rapporto con l'inviluppo del buffer precedente **e** soglia sulla frequenza degli attraversamenti dello zero; sibilanza "eccessiva" decisa rispetto al livello di lungo periodo del non sibilante; soglia del rivelatore adattata quando si rilevano fricative piatte o suoni impulsivi | il frame è giudicato dalla quota di potenza 4-11 kHz sul totale del frame stesso e dalla piattezza spettrale di quella banda (nessun buffer precedente, nessun attraversamento dello zero, nessuna soglia adattata); la profondità viene dal livello HF sopra la sua media (meccanismo invariato dalla v0.2) |
+| Gibson US6373953 | — | scaduto |
+
+### Conferma dal rumore (canto e parlato)
+Nessun brevetto trovato che rivendichi di distinguere le risonanze della catena (microfono, stanza, EQ) dalle formanti di una voce
+guardando i frame rumorosi (respiri, fricative); la ricerca non è esaustiva. Arte nota vicina: la stima cieca della risposta di
+un canale dal parlato (Gaubitch et al., IEEE TASLP 2013), che usa però modelli di spettro pulito per classi. Lo SPECTRAIR media
+solo la forma locale (gobba a 1-3 ERB) dei frame rumorosi e la usa per pesare un taglio già deciso dalle regole.
+
+### Aria della v0.5
+| Brevetto (presunto attivo) | Che cosa rivendica, in breve | Soluzione della v0.5 |
+|---|---|---|
+| Aphex (Freedman Electronics) US8290169B1 (~2031) | ritardare il percorso diretto rispetto al ramo passa-alto perché le armoniche arrivino prima | nessun ritardo relativo: lift spettrale e generatore restano allineati nel tempo (latenza compensata) |
+| BBE US5510752, Packard, SBR EP1157374 | — | scaduti secondo Google Patents |
+
+La v0.5 cambia solo la forma della curva (campana a 7 kHz asimmetrica, rampa 7-11 kHz) e come si combinano le guardie
+(il minimo invece del prodotto); il lift sparisce subito sui frame sibilanti.
+
+### Deep Range
+Togliere tutto l'eccesso di ciò che supera la soglia: arte nota Dolby US8976979B2 (grado α da 0 a 1 verso una forma, scaduto per
+mancato pagamento) e Sabine US5245665A (scaduto). Nessun brevetto trovato su leggi di profondità di soppressori di risonanze.
+
 ## Da fare prima di una distribuzione commerciale
 - Leggere i testi completi delle rivendicazioni (US10587238B2, US20260057866A1 nella forma concessa, EP4513895).
 - Leggere i testi completi dei brevetti sul restauro della banda elencati sopra (qui solo le rivendicazioni indipendenti, in forma

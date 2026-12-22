@@ -689,8 +689,10 @@ TEST_CASE ("A tighter spectral budget scales the processing down, enhancement fi
 
     SECTION ("strong enhancement is scaled before the reduction")
     {
+        // The air of v0.4 (a bell at 5 kHz) on a dark source; v0.5's sits above 7 kHz, where this tone has almost nothing.
         const auto x = withResonance (harmonicTone (150.0, (int) (3.0 * fs), fs, -9.0), 3500.0, 10.0, 10.0, fs);
         EngineSettings s;
+        s.algorithm = 4;
         s.depth = 0.6; s.midAir = 1.0; s.highAir = 1.0; s.harmonicDensity = 1.0; s.enhanceCeilingDb = 12.0;
         s.spectralBudget = 0.0;
         const auto tight = measure (x, s);
@@ -702,6 +704,20 @@ TEST_CASE ("A tighter spectral budget scales the processing down, enhancement fi
         CHECK (tight.lift < open.lift);
         CHECK (open.lambdaE > 0.999);
         CHECK (open.lambdaR > 0.999);
+    }
+
+    SECTION ("v0.5: strong air on a bright source is scaled by the budget too")
+    {
+        const auto x = withResonance (harmonicTone (150.0, (int) (3.0 * fs), fs, -3.0), 3500.0, 10.0, 10.0, fs);
+        EngineSettings s;
+        s.depth = 0.6; s.midAir = 1.0; s.highAir = 1.0; s.harmonicDensity = 1.0; s.enhanceCeilingDb = 12.0;
+        s.spectralBudget = 0.0;
+        const auto tight = measure (x, s);
+        s.spectralBudget = 1.0;
+        const auto open = measure (x, s);
+        INFO ("tight: lift " << tight.lift << " dB, lambda_e " << tight.lambdaE << "; unlimited: lift " << open.lift << " dB");
+        CHECK (tight.lambdaE < 0.9);
+        CHECK (tight.lift < open.lift);
     }
     SECTION ("with no enhancement to give up, the reduction is scaled")
     {
@@ -1014,7 +1030,8 @@ TEST_CASE ("The air does not fill in a confirmed resonance", "[engine][coordinat
         return levelAt (y, start, f, fs, 250.0) - levelAt (resonant, start, f, fs, 250.0);
     };
     const double alone = change (0.0, true, 6000.0), with = change (1.0, true, 6000.0), series = change (1.0, false, 6000.0);
-    const double beside = change (1.0, true, 4300.0) - change (0.0, true, 4300.0);
+    // The lift is there beside the resonance: v0.5's Mid Air sits at 7 kHz, steep below it (2-5 kHz is left alone).
+    const double beside = change (1.0, true, 8500.0) - change (0.0, true, 8500.0);
     INFO ("at the resonance: control alone " << alone << " dB, with air " << with << " dB, uncoordinated " << series << " dB; lift beside it " << beside << " dB");
     CHECK (alone < -1.0);
     CHECK (with < alone + 0.3);

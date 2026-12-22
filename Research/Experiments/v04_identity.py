@@ -10,6 +10,7 @@ usage: v04_identity.py [--tolerance 0] [--only substring] [--list]
 """
 from __future__ import annotations
 
+import json
 import os
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -23,6 +24,9 @@ for sub in ("Research/Python", "Research/Experiments"):
 from zsp import signals as S  # noqa: E402
 from zsp.render import render  # noqa: E402
 
+# Settings the current renderer needs to reproduce the previous release (SPECTRAIR_IDENTITY_NEW, JSON): against v0.3
+# {"learned": 0} (the default), against v0.4 {"algorithm": 4}.
+NEW_EXTRA = json.loads(os.environ.get("SPECTRAIR_IDENTITY_NEW", '{"learned": 0}'))
 FS = 48000.0
 
 
@@ -79,7 +83,7 @@ def one(case, mats, old: str, new: str) -> tuple[str, float, str]:
         kwargs["reference"] = mats["drums"]
     outs = []
     for exe in (old, new):
-        st = settings if exe == old else {"learned": 0, **settings}
+        st = settings if exe == old else {**NEW_EXTRA, **settings}
         try:
             outs.append(render(x, fs, st, renderer=exe, **kwargs).aligned())
         except Exception as e:  # noqa: BLE001

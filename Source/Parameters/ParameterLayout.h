@@ -77,6 +77,8 @@ namespace id
     inline constexpr const char* tonalFocus = "tonalFocus";    // in presets
     inline constexpr const char* learnedVoice = "learnedVoice"; // in presets; sessions of v0.3 load it switched off
     inline constexpr const char* surgicalBass = "surgicalBass"; // in presets
+    inline constexpr const char* algorithm = "algorithm";       // session only; sessions of v0.4 and older load v0.4
+    inline constexpr const char* deepRange = "deepRange";       // in presets
 } // namespace id
 
 /** Surround Link: how the channels of a layout with more than two share their analysis. */
@@ -129,7 +131,7 @@ private:
         * scHp, * scLp, * mix, * output, * gainMatch, * monitor, * drive, * bypass, * maxCutTilt, * audible, * timbre, * restore,
         * restoreAuto, * restoreHz, * adaptiveLink, * msDepth, * msAir, * listenBand, * limiterP, * limiterCeiling, * useSongP,
         * matchAmountP, * matchRangeP, * surroundLinkP, * linkGroupP, * linkRoleP, * makeRoomP, * tonalFocusP, * learnedVoiceP,
-        * surgicalBassP;
+        * surgicalBassP, * algorithmP, * deepRangeP;
     std::atomic<float>* bands[kNumBands][7];
 };
 } // namespace spectrair::params

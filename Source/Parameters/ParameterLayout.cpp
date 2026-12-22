@@ -123,6 +123,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
     l.add (std::make_unique<F> (juce::ParameterID { id::tonalFocus, 4 }, "Tonal Focus", Range (0.0f, 1.0f, 0.001f), 0.0f, A().withStringFromValueFunction (percent)));
     l.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { id::learnedVoice, 4 }, "Learned Voice Detector", true));
     l.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { id::surgicalBass, 4 }, "Surgical Bass", false));
+    l.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { id::algorithm, 5 }, "Algorithm",
+                                                         juce::StringArray { "v0.4", "v0.5" }, 1));
+    l.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { id::deepRange, 5 }, "Deep Range", false));
     const float centres[kNumBands] = { 120.0f, 350.0f, 1000.0f, 2500.0f, 5000.0f, 10000.0f };
     for (int b = 0; b < kNumBands; ++b)
     {
@@ -145,7 +148,7 @@ bool isExcludedFromPresets (const juce::String& pid)
 {
     return pid == id::bypass || pid == id::monitor || pid == id::quality || pid == id::gainMatch || pid == id::listenBand
            || pid == id::limiter || pid == id::limiterCeiling || pid == id::useSong || pid == id::matchAmount || pid == id::matchRange
-           || pid == id::surroundLink || pid == id::linkGroup || pid == id::linkRole || pid == id::makeRoom;
+           || pid == id::surroundLink || pid == id::linkGroup || pid == id::linkRole || pid == id::makeRoom || pid == id::algorithm;
 }
 
 ParameterReader::ParameterReader (juce::AudioProcessorValueTreeState& s) : state (s)
@@ -167,6 +170,7 @@ ParameterReader::ParameterReader (juce::AudioProcessorValueTreeState& s) : state
     useSongP = p (id::useSong); matchAmountP = p (id::matchAmount); matchRangeP = p (id::matchRange);
     surroundLinkP = p (id::surroundLink); linkGroupP = p (id::linkGroup); linkRoleP = p (id::linkRole); makeRoomP = p (id::makeRoom);
     tonalFocusP = p (id::tonalFocus); learnedVoiceP = p (id::learnedVoice); surgicalBassP = p (id::surgicalBass);
+    algorithmP = p (id::algorithm); deepRangeP = p (id::deepRange);
     for (int b = 0; b < kNumBands; ++b)
         for (int i = 0; i < 7; ++i)
         {
@@ -202,6 +206,8 @@ void ParameterReader::read (EngineSettings& s) const noexcept
     s.tonalFocus = v (tonalFocusP);
     s.learnedGate = v (learnedVoiceP) > 0.5;
     s.surgicalBass = v (surgicalBassP) > 0.5;
+    s.algorithm = 4 + std::clamp ((int) std::lround (v (algorithmP)), 0, 1);
+    s.deepRange = v (deepRangeP) > 0.5;
     s.restore = v (restore); s.restoreAuto = v (restoreAuto) > 0.5; s.restoreHz = v (restoreHz);
     s.adaptiveLink = v (adaptiveLink) > 0.5; s.msDepth = v (msDepth); s.msAir = v (msAir); s.listenBand = i (listenBand);
     s.limiter = (LimiterMode) i (limiterP); s.limiterCeilingDb = v (limiterCeiling);
