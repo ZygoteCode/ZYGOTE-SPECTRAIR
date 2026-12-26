@@ -173,9 +173,9 @@ Nessun numero promesso: quello lo dirà la prima misura. Ciò che si può dire o
 
 Dalla [nota sull'orecchio](<../research_notes/Intelligenza artificiale in SPECTRAIR/orecchio_e_giudici.md>):
 
-- **Nessun giudice automatico** sa dire se una voce trattata è meno aspra e ancora naturale. Quelli che lavorano a 16 kHz non sentono nemmeno l'aria. Ottimizzare contro un giudice ne alza il voto, non la qualità: provato a dicembre 2026 su nove giudici.
+- **Nessun giudice automatico** sa dire se una voce trattata è meno aspra e ancora naturale. Quelli che lavorano a 16 kHz non sentono nemmeno l'aria. Ottimizzare contro un giudice ne alza il voto, non la qualità: lo mostra uno studio di dicembre 2026 su nove giudici del parlato.
   Quindi formule per addestrare, orecchie per decidere.
-- **La nostra misura conta tutti i dB uguali, l'orecchio no.** Fra 500 Hz e 5,6 kHz una differenza larga si sente da circa 1,5 dB, una stretta (Q 10) da 3; nell'ottava degli 8 kHz da 5; più su da 8-10. Un dB perso attorno a 3 kHz pesa quindi come circa 3 dB
+- **La nostra misura conta tutti i dB uguali, l'orecchio no.** Fra 500 Hz e 5,6 kHz una differenza larga si sente da circa 1,5 dB, una stretta (Q 10) da 3 (valori presi da sintesi, gli articoli originali non erano leggibili); nell'ottava degli 8 kHz da 5; più su da 8-10. Un dB perso attorno a 3 kHz pesa quindi come circa 3 dB
   attorno a 8. In quattro cantanti su sei la nostra banda peggiore sulle note tenute sta fra 7 e 11 kHz (`COMPETITORS_v0.5.md`): una parte del distacco potrebbe sentirsi meno di quanto dicano i numeri. **La misura della gara non si cambia per questo**, sarebbe comodo;
   se ne aggiunge una accanto, pesata, per tutti i prodotti.
 - **Mezz'ora basta per scegliere fra due motori** se uno piace circa tre volte su quattro: 40 coppie alla cieca a pari loudness, sei ripetute, vince chi ha almeno 14 preferenze di vantaggio. Il protocollo è pronto nella nota.
