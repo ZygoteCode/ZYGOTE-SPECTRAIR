@@ -220,6 +220,20 @@ La v0.5 cambia solo la forma della curva (campana a 7 kHz asimmetrica, rampa 7-1
 Togliere tutto l'eccesso di ciò che supera la soglia: arte nota Dolby US8976979B2 (grado α da 0 a 1 verso una forma, scaduto per
 mancato pagamento) e Sabine US5245665A (scaduto). Nessun brevetto trovato su leggi di profondità di soppressori di risonanze.
 
+## Studio sulle reti neurali (26/12/2026, nulla di implementato)
+Ricerche: `docs/research/research_notes/Intelligenza artificiale in SPECTRAIR/`. Stati e scadenze **presunti**, rivendicazioni lette in
+forma condensata o da note precedenti; nessun parere legale.
+
+| Brevetto | Che cosa rivendica, in breve | Regola per il progetto |
+|---|---|---|
+| Fraunhofer US11562764B2 (2038), EP3701527B1 (da leggere) | generatore grezzo, rete che dallo spettrogramma ricava i parametri della banda mancante; ogni variante della rivendicazione 1 ha uno strato convoluzionale | per Restore nessuna rete convoluzionale; una rete densa con memoria solo dopo l'esame di un professionista |
+| Sony US10134418B2 (2034), US10381019B2 (2033) | il maggiore fra banda alta misurata e stimata | nessuna rete che alza l'aria fino al livello stimato per quella voce |
+| Adobe US11900902B2 (2042), Yamaha US12682874B2 (2045), Sony US11069369B2 (2038) | reti da cui escono i parametri di un effetto | nessuna rete che dà valori di manopole: dà una distribuzione, il taglio lo decide una formula |
+| iZotope US10635389B2 (2038), LANDR US9304988B2, Dolby US9621124B2 (2034) | riconoscere la sorgente e ricavarne le impostazioni | nessun riconoscitore che sceglie impostazioni o preset |
+| Waves US11687314B2 (2041) | consigli da un archivio di lavori di fonici | nessun dato di fonici |
+
+Da leggere per intero prima di qualunque uso commerciale: Shure US12671941B2 e Fraunhofer WO2021239255, vicini al LEARN già pubblicato.
+
 ## Da fare prima di una distribuzione commerciale
 - Leggere i testi completi delle rivendicazioni (US10587238B2, US20260057866A1 nella forma concessa, EP4513895).
 - Leggere i testi completi dei brevetti sul restauro della banda elencati sopra (qui solo le rivendicazioni indipendenti, in forma

@@ -358,3 +358,16 @@ parametro Algorithm tiene le sessioni vecchie sulla v0.4: `v04_identity.py` dà 
     v0.3.0) uccide il suo thread se non finisce entro 500 ms: ucciso durante lo stacco dalle DLL, blocca il processo intero, cioè l'host.
     Sostituito da `BackgroundWorker`: thread solo quando c'è lavoro, sempre atteso, mai ucciso. Regola: in un plug-in nessun
     `ThreadPool` di JUCE e nessuno `stopThread` con un tempo limite.
+
+## 2026-12-26 · Studio: dove l'intelligenza artificiale serve davvero
+Solo lettura, ricerca e conti a mano; nessuna riga del plug-in cambiata, nessun addestramento. Un calcolo statistico sulle voci, avviato
+mentre il computer serviva ad altro, è stato fermato dal proprietario e non ha dato risultati: è il "cancello 0" del piano. Rileggere i nostri rapporti
+con quella domanda in testa ha trovato tre cose che c'erano già e nessuno aveva visto.
+99. *LEARN sul canto dritto*: con la proposta leggera il "collaterale" che stima scende da 0,145 a 0,098; fra 200 e 3000 Hz il danno vero
+    scende davvero (−1,11 → −0,90 dB), ma in tutto lo spettro sale da −2,96 a −4,37 (`VALIDATION_v0.3.md`): scava nelle gobbe a 7-11 kHz di
+    VocalSet, che non sappiamo se siano il microfono o i cantanti. La ricerca è buona; al giudice manca il dubbio. (Prima stesura dello studio:
+    "LEARN peggiora il canto", mezza verità, corretta rileggendo il README.)
+100. *Il rilevatore addestrato è nel posto sbagliato*: può moltiplicare il taglio delle regole solo fra 0,43 e 1,28, quindi anche perfetto
+    alzerebbe la presa al massimo del 28 %. In più riceve in ingresso il taglio delle regole, cambiato nella v0.5 senza riaddestrarlo.
+101. *Sulle voci la durata vale come prova*, e su una nota tenuta non lo è: mille istanti della stessa nota sono la stessa prova. Sugli
+    strumenti il confronto fra note diverse (v0.2) è stato il salto più grande di tutto il progetto (−0,04 → −2,21 dB a 165 Hz).

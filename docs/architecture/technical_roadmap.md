@@ -23,10 +23,16 @@ Stato al 2026-12-22, versione 0.5.0. Ogni milestone ha criteri verificabili; non
 ## Prossimi passi tecnici (in ordine)
 1. **Canto con note tenute**: la v0.5 (conferma dal rumore) riduce il danno sul cantato dritto da −2,65 a −2,42 dB sulle voci tenute da
    parte, ma a pari presa resta dietro Stabilizer, soothe2 e smart:EQ 4 (`COMPETITORS_v0.5.md`). Prima cosa da chiarire: quanta parte
-   del taglio a 7-11 kHz è davvero sbagliata (servono cantanti ripresi con microfoni diversi e noti, o un ascolto). Idee rimaste:
-   rilevatore addestrato di nuovo sulle regole v0.5 e con la conferma dal rumore fra le sue caratteristiche, più cantanti, inviluppo
-   che segue f0. Servono anche voci mai viste: quelle tenute da parte sono ormai note.
+   del taglio a 7-11 kHz è davvero sbagliata (servono cantanti ripresi con microfoni diversi e noti, o un ascolto). Servono anche voci
+   mai viste: quelle tenute da parte sono ormai note. **Proposta studiata il 26/12/2026, non iniziata**: contare i suoni *diversi* in cui un
+   picco ritorna invece dei secondi che dura (senza reti), poi una rete che impara come suona una voce e riconosce ciò che non le
+   appartiene; la stessa rete come giudice di LEARN, per l'aria e per Restore. Studio in
+   [Intelligenza artificiale in SPECTRAIR](<../research/reports/Intelligenza artificiale in SPECTRAIR.md>), formule e piano in
+   [neural_design.md](../mathematics/neural_design.md). Primo passo: una misura di pochi minuti, senza reti, che dice se può funzionare.
+   Nessun addestramento senza l'ordine del proprietario.
 2. **Ascolti a loudness allineata** con la pagina di `v04_listening.py` (MUSHRA) e dei preset: tutto ciò che è tarato oggi lo è con le misure.
+   Per scegliere fra due motori c'è un protocollo di mezz'ora in
+   [orecchio_e_giudici.md](<../research/research_notes/Intelligenza artificiale in SPECTRAIR/orecchio_e_giudici.md>), § 7.
 3. Fatto nella v0.5: riduzione più profonda con Deep Range (ancora sotto Stabilizer e Pro-Q 4); De-Ess più a fondo e più fermo sotto
    4 kHz (Pro-DS va ancora più a fondo); aria doppia senza toccare 2-5 kHz; smart:EQ 4 misurato (apprendimento in tempo reale nel banco);
    etichette vocale/sibilante indipendenti dal rivelatore.

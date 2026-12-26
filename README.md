@@ -548,6 +548,8 @@ The engineering documentation is in Italian:
   [v0.4](Research/Reports/VALIDATION_v0.4.md), [v0.3](Research/Reports/VALIDATION_v0.3.md)), CPU
   ([v0.5](Research/Reports/PERF_v0.5.md), [v0.4](Research/Reports/PERF_v0.4.md));
 - [development log](docs/DEVELOPMENT_LOG.md), with every error found and how it was found;
+- study, nothing implemented yet: [where neural networks would help and where not](<docs/research/reports/Intelligenza artificiale in SPECTRAIR.md>),
+  with the [formulation and training plan](docs/mathematics/neural_design.md);
 - decisions: [licensing](docs/decisions/licensing.md), [patents](docs/decisions/patents.md).
 
 ## Known limitations
