@@ -2,6 +2,7 @@
 #include "Parameters/ParameterLayout.h"
 #include "Plugin/BackgroundWorker.h"
 #include "Plugin/PluginProcessor.h"
+#include "Support/TestSignals.h"
 #include "UI/PresetBrowser.h"
 #include "UI/SpectrumDisplay.h"
 
@@ -333,30 +334,96 @@ TEST_CASE ("The preset browser searches, auditions, compares and goes back", "[p
     CHECK_FALSE (browser.isVisible());
 }
 
-TEST_CASE ("Learn tries settings on the captured audio and applies a proposal as one undo step", "[plugin][learn]")
+namespace
+{
+/** Plays x (looped) through the plug-in for a while, with the timer's work done as in a host. */
+void play (SpectrairProcessor& p, const std::vector<float>& x, double seconds)
+{
+    juce::AudioBuffer<float> buffer (2, 480);
+    juce::MidiBuffer midi;
+    const int blocks = (int) (seconds * 100.0);
+    for (int b = 0; b < blocks; ++b)
+    {
+        for (int i = 0; i < 480; ++i)
+            for (int c = 0; c < 2; ++c)
+                buffer.setSample (c, i, x[(std::size_t) ((b * 480 + i) % (int) x.size())]);
+        p.processBlock (buffer, midi);
+        if (b % 10 == 9)
+            p.pollNow();
+    }
+}
+} // namespace
+
+TEST_CASE ("LEARN counts different sounds, then sets knobs and bands as one undo step and leaves the user's bands alone", "[plugin][learn]")
 {
     juce::ScopedJuceInitialiser_GUI juce;
     auto pOwner = std::make_unique<SpectrairProcessor>(); // on the heap, as hosts create them
     auto& p = *pOwner;
+    setParam (p, params::id::quality, 0.0f); // Eco: the search is shorter
     p.setPlayConfigDetails (2, 2, 48000.0, 480);
     p.prepareToPlay (48000.0, 480);
-    p.startLearn (3.0);
+    // The user's own band stays what it is.
+    using P = params::BandParameter;
+    setParam (p, params::bandId (0, P::Hz).toRawUTF8(), 500.0f);
+    setParam (p, params::bandId (0, P::Depth).toRawUTF8(), 0.4f);
+    setParam (p, params::bandId (0, P::On).toRawUTF8(), 1.0f);
+
+    const auto x = test::withResonance (test::differentSounds (12.0, 48000.0, false), 3200.0, 11.0, 8.0, 48000.0);
+    p.startLearn();
     CHECK (p.learnPhase() == SpectrairProcessor::LearnPhase::Listening);
-    processResonantTone (p, 3.2);
+    play (p, x, 5.0);
+    CHECK (p.learnPhase() == SpectrairProcessor::LearnPhase::Listening); // eight seconds at least
+    CHECK (p.learnHeard().voicedSounds + p.learnHeard().noisySounds >= 2);
+    play (p, x, 15.5);                                                   // and twenty at most
+    CHECK (p.learnPhase() != SpectrairProcessor::LearnPhase::Listening);
     p.waitForJobs (600.0); // the search of dozens of settings takes minutes when the machine is busy
     REQUIRE (p.learnPhase() == SpectrairProcessor::LearnPhase::Ready);
-    const auto& picks = p.learnProposals();
-    for (int i = 0; i < 3; ++i)
-        INFO ("proposal " << i << ": removed " << picks[(std::size_t) i].removed << ", collateral " << picks[(std::size_t) i].collateral << " dB");
-    REQUIRE (picks[0].valid);
-    // A strong resonance: the proposals remove more than the settings LEARN started from.
-    CHECK (picks[0].removed > p.learnCurrent().removed);
-    const float before = getParam (p, params::id::depth);
-    p.applyLearnProposal (0);
-    CHECK (std::abs (getParam (p, params::id::depth) - (float) picks[0].values.depth) < 1.0e-3f);
-    CHECK (std::abs (getParam (p, params::id::selectivity) - (float) picks[0].values.selectivity) < 1.0e-3f);
+    const auto& natural = p.learnProposals()[1];
+    REQUIRE (natural.valid);
+    INFO ("natural: removed " << natural.removed << " (now " << p.learnCurrent().removed << "), " << natural.corrections << " bands, " << natural.shields << " shields");
+    CHECK (natural.corrections >= 1);
+    CHECK (natural.removed > p.learnCurrent().removed);
+    CHECK_FALSE (natural.set[0]);
+
+    const float depthBefore = getParam (p, params::id::depth);
+    p.applyLearnProposal (1);
+    CHECK (std::abs (getParam (p, params::id::depth) - (float) natural.values.depth) < 1.0e-3f);
+    int learned = 0, onIt = 0;
+    for (int b = 0; b < kNumBands; ++b)
+        if (natural.set[(std::size_t) b])
+        {
+            ++learned;
+            CHECK (getParam (p, params::bandId (b, P::On).toRawUTF8()) > 0.5f);
+            onIt += std::abs (std::log2 (getParam (p, params::bandId (b, P::Hz).toRawUTF8()) / 3200.0f)) < 0.15f && getParam (p, params::bandId (b, P::Depth).toRawUTF8()) > 1.0f ? 1 : 0;
+        }
+    CHECK (learned == natural.corrections + natural.shields);
+    CHECK (onIt == 1);
+    CHECK (std::abs (getParam (p, params::bandId (0, P::Hz).toRawUTF8()) - 500.0f) < 1.0f);
+    CHECK (std::abs (getParam (p, params::bandId (0, P::Depth).toRawUTF8()) - 0.4f) < 1.0e-3f);
+
+    // The session remembers which bands are LEARN's: the next LEARN may use them again, not the user's.
+    juce::MemoryBlock blob;
+    p.getStateInformation (blob);
+    auto secondOwner = std::make_unique<SpectrairProcessor>();
+    auto& second = *secondOwner;
+    second.setStateInformation (blob.getData(), (int) blob.getSize());
+    second.setPlayConfigDetails (2, 2, 48000.0, 480);
+    second.prepareToPlay (48000.0, 480);
+    CHECK (second.bandsLearnMayUse()[0] == false);
+    for (int b = 1; b < kNumBands; ++b)
+        CHECK (second.bandsLearnMayUse()[(std::size_t) b]);
+    for (int b = 1; b < kNumBands; ++b)
+        if (natural.set[(std::size_t) b])
+        {
+            setParam (second, params::bandId (b, P::Depth).toRawUTF8(), 0.77f); // touched by hand: it is the user's now
+            CHECK_FALSE (second.bandsLearnMayUse()[(std::size_t) b]);
+            break;
+        }
+
     CHECK (p.getUndoManager().undo());
-    CHECK (std::abs (getParam (p, params::id::depth) - before) < 1.0e-3f);
+    CHECK (std::abs (getParam (p, params::id::depth) - depthBefore) < 1.0e-3f);
+    for (int b = 1; b < kNumBands; ++b)
+        CHECK (getParam (p, params::bandId (b, P::On).toRawUTF8()) < 0.5f);
 }
 
 TEST_CASE ("The song profile and the reference live in the session, not in presets or A/B", "[plugin][song]")
@@ -660,11 +727,11 @@ TEST_CASE ("The learned voice detector is on in new instances and off in session
     CHECK (getParam (*loadedOwner, params::id::learnedVoice) < 0.5f);
 }
 
-TEST_CASE ("New instances run the v0.5 algorithm, sessions of v0.4 and older keep v0.4", "[plugin][state][algorithm]")
+TEST_CASE ("New instances run the newest algorithm, sessions keep the one they were made with", "[plugin][state][algorithm]")
 {
     juce::ScopedJuceInitialiser_GUI juce;
     auto freshOwner = std::make_unique<SpectrairProcessor>();
-    CHECK (juce::roundToInt (getParam (*freshOwner, params::id::algorithm)) == 1); // v0.5
+    CHECK (juce::roundToInt (getParam (*freshOwner, params::id::algorithm)) == 2); // v0.6
     CHECK (params::isExcludedFromPresets (params::id::algorithm));                 // a preset never switches it
     juce::MemoryBlock blob;
     freshOwner->getStateInformation (blob);
@@ -688,6 +755,20 @@ TEST_CASE ("New instances run the v0.5 algorithm, sessions of v0.4 and older kee
     auto thirdOwner = std::make_unique<SpectrairProcessor>();
     thirdOwner->setStateInformation (again.getData(), (int) again.getSize());
     CHECK (juce::roundToInt (getParam (*thirdOwner, params::id::algorithm)) == 0);
+    // A session of v0.5 says "1", as v0.5.0 wrote it: it stays on that engine now that there is a third one.
+    auto five = juce::AudioProcessor::getXmlFromBinary (blob.getData(), (int) blob.getSize());
+    REQUIRE (five != nullptr);
+    for (auto* child : five->getChildIterator())
+        if (child->getStringAttribute ("id") == params::id::algorithm)
+            child->setAttribute ("value", "1.0");
+    juce::MemoryBlock fromFive;
+    juce::AudioProcessor::copyXmlToBinary (*five, fromFive);
+    auto fifthOwner = std::make_unique<SpectrairProcessor>();
+    fifthOwner->setStateInformation (fromFive.getData(), (int) fromFive.getSize());
+    CHECK (juce::roundToInt (getParam (*fifthOwner, params::id::algorithm)) == 1);
+    EngineSettings settings;
+    params::ParameterReader (fifthOwner->getValueTreeState()).read (settings);
+    CHECK (settings.algorithm == 5);
 }
 
 TEST_CASE ("Presets saved by v0.4 keep their Mid Air at 5 kHz, factory presets say where it is", "[plugin][presets][focus]")

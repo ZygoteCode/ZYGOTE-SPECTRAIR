@@ -1,4 +1,4 @@
-// User controls of v0.2: bands, tilted Max Cut, band listen, loudness, learn, Mid/Side balance, limiter.
+// User controls of v0.2: bands, tilted Max Cut, band listen, loudness, Mid/Side balance, limiter.
 #include "DSP/Core/MathUtils.h"
 #include "DSP/Dynamics/TruePeakLimiter.h"
 #include "DSP/Metering/Loudness.h"
@@ -264,34 +264,4 @@ TEST_CASE ("Mid/Side balance sends air to the sides only", "[controls][ms]")
     INFO ("lift at 8.8 kHz: mid " << dm << " dB, side " << ds << " dB");
     CHECK (std::abs (dm) < 0.05);
     CHECK (ds > 0.2);
-}
-
-TEST_CASE ("Learn proposes more depth where resonances stick out, and always the same", "[controls][learn]")
-{
-    const double fs = 48000.0;
-    const int n = (int) (5.0 * fs);
-    const auto tone = harmonicTone (180.0, n, fs, -6.0, 0.3);
-    auto learn = [&] (const std::vector<float>& x) {
-        EngineSettings s;
-        SpectrairEngine e;
-        e.prepare (fs, 512, 1, s.quality);
-        e.setSettings (s);
-        e.learn().start (4.0, fs / e.hopSize());
-        auto y = x;
-        for (int pos = 0; pos < n; pos += 512)
-        {
-            float* io[1] = { y.data() + pos };
-            e.process (io, 1, std::min (512, n - pos));
-        }
-        REQUIRE (e.learn().finished());
-        return e.learn().suggest (0.0);
-    };
-    const auto clean = learn (tone), harsh = learn (withResonance (withResonance (tone, 2900.0, 14.0, 15.0, fs), 900.0, 12.0, 12.0, fs)), again = learn (tone);
-    INFO ("clean: depth " << clean.depth << " sensitivity " << clean.sensitivity << " (strongest " << clean.strongest << " dB); resonant: depth "
-          << harsh.depth << " sensitivity " << harsh.sensitivity << " (strongest " << harsh.strongest << " dB)");
-    CHECK (clean.valid);
-    CHECK (harsh.depth > clean.depth + 0.1);
-    CHECK (harsh.strongest > clean.strongest + 5.0);
-    CHECK (clean.depth == again.depth);
-    CHECK (clean.sensitivity == again.sensitivity);
 }

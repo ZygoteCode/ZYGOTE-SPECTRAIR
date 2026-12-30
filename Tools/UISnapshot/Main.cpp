@@ -5,7 +5,8 @@
 //   spectrair_ui_snapshot <out.png> [width height [page 0..7 [bands|history|browser|safe|song|reference|learn|link ...]]]
 //   link: a second instance, Lead of group A, plays a voice-like part next to this one (Background of group A).
 //   song: the song profile is learned from the material; reference: a brighter reference is matched (with song);
-//   learn: LEARN captures 3 s and proposes its settings.
+//   learn: LEARN listens to a sung line (changing notes and vowels, a breath now and then) and proposes its settings;
+//   listening: the same, still listening.
 
 #include "Plugin/PluginEditor.h"
 #include "Plugin/PluginProcessor.h"
@@ -85,7 +86,8 @@ int main (int argc, char** argv)
     if (options.contains ("bands")) editor->selectBand (3);
     if (options.contains ("browser")) editor->openPresetBrowser();
     if (options.contains ("song") || options.contains ("reference")) processor.startSongLearning();
-    if (options.contains ("learn")) processor.startLearn (3.0);
+    const bool singing = options.contains ("learn") || options.contains ("listening");
+    if (singing) processor.startLearn();
 
     // About 4 s: a 180 Hz harmonic tone (1/k) through a +10 dB resonance at 3.2 kHz, syllabic
     // envelope, sibilant noise bursts.
@@ -96,11 +98,54 @@ int main (int argc, char** argv)
     const double w0 = 2.0 * juce::MathConstants<double>::pi * 3200.0 / fs, alpha = std::sin (w0) / (2.0 * 12.0), A = std::pow (10.0, 10.0 / 40.0);
     const double b0 = 1 + alpha * A, b1 = -2 * std::cos (w0), b2 = 1 - alpha * A, a0 = 1 + alpha / A, a1 = -2 * std::cos (w0), a2 = 1 - alpha / A;
     double z1 = 0.0, z2 = 0.0;
-    for (int b = 0; b < 400; ++b)
+    // The line LEARN hears: harmonic tones on changing notes, each with hills and valleys of its own, every sixth sound a breath.
+    double f0 = 200.0, hiss = 0.0, hills[6][2] {}, slope = -9.0;
+    int sound = -1;
+    std::vector<double> partials;
+    auto sing = [&] (double t) {
+        if (const int now = (int) (t / 0.42); now != sound)
+        {
+            sound = now;
+            f0 = 130.0 * std::exp2 (rng.nextDouble());
+            slope = -6.0 - 6.0 * rng.nextDouble();
+            for (auto& h : hills) { h[0] = 5.0 + 32.0 * rng.nextDouble(); h[1] = 28.0 * rng.nextDouble() - 14.0; }
+            partials.clear();
+            for (int k = 1; k * f0 < 16000.0; ++k)
+            {
+                const double z = 21.4 * std::log10 (4.37 * k * f0 / 1000.0 + 1.0);
+                double db = slope * std::log2 (k * f0 / 200.0);
+                for (const auto& h : hills) db += h[1] * std::exp (-0.08 * (z - h[0]) * (z - h[0]));
+                partials.push_back (std::pow (10.0, db / 20.0));
+            }
+        }
+        const double inside = std::fmod (t, 0.42) / 0.42, envelope = juce::jmin (1.0, 15.0 * inside, 15.0 * (1.0 - inside));
+        const double white = rng.nextDouble() * 2.0 - 1.0;
+        if (sound % 6 == 5)
+        {
+            const double y = white - hiss;
+            hiss = white;
+            return 0.02 * envelope * y;
+        }
+        phase += 2.0 * juce::MathConstants<double>::pi * f0 * (1.0 + 0.004 * std::sin (35.0 * t)) / fs;
+        double v = 0.0002 * white;
+        for (std::size_t k = 0; k < partials.size(); ++k)
+            v += 0.12 * partials[k] * std::sin ((double) (k + 1) * phase);
+        return 0.5 * envelope * v;
+    };
+    for (int b = 0; b < (options.contains ("learn") ? 1500 : 400); ++b)
     {
         for (int i = 0; i < block; ++i)
         {
             const double t = (b * block + i) / fs;
+            if (singing)
+            {
+                const double v = sing (t), y = (b0 * v + z1) / a0;
+                z1 = (b1 * v - a1 * y) / a0 + z2;
+                z2 = (b2 * v - a2 * y) / a0;
+                buffer.setSample (0, i, (float) y);
+                buffer.setSample (1, i, (float) y);
+                continue;
+            }
             phase += 2.0 * juce::MathConstants<double>::pi * 180.0 * (1.0 + 0.004 * std::sin (2.0 * juce::MathConstants<double>::pi * 5.0 * t)) / fs;
             double v = 0.0;
             for (int k = 1; k * 180 < 16000; ++k)
@@ -129,6 +174,8 @@ int main (int argc, char** argv)
             lead->processBlock (leadBuffer, midi);
         }
         processor.processBlock (buffer, midi);
+        if (singing && b % 10 == 0)
+            processor.updateSetup(), processor.pollNow(); // the message thread's timer does not run here
         if (b % 3 == 0)
             editor->refreshFromProcessor();
     }

@@ -93,35 +93,39 @@ def split(names: list[str], count: dict[str, int], seed: int) -> dict[str, list[
 GROUPS = ("read", "sung", "guitar", "music")
 
 
-def build(part: str, group: str) -> list[tuple[str, str, np.ndarray]]:
+def build(part: str, group: str, take: int = 1) -> list[tuple[str, str, np.ndarray]]:
+    """take 2: the same people, guitars and songs in another recording (another passage), in the same order."""
+    second = take == 2
     out = []
     read, sung = group == "read", group == "sung"
     if read and (root := folder("SPECTRAIR_VCTK")):
         people = [p.name for p in root.iterdir() if p.is_dir()]
         for name in split(people, VCTK_COUNT, 6)[part]:
-            files = sorted((root / name).glob("*_mic1.flac"))[4:12]
+            files = sorted((root / name).glob("*_mic1.flac"))[12:20] if second else sorted((root / name).glob("*_mic1.flac"))[4:12]
             out.append(("read", "vctk-" + name, tighten(np.concatenate([decode(f) for f in files]))))
     if read and part == "held" and (root := folder("SPECTRAIR_TSP")):
         for name in ("FA", "FC", "FE", "FG", "FI", "FK", "MA", "MC", "ME", "MG", "MI", "MK"):
-            files = sorted((root / name).glob("*.wav"))[:7]
+            files = sorted((root / name).glob("*.wav"))[7:14] if second else sorted((root / name).glob("*.wav"))[:7]
             if files:
                 out.append(("read", "tsp-" + name, tighten(np.concatenate([decode(f) for f in files]))))
     if read and (root := folder("SPECTRAIR_PTDB")):
         for name in PTDB[part]:
-            files = sorted((root / ("FEMALE" if name[0] == "F" else "MALE") / "MIC" / name).glob("*.wav"))[2:6]
+            files = sorted((root / ("FEMALE" if name[0] == "F" else "MALE") / "MIC" / name).glob("*.wav"))[slice(6, 10) if second else slice(2, 6)]
             out.append(("read", "ptdb-" + name, tighten(np.concatenate([decode(f) for f in files]))))
     if sung and (root := folder("SPECTRAIR_VOCALSET")):
         for name in VOCALSET[part]:
             for style in ("straight", "vibrato"):
                 files = sorted((root / name / "excerpts" / style).glob("*.wav"))
                 if files:
-                    out.append(("sung", f"vocalset-{name}-{style}", tighten(decode(files[0], 0.0, 40.0))))
+                    out.append(("sung", f"vocalset-{name}-{style}", tighten(decode(files[min(1, len(files) - 1)] if second else files[0], 0.0, 40.0))))
     if sung and (root := folder("SPECTRAIR_URSING")):
         for name in split([p.stem for p in root.glob("*.flac")], URSING_COUNT, 7)[part]:
-            out.append(("sung", "ursing-" + name, tighten(decode(root / (name + ".flac"), 20.0, 80.0))))
+            out.append(("sung", "ursing-" + name, tighten(decode(root / (name + ".flac"), 100.0 if second else 20.0, 80.0))))
     if group == "guitar" and (root := folder("SPECTRAIR_GUITARSET")):
         for name in split([p.stem for p in root.glob("*.wav")], GUITAR_COUNT, 8)[part]:
-            out.append(("guitar", "guitar-" + name, tighten(decode(root / (name + ".wav"), 0.0, 20.0))))
+            # the other part of the same piece, on the same guitar and microphone
+            other = name.replace("_solo_", "_COMP_").replace("_comp_", "_solo_").replace("_COMP_", "_comp_")
+            out.append(("guitar", "guitar-" + name, tighten(decode(root / ((other if second else name) + ".wav"), 0.0, 20.0))))
     if group == "music" and (root := folder("SPECTRAIR_FMA")):
         # Two hundred songs in a fixed order; the first ones that reach 19 kHz: 36 to fit, 14 to develop, 20 to judge.
         wanted = sum(MUSIC_COUNT.values())
@@ -142,25 +146,28 @@ def build(part: str, group: str) -> list[tuple[str, str, np.ndarray]]:
             if x is None:
                 continue
             if first <= found < first + MUSIC_COUNT[part]:
-                out.append(("music", "fma-" + name[:-4], x))
+                out.append(("music", "fma-" + name[:-4], tighten(decode(root / name, 4.0 + SECONDS + 1.0, SECONDS + 1.0)) if second else x))
             found += 1
             if found >= wanted:
                 break
     return out
 
 
-def load(part: str, groups: tuple[str, ...] = GROUPS) -> list[tuple[str, str, np.ndarray]]:
+def load(part: str, groups: tuple[str, ...] = GROUPS, take: int = 1) -> list[tuple[str, str, np.ndarray]]:
     CACHE.mkdir(parents=True, exist_ok=True)
     out = []
     for group in groups:
-        path = CACHE / f"material_{part}_{group}.npz"
+        path = CACHE / f"material_{part}_{group}{'_2' if take == 2 else ''}.npz"
         if not path.exists():
-            clips = build(part, group)
+            clips = build(part, group, take)
             np.savez(path, names=np.array([f"{g}|{p}" for g, p, _ in clips]), **{f"x{i}": x for i, (_, _, x) in enumerate(clips)})
         data = np.load(path)
         out += [(*name.split("|"), data[f"x{i}"]) for i, name in enumerate(data["names"])]
     if not out:
         sys.exit("no dataset found: see the environment variables in " + __file__)
+    if take == 2:                   # the same choice as the first take
+        names = {c[1] for c in load(part, groups)}
+        return [c for c in out if c[1] in names]
     return [c for c in out if c[0] != "music" or full_band(c[2])]
 
 

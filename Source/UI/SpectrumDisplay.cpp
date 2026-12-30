@@ -1,4 +1,5 @@
 #include "UI/SpectrumDisplay.h"
+#include "Engine/ZLS/SoundEvidence.h"
 
 #include <cmath>
 
@@ -328,6 +329,31 @@ void SpectrumDisplay::paintBands (juce::Graphics& g)
     }
 }
 
+void SpectrumDisplay::paintPlaces (juce::Graphics& g)
+{
+    for (const auto& p : places)
+    {
+        const float x0 = xOf ((float) (p.hz * std::exp2 (-0.5 * p.widthOct))), x1 = xOf ((float) (p.hz * std::exp2 (0.5 * p.widthOct)));
+        const auto area = juce::Rectangle<float> (x0, plot.getY(), juce::jmax (3.0f, x1 - x0), plot.getHeight()).getIntersection (plot);
+        if (area.isEmpty())
+            continue;
+        const auto colour = p.belief >= SoundEvidence::kSure ? colours::protect : p.belief >= SoundEvidence::kLikely ? colours::harmonics : colours::textMuted;
+        juce::ColourGradient fade (colour.withAlpha ((float) (0.10 + 0.22 * p.belief)), area.getX(), area.getY(), colour.withAlpha (0.0f), area.getX(), area.getBottom(), false);
+        g.setGradientFill (fade);
+        g.fillRect (area);
+        const float x = xOf ((float) p.hz);
+        g.setColour (colour.withAlpha (0.8f));
+        g.drawVerticalLine (juce::roundToInt (x), plot.getY() + 34.0f, plot.getBottom());
+        auto box = juce::Rectangle<float> (x - 34.0f, plot.getY() + 20.0f, 68.0f, 14.0f);
+        box.setX (juce::jlimit (plot.getX(), plot.getRight() - box.getWidth(), box.getX()));
+        g.setColour (colours::background.withAlpha (0.75f));
+        g.fillRoundedRectangle (box, 3.0f);
+        g.setFont (font (10.5f));
+        g.setColour (colours::textPrimary);
+        g.drawText ("+" + juce::String (p.heightDb, 1) + " dB", box, juce::Justification::centred);
+    }
+}
+
 void SpectrumDisplay::paintMarkers (juce::Graphics& g)
 {
     // Strongest first; a label that would cover another one is left out.
@@ -399,6 +425,8 @@ void SpectrumDisplay::paint (juce::Graphics& g)
     }
     if (frame.valid && ! history)
         paintMarkers (g);
+    if (! places.empty())
+        paintPlaces (g);
     paintBands (g);
     g.restoreState();
 

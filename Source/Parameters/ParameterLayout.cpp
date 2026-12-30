@@ -124,7 +124,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
     l.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { id::learnedVoice, 4 }, "Learned Voice Detector", true));
     l.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { id::surgicalBass, 4 }, "Surgical Bass", false));
     l.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { id::algorithm, 5 }, "Algorithm",
-                                                         juce::StringArray { "v0.4", "v0.5" }, 1));
+                                                         juce::StringArray { "v0.4", "v0.5", "v0.6" }, 2)); // sessions store the index
     l.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { id::deepRange, 5 }, "Deep Range", false));
     Range focus (3000.0f, 10000.0f, 10.0f);
     focus.setSkewForCentre (5500.0f);
@@ -209,7 +209,7 @@ void ParameterReader::read (EngineSettings& s) const noexcept
     s.tonalFocus = v (tonalFocusP);
     s.learnedGate = v (learnedVoiceP) > 0.5;
     s.surgicalBass = v (surgicalBassP) > 0.5;
-    s.algorithm = 4 + std::clamp ((int) std::lround (v (algorithmP)), 0, 1);
+    s.algorithm = 4 + std::clamp ((int) std::lround (v (algorithmP)), 0, 2);
     s.deepRange = v (deepRangeP) > 0.5;
     s.midAirHz = v (midAirHzP);
     s.restore = v (restore); s.restoreAuto = v (restoreAuto) > 0.5; s.restoreHz = v (restoreHz);

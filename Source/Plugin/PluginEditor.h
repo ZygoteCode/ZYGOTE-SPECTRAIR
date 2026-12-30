@@ -3,6 +3,7 @@
 #include "Plugin/PluginProcessor.h"
 #include "Presets/SettingsSlots.h"
 #include "UI/Controls.h"
+#include "UI/LearnView.h"
 #include "UI/PresetBar.h"
 #include "UI/PresetBrowser.h"
 #include "UI/SpectrumDisplay.h"
@@ -47,13 +48,14 @@ public:
 
     /** Pulls meters and the spectrum from the processor (called by the GUI timer; public for tools). */
     void refreshFromProcessor();
-    /** 0 Resonance, 1 Bands, 2 Air, 3 Intelligence, 4 Sidechain & Stereo, 5 Output & Monitor, 6 Song & Reference. */
+    /** 0 Resonance, 1 Bands, 2 Air, 3 Intelligence, 4 Sidechain & Stereo, 5 Output & Monitor, 6 Song & Reference,
+        7 Link & Surround, 8 Learn. */
     void showPage (int index);
     void selectBand (int band);
     void openPresetBrowser() { browser.open(); }
     void showHistory (bool show) { spectrum.setHistory (show); }
 
-    static constexpr int kPages = 8;
+    static constexpr int kPages = 9, kLearnPage = 8;
 
     /** Audio files dropped on the window: on its left half they teach the song, on its right half they become the
         reference. */
@@ -103,7 +105,9 @@ private:
     juce::ToggleButton safeColours { "Colour-blind safe" };
     juce::TextButton learnButton { "LEARN" }, loudnessReset { "RESET LUFS" };
     std::array<juce::TextButton, 3> learnPick;
-    juce::Label learnText, cutoffText, bandText, morphLabel;
+    juce::Label cutoffText, bandText, morphLabel;
+    ui::LearnView learnView;
+    juce::Label learnedVoiceText;
     juce::Slider morphSlider;
     int learnPhaseShown = -1, songFrames = 0;
     // Song & reference page.

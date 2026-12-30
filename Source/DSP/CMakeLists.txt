@@ -12,6 +12,7 @@ add_library(spectrair_dsp STATIC
     ../Engine/ZRM/SpectrumAverage.cpp
     ../Engine/ZRM/ToneMatch.cpp
     ../Engine/ZLS/SettingsSearch.cpp
+    ../Engine/ZLS/SoundEvidence.cpp
     ../Engine/ZLINK/LinkBoard.cpp
     ../Engine/ZLD/LearnedDetector.cpp
     ../Engine/SessionData.cpp

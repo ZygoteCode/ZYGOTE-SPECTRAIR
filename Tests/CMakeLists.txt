@@ -33,6 +33,7 @@ catch_discover_tests(spectrair_tests DISCOVERY_MODE PRE_TEST)
 # ------------------------------------------------------------------------------
 if (ZYGOTE_HAVE_PLUGIN)
     add_executable(spectrair_plugin_tests Integration/PluginTests.cpp)
+    target_include_directories(spectrair_plugin_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     target_link_libraries(spectrair_plugin_tests PRIVATE spectrair_plugin_shared Catch2::Catch2WithMain)
     set_target_properties(spectrair_plugin_tests PROPERTIES FOLDER "SPECTRAIR/Tests")
     catch_discover_tests(spectrair_plugin_tests DISCOVERY_MODE PRE_TEST)

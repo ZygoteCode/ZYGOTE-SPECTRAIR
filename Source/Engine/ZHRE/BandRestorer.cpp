@@ -133,8 +133,10 @@ void BandRestorer::analyse (const float* power) noexcept
         const double below = (levelDb[(std::size_t) b - 1] + levelDb[(std::size_t) b - 2] + levelDb[(std::size_t) b - 3]) / 3.0;
         if (b + 1 < bands)
             above = std::max (above, levelDb[(std::size_t) b + 1]);
-        const bool usual = edge >= 2.0 * kLowestHz;
-        if (b + 4 < bands && edge <= kHighestCutoffHz && (usual || rebuilt) && below - above >= (usual ? kDropDb : kTelephoneDropDb))
+        // v0.6: from 3.25 kHz (telephones), and the lower the edge the deeper the drop has to be, because voices fall steeply
+        // there on their own (up to 28 dB at 3.25 kHz, 22 dB at 4 kHz among 110 recordings; a telephone falls by 45 and more).
+        const double needed = rebuilt ? kDropDb + (kTelephoneDropDb - kDropDb) * clamp01 ((4500.0 - edge) / 1250.0) : kDropDb;
+        if (b + 4 < bands && edge <= kHighestCutoffHz && (rebuilt || edge >= 2.0 * kLowestHz) && below - above >= needed)
             found = edge;
         else if (found > 0.0)
             break;

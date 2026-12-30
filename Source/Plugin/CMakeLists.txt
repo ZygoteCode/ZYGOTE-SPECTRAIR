@@ -26,6 +26,7 @@ target_sources(spectrair_plugin_shared INTERFACE
     "${SRC}/UI/ZygoteLookAndFeel.cpp"
     "${SRC}/UI/Controls.cpp"
     "${SRC}/UI/SpectrumDisplay.cpp"
+    "${SRC}/UI/LearnView.cpp"
 )
 target_include_directories(spectrair_plugin_shared INTERFACE "${SRC}")
 target_compile_definitions(spectrair_plugin_shared INTERFACE

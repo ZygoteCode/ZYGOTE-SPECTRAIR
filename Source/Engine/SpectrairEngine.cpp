@@ -823,14 +823,12 @@ void SpectrairEngine::analyseFrame (const std::complex<float>* const* spectra, i
     // --- ZRCE / ZRCS: reduction targets (the low band from the long analysis) ---
     const float* audible = nullptr;
     const bool judge = s.audibleOnly > 0.0 && s.depth > 0.0;
-    if (judge || learnCollector.running())
-    {
-        SPECTRAIR_SCOPE ("evidence");
-        ResonanceControl::computeEvidence (analyzerLinked, s, evidence.data());
-    }
-    learnCollector.collect (analyzerLinked, evidence.data(), s.lowHz, s.highHz);
     if (judge)
     {
+        {
+            SPECTRAIR_SCOPE ("evidence");
+            ResonanceControl::computeEvidence (analyzerLinked, s, evidence.data());
+        }
         SPECTRAIR_SCOPE ("masking");
         if (++maskingCounter >= maskingEvery)
         {

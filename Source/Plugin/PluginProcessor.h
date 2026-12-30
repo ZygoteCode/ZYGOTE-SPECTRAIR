@@ -76,19 +76,25 @@ public:
     /** Applies a changed quality mode or limiter, which need new buffers and change the latency (message
         thread; called by a 10 Hz timer, public for tests). */
     void updateSetup();
-    /** LEARN (message thread): captures the next seconds of programme (pauses do not count), then tries dozens of
-        settings on it in the background and proposes three. Nothing changes until one is applied. */
+    /** LEARN (message thread): captures programme (pauses do not count) until enough different sounds were heard - from 8 to
+        20 seconds, or exactly as many as asked for - then tries dozens of settings on it in the background and proposes
+        three. Nothing changes until one is applied. */
     enum class LearnPhase { Idle, Listening, Trying, Ready };
-    void startLearn (double seconds = 8.0);
+    static constexpr double kLearnLeastSeconds = 8.0, kLearnMostSeconds = 20.0;
+    void startLearn (double seconds = 0.0);
     void cancelLearn();
     [[nodiscard]] LearnPhase learnPhase() const noexcept { return (LearnPhase) learnState.load(); }
     /** 0..1 within the current phase. */
     [[nodiscard]] double learnProgress() const noexcept;
     [[nodiscard]] const std::array<SettingsSearch::Proposal, 3>& learnProposals() const noexcept { return search.proposals(); }
     [[nodiscard]] const SettingsSearch::Proposal& learnCurrent() const noexcept { return search.current(); }
-    /** The rules of the old LEARN still propose De-Ess and air (dark programme) and spot a band-limited recording. */
-    [[nodiscard]] const LearnSuggestion& learnRules() const noexcept { return rules; }
-    /** Applies proposal 0 (light), 1 (natural) or 2 (firm), with the rules' De-Ess and air: one undo step. */
+    /** De-Ess, air and Restore, the same for all three. */
+    [[nodiscard]] const SettingsSearch::Others& learnOthers() const noexcept { return search.others(); }
+    /** What sticks out in the recording and is not the source's own: until the settings are ready, what was heard so far. */
+    [[nodiscard]] const SoundEvidence::Result& learnHeard() const noexcept { return learnPhase() == LearnPhase::Ready ? search.heard() : heardSoFar; }
+    /** The bands the next LEARN may use: those that are off, and those it set itself and nobody has touched since. */
+    [[nodiscard]] std::array<bool, (std::size_t) kNumBands> bandsLearnMayUse() const noexcept;
+    /** Applies proposal 0 (light), 1 (natural) or 2 (firm), with the bands it needs and the other knobs: one undo step. */
     void applyLearnProposal (int kind);
 
     /** SONG PROFILE (message thread). Learning listens to the playing song, or reads a file in the background. */
@@ -110,6 +116,8 @@ public:
     /** What a file job (song or reference) is doing, or the error it ended with; empty when idle. */
     [[nodiscard]] juce::String jobStatus() const;
     [[nodiscard]] bool isJobRunning() const noexcept { return jobRunning.load(); }
+    /** For tests and tools: what the 10 Hz timer does. */
+    void pollNow() { pollJobs(); }
     /** For tests and tools: waits until the file jobs and the search are done (message thread pumps nothing). */
     void waitForJobs (double maxSeconds = 60.0);
     /** The host restarts playback (a bounce, a jump): with a song profile in use, the next block starts from scratch so
@@ -178,11 +186,16 @@ private:
     std::vector<std::vector<float>> capture;
     std::atomic<int> captureWritten { 0 }, learnState { 0 };
     std::atomic<bool> capturing { false }, searchDone { false }, searchCancel { false };
+    std::atomic<bool> captureEnough { false };   // the message thread has heard enough: stop here
     SongProfile snapshot;                        // message thread: the newest one from the audio thread
-    bool songWasLearning = false;
-    int captureWanted = 0;
+    bool songWasLearning = false, captureFixed = false;
+    int captureWanted = 0, earRead = 0, earPolls = 0;
+    SoundEvidence ear;                           // message thread: counts the different sounds while the capture goes on
+    SoundEvidence::Result heardSoFar;
     SettingsSearch search;
-    LearnSuggestion rules;
+    /** The bands LEARN set last (all values as set): as long as they are untouched the next LEARN may use them again. */
+    BandArray learnedBands {};
+    std::array<bool, (std::size_t) kNumBands> learnedSet {};
     double preparedRate = 0.0;
     int preparedBlock = 0, preparedChannels = 2;
     // Surround: the channels' roles for each Surround Link mode (computed in prepareToPlay), the mode in use.

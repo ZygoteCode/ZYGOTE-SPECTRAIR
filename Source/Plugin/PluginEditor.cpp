@@ -188,7 +188,7 @@ SpectrairEditor::SpectrairEditor (SpectrairProcessor& p)
     bindCombo (monitor, params::id::monitor, monitorAtt, "Listen: ", "Listen to the output, the difference, only what is removed or only what is added");
     bindCombo (limiterMode, params::id::limiter, limiterAtt, "Limiter: ", "Output protection: soft clipper (no latency) or true-peak limiter (adds 1.8 ms)");
     bindCombo (algorithm, params::id::algorithm, algorithmAtt, "Algorithm: ",
-               "v0.5: the current engine. v0.4: exactly the engine of v0.4, which sessions saved with v0.4 or older keep");
+               "v0.6: the current engine (its Restore is new). v0.5 and v0.4: exactly those engines, sample for sample; sessions keep the one they were made with");
     bindCombo (linkGroup, params::id::linkGroup, linkGroupAtt, "Group: ", "Instances that talk: instances of ZYGOTE SPECTRAIR in the same group make room for each other, without sidechain routing");
     bindCombo (linkRole, params::id::linkRole, linkRoleAtt, "Role: ", "Lead: the others make room for it. Support: makes room for the Leads. Background: makes room for Leads and Supports");
     bindCombo (surroundLink, params::id::surroundLink, surroundLinkAtt, "Surround: ", "More than two channels: one analysis for all of them, one per pair of mirrored speakers, or one per channel. The LFE is never processed");
@@ -240,7 +240,7 @@ SpectrairEditor::SpectrairEditor (SpectrairProcessor& p)
           { params::id::timbre, "Timbre", &colours::harmonics, "Generated harmonics: odd (0 %, edgier) to mostly even (100 %, rounder)" },
           { params::id::ceiling, "Ceiling", &colours::enhance, "Maximum spectral lift at any frequency" },
           { params::id::dynamicEnhance, "Dynamic", &colours::enhance, "How strongly the lift favours quiet detail over loud peaks" },
-          { params::id::restore, "Restore", &colours::sidechain, "Generates the missing band above the cutoff of band-limited recordings (lossy files, old recordings)" },
+          { params::id::restore, "Restore", &colours::sidechain, "Makes the missing band above the cutoff of band-limited recordings (lossy files, telephones, voice messages, old recordings) out of breath and harmonics; at 100 % as strong as such a recording usually has it" },
           { params::id::restoreHz, "Restore From", &colours::sidechain, "Cutoff to restore from when Auto is off" } },
         { { params::id::character, "Character", &colours::protect, "Protects moving peaks and, on voices, the tracked formants" },
           { params::id::transientProtection, "Transients", &colours::protect, "Suspends reduction on onsets" },
@@ -259,6 +259,7 @@ SpectrairEditor::SpectrairEditor (SpectrairProcessor& p)
         { { params::id::matchAmount, "Match Amount", &colours::sidechain, "How much of the difference from the reference's tonal balance is corrected" },
           { params::id::matchRange, "Match Range", &colours::sidechain, "The largest change at any frequency (two thirds of it below 100 Hz)" } },
         { { params::id::makeRoom, "Make Room", &colours::sidechain, "How much room this instance makes where the instances above it in its group play (like Unmask)" } },
+        {},
     };
     for (int i = 0; i < kPages; ++i)
         for (const auto& k : pageKnobs[i])
@@ -297,7 +298,7 @@ SpectrairEditor::SpectrairEditor (SpectrairProcessor& p)
     spectrum.onBandSelected = [this] (int b) { selectBand (b); };
 
     // Learn. It runs in the processor: closing the window does not stop it.
-    learnButton.setTooltip ("Listen to 8 seconds of the programme, then try dozens of settings on it and propose three (nothing changes until you pick one)");
+    learnButton.setTooltip ("Listen to 8 to 20 seconds of the programme, find what the microphone, the room or an EQ adds to it, try dozens of settings on it and propose three (nothing changes until you pick one)");
     learnButton.onClick = [this] {
         const auto phase = processor.learnPhase();
         if (phase == SpectrairProcessor::LearnPhase::Listening || phase == SpectrairProcessor::LearnPhase::Trying)
@@ -307,8 +308,8 @@ SpectrairEditor::SpectrairEditor (SpectrairProcessor& p)
         updateLearn();
     };
     const char* pickNames[] = { "LIGHT", "NATURAL", "FIRM" };
-    const char* pickTips[] = { "The most it can remove while hardly touching what does not resonate (one undo step)",
-                               "A balance of removal and care (one undo step)", "Removes the most, with more change elsewhere (one undo step)" };
+    const char* pickTips[] = { "Only what it is sure of, and hardly anything else (one undo step)",
+                               "A balance of removal and care (one undo step)", "Also what is only likely, with more change elsewhere (one undo step)" };
     for (int i = 0; i < 3; ++i)
     {
         learnPick[(std::size_t) i].setButtonText (pickNames[i]);
@@ -345,7 +346,8 @@ SpectrairEditor::SpectrairEditor (SpectrairProcessor& p)
     loudnessReset.setTooltip ("Restart the integrated loudness measurement");
     loudnessReset.onClick = [this] { processor.resetLoudness(); };
 
-    for (auto* l : { &learnText, &cutoffText, &bandText, &morphLabel, &songText, &refText, &linkText })
+    learnedVoiceText.setText ("A detector trained on singers and speakers weighs each cut on voices. LEARN has a page of its own.", juce::dontSendNotification);
+    for (auto* l : { &learnedVoiceText, &cutoffText, &bandText, &morphLabel, &songText, &refText, &linkText })
     {
         l->setFont (font (12.0f));
         l->setColour (juce::Label::textColourId, colours::textSecondary);
@@ -355,8 +357,8 @@ SpectrairEditor::SpectrairEditor (SpectrairProcessor& p)
     cutoffText.setJustificationType (juce::Justification::centredLeft);
     morphLabel.setJustificationType (juce::Justification::centredLeft);
     const std::pair<juce::Component*, int> extras[] = {
-        { &detection, 0 }, { &surgicalBass, 0 }, { &deepRange, 0 }, { &bandListen, 1 }, { &bandText, 1 }, { &restoreAuto, 2 }, { &cutoffText, 2 }, { &learnButton, 3 }, { &learnPick[0], 3 },
-        { &learnPick[1], 3 }, { &learnPick[2], 3 }, { &learnText, 3 }, { &learnedVoice, 3 }, { &scMode, 4 }, { &stereoMode, 4 }, { &adaptiveLink, 4 }, { &monitor, 5 },
+        { &detection, 0 }, { &surgicalBass, 0 }, { &deepRange, 0 }, { &bandListen, 1 }, { &bandText, 1 }, { &restoreAuto, 2 }, { &cutoffText, 2 }, { &learnView, kLearnPage }, { &learnButton, kLearnPage },
+        { &learnPick[0], kLearnPage }, { &learnPick[1], kLearnPage }, { &learnPick[2], kLearnPage }, { &learnedVoice, 3 }, { &learnedVoiceText, 3 }, { &scMode, 4 }, { &stereoMode, 4 }, { &adaptiveLink, 4 }, { &monitor, 5 },
         { &limiterMode, 5 }, { &algorithm, 5 }, { &gainMatch, 5 }, { &copyButton, 5 }, { &pasteButton, 5 }, { &morphSlider, 5 }, { &morphLabel, 5 }, { &safeColours, 5 },
         { &loudnessReset, 5 }, { &songLearn, 6 }, { &songFile, 6 }, { &songClear, 6 }, { &useSong, 6 }, { &songText, 6 }, { &refLoad, 6 },
         { &refClear, 6 }, { &refText, 6 }, { &linkGroup, 7 }, { &linkRole, 7 }, { &surroundLink, 7 }, { &linkText, 7 }
@@ -368,7 +370,7 @@ SpectrairEditor::SpectrairEditor (SpectrairProcessor& p)
     }
 
     const char* pageNames[] = { "RESONANCE", "BANDS", "AIR & RESTORE", "INTELLIGENCE", "SIDECHAIN & STEREO", "OUTPUT & MONITOR", "SONG & REFERENCE",
-                                "LINK & SURROUND" };
+                                "LINK & SURROUND", "LEARN" };
     for (int i = 0; i < kPages; ++i)
     {
         auto* b = pageButtons.add (new juce::TextButton (pageNames[i]));
@@ -423,6 +425,7 @@ void SpectrairEditor::showPage (int index)
             c->setVisible (shown);
     }
     resized();
+    updateLearn(); // what LEARN found is drawn in the display while its page is open
 }
 
 void SpectrairEditor::setColourBlindSafe (bool safe)
@@ -452,54 +455,90 @@ void SpectrairEditor::updateLearn()
     const auto phase = processor.learnPhase();
     learnPhaseShown = (int) phase;
     const auto& picks = processor.learnProposals();
+    const auto& heard = processor.learnHeard();
+    const int percent = juce::roundToInt (100.0 * processor.learnProgress());
     for (int i = 0; i < 3; ++i)
         learnPick[(std::size_t) i].setEnabled (phase == Phase::Ready && picks[(std::size_t) i].valid);
-    const int percent = juce::roundToInt (100.0 * processor.learnProgress());
-    if (phase == Phase::Listening)
-    {
-        learnButton.setButtonText ("LISTENING  " + juce::String (percent) + " %");
-        learnText.setText ("Play a typical part: 8 seconds are captured, pauses do not count. Then dozens of settings are tried on it.", juce::dontSendNotification);
-        return;
-    }
-    if (phase == Phase::Trying)
-    {
-        learnButton.setButtonText ("TRYING  " + juce::String (percent) + " %");
-        learnText.setText ("Trying settings on the captured audio in the background (press to cancel).", juce::dontSendNotification);
-        return;
-    }
-    learnButton.setButtonText ("LEARN");
-    if (phase != Phase::Ready)
-    {
-        learnText.setText ("LEARN captures 8 seconds, tries dozens of settings on them and proposes three. Nothing changes until you pick one.", juce::dontSendNotification);
-        return;
-    }
+    learnButton.setButtonText (phase == Phase::Listening ? juce::String ("LISTENING") : phase == Phase::Trying ? "TRYING  " + juce::String (percent) + " %" : juce::String ("LEARN"));
+
+    LearnView::Content c;
+    std::vector<SpectrumDisplay::Place> places;
     auto pct = [] (double v) { return juce::String (juce::roundToInt (100.0 * v)) + " %"; };
-    auto line = [&] (const juce::String& name, const SettingsSearch::Proposal& q) {
-        return name + ": removes " + pct (q.removed) + " of the excess, " + juce::String (q.collateral, 2) + " dB elsewhere";
-    };
-    juce::String t;
-    t << line ("Now", processor.learnCurrent()) << "\n";
-    const char* names[] = { "Light", "Natural", "Firm" };
-    const char* tips[] = { "The most it can remove while hardly touching what does not resonate", "A balance of removal and care", "Removes the most, with more change elsewhere" };
-    for (int i = 0; i < 3; ++i)
+    if (phase != Phase::Idle)
     {
-        const auto& q = picks[(std::size_t) i];
-        if (! q.valid)
+        c.voiced = heard.voicedSounds;
+        c.noisy = heard.noisySounds;
+        c.wanted = SoundEvidence::kSoundsWanted + 5;
+        c.seconds = heard.seconds;
+        for (const auto& f : heard.findings)
         {
-            learnPick[(std::size_t) i].setTooltip (juce::String (tips[i]) + ": none on this audio (nothing between the other two)");
-            continue;
+            if (f.heightDb < 2.5)
+                continue;
+            juce::String hint;
+            if (f.probability < SoundEvidence::kSure)
+                hint = f.fewVoiced ? "other notes or words would tell" : f.fewNoisy ? "a breath or an s would tell" : "";
+            c.rows.push_back ({ f.hz, f.heightDb, f.probability, hint });
+            places.push_back ({ f.hz, f.widthOct, f.heightDb, f.probability });
         }
-        t << line (names[i], q) << "\n";
-        learnPick[(std::size_t) i].setTooltip (juce::String (tips[i]) + ". Depth " + pct (q.values.depth) + ", Sensitivity " + pct (q.values.sensitivity)
-                                               + ", Selectivity " + pct (q.values.selectivity) + ", Detail " + pct (q.values.detail) + ", Release "
-                                               + juce::String (juce::roundToInt (q.values.releaseMs)) + " ms, Character " + pct (q.values.character) + " (one undo step)");
     }
-    const auto& r = processor.learnRules();
-    if (r.valid && (r.deEss > 0.0 || r.midAir > 0.0 || r.highAir > 0.0))
-        t << "With each: De-Ess " << pct (r.deEss) << (r.midAir > 0.0 || r.highAir > 0.0 ? ", Mid / High Air " + pct (r.midAir) + " / " + pct (r.highAir) + " (dark programme)" : juce::String()) << ".";
-    if (r.valid && r.restoreHz > 0.0)
-        t << "  The recording ends at " << juce::String (r.restoreHz / 1000.0, 1) << " kHz: consider Restore.";
-    learnText.setText (t, juce::dontSendNotification);
+    switch (phase)
+    {
+        case Phase::Idle:
+            c.message = "LEARN sets the knobs for you. It listens until it has heard enough different sounds (8 to 20 seconds, pauses do not count), finds what the "
+                        "microphone, the room or an EQ adds to them and says how sure it is, then tries dozens of settings on what it heard and proposes three. "
+                        "Nothing changes until you pick one.";
+            break;
+        case Phase::Listening:
+            c.listening = true;
+            c.message = "Play a typical part. Different notes and words count, not seconds: a held note says once what it says. A breath and a few consonants help to tell the "
+                        "microphone from the voice.";
+            break;
+        case Phase::Trying:
+            c.message = "Trying settings on what it heard, in the background (press to cancel).";
+            break;
+        case Phase::Ready:
+        {
+            const auto& o = processor.learnOthers();
+            if (c.rows.empty())
+                c.message << (heard.enough() ? "Nothing sticks out that is not the source's own: no correction needed. The settings on the right only even out single notes."
+                                             : "Nothing sticks out, but it heard only a few different sounds: with other notes or words it can tell more.") << "\n";
+            juce::StringArray more;
+            if (o.deEss > 0.0) more.add ("De-Ess " + pct (o.deEss) + " (its consonants are " + juce::String (o.sibilantOverDb, 1) + " dB louder than usual)");
+            if (o.midAir > 0.0 || o.highAir > 0.0) more.add ("Mid / High Air " + pct (juce::jmax (0.0, o.midAir)) + " / " + pct (juce::jmax (0.0, o.highAir)) + " (dark)");
+            if (o.restore > 0.0) more.add ("Restore " + pct (o.restore) + " (the recording ends at " + LearnView::frequency (o.cutoffHz) + ")");
+            if (! more.isEmpty()) c.message << "With each: " << more.joinIntoString (", ") << ".";
+            else if (o.hiss) c.message << "Dark, but its highs are mostly background noise: no air proposed.";
+            const auto& now = processor.learnCurrent();
+            const char* tips[] = { "Only what it is sure of, and hardly anything else", "A balance of removal and care", "Also what is only likely, with more change elsewhere" };
+            for (int i = 0; i < 3; ++i)
+            {
+                const auto& q = picks[(std::size_t) i];
+                auto& lines = c.strengths[(std::size_t) i];
+                if (! q.valid)
+                {
+                    learnPick[(std::size_t) i].setTooltip (juce::String (tips[i]) + ": nothing to gain over the gentler ones here");
+                    lines.add ("nothing to gain here");
+                    continue;
+                }
+                if (c.rows.empty()) lines.add ("cuts " + pct (q.caught) + " of a test peak");
+                else lines.add ("takes " + pct (q.removed) + " of it away");
+                lines.add (juce::String (q.collateral, 2) + " dB on the rest");
+                juce::String bands;
+                if (q.corrections > 0) bands << q.corrections << (q.corrections == 1 ? " band on it" : " bands on it");
+                if (q.shields > 0) bands << (bands.isEmpty() ? "" : ", ") << q.shields << (q.shields == 1 ? " shield" : " shields");
+                lines.add (bands.isEmpty() ? juce::String ("no bands") : bands);
+                learnPick[(std::size_t) i].setTooltip (juce::String (tips[i]) + ". Depth " + pct (q.values.depth) + ", Sensitivity " + pct (q.values.sensitivity)
+                                                       + ", Selectivity " + pct (q.values.selectivity) + ", Detail " + pct (q.values.detail) + ", Release "
+                                                       + juce::String (juce::roundToInt (q.values.releaseMs)) + " ms, Character " + pct (q.values.character)
+                                                       + ". A band makes the cut deeper right on what sticks out; a shield takes it back where the source itself would be cut. "
+                                                         "Your present settings: " + (c.rows.empty() ? pct (now.caught) + " of a test peak" : pct (now.removed) + " of it") + ", "
+                                                       + juce::String (now.collateral, 2) + " dB on the rest (one undo step)");
+            }
+            break;
+        }
+    }
+    learnView.setContent (std::move (c));
+    spectrum.setPlaces (currentPage == kLearnPage ? std::move (places) : std::vector<SpectrumDisplay::Place> {});
 }
 
 void SpectrairEditor::updateSong()
@@ -886,16 +925,19 @@ void SpectrairEditor::resized()
     }
     if (currentPage == 3)
     {
-        auto column = pageArea.removeFromLeft (130);
+        pageArea.removeFromTop (10);
+        learnedVoice.setBounds (pageArea.removeFromTop (28).withWidth (150));
+        learnedVoiceText.setBounds (pageArea.reduced (0, 4));
+    }
+    if (currentPage == kLearnPage)
+    {
+        auto column = pageArea.removeFromLeft (150);
         column.removeFromTop (2);
-        for (auto* b : std::initializer_list<juce::Component*> { &learnButton, &learnPick[0], &learnPick[1], &learnPick[2] })
-        {
-            b->setBounds (column.removeFromTop (24));
-            column.removeFromTop (4);
-        }
-        pageArea.removeFromLeft (12);
-        learnedVoice.setBounds (pageArea.removeFromTop (26).withWidth (150));
-        learnText.setBounds (pageArea.reduced (0, 2));
+        learnButton.setBounds (column.removeFromTop (34));
+        pageArea.removeFromLeft (18);
+        learnView.setBounds (pageArea.withTrimmedTop (2));
+        for (int i = 0; i < 3; ++i)
+            learnPick[(std::size_t) i].setBounds (learnView.buttonArea (i).translated (learnView.getX(), learnView.getY()));
     }
 
     if (currentPage == 4)

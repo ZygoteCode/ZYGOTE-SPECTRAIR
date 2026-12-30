@@ -13,7 +13,10 @@
 // correction asked for, smoothed difference, compared (0/1), response of the filters, song, reference, then the values
 // (bands left alone as unsuitable, broadband offset, seconds of song and of reference).
 // --learn S runs LEARN on the first S seconds of the input with the settings given and prints the three proposals and
-// the measures of the settings given, one line each (no output file is written; --out is still required).
+// the measures of the settings given, one line each (no output file is written; --out is still required). --learn-rules S
+// stops after what it hears and the knobs it sets by rules.
+// --evidence-dump writes what LEARN's ear keeps of the whole input (no output file is written): one row per frame, 75 points of
+// the envelope, 149 places of the excess (numerators, then denominators), flatness and level; what it concludes goes to the console.
 // --restore-dump writes, per STFT frame, how Restore (algorithm 6) judged the moment: samples heard, level of the octave below
 // the cutoff (dB), its seven inputs, eight levels of the slope rule, eight final levels, spread, steadiness, flatness, cutoff.
 // --telemetry writes one row per STFT frame (columns listed in the sidecar <telemetry>.json together
@@ -24,6 +27,7 @@
 #include "Engine/SpectrairEngine.h"
 #include "Engine/ZLD/LearnedDetector.h"
 #include "Engine/ZLS/SettingsSearch.h"
+#include "Engine/ZLS/SoundEvidence.h"
 #include "WavFile.h"
 
 #include <array>
@@ -52,10 +56,11 @@ void appendFeatures (const SpectrairEngine& engine, std::vector<float>& rows)
 }
 struct Options
 {
-    std::string in, out, sc, telemetry, curves, probe, song, songDump, songLoad, reference, matchDump, features, restoreDump;
+    std::string in, out, sc, telemetry, curves, probe, song, songDump, songLoad, reference, matchDump, features, restoreDump, evidenceDump;
     double probeHz = 0.0, matchAmount = 0.5, matchRange = 6.0, learnSeconds = 0.0;
     std::vector<std::pair<std::string, std::string>> sets;
     int block = 512;
+    bool rulesOnly = false;
 };
 
 void usage()
@@ -80,12 +85,14 @@ bool parse (int argc, char** argv, Options& o)
         else if (a == "--telemetry") o.telemetry = next();
         else if (a == "--curves") o.curves = next();
         else if (a == "--features") o.features = next();
+        else if (a == "--evidence-dump") o.evidenceDump = next();
         else if (a == "--restore-dump") o.restoreDump = next();
         else if (a == "--song") o.song = next();
         else if (a == "--song-dump") o.songDump = next();
         else if (a == "--song-load") o.songLoad = next();
         else if (a == "--reference") o.reference = next();
         else if (a == "--learn") o.learnSeconds = std::atof (next().c_str());
+        else if (a == "--learn-rules") { o.learnSeconds = std::atof (next().c_str()); o.rulesOnly = true; }
         else if (a == "--match-dump") o.matchDump = next();
         else if (a == "--match")
         {
@@ -246,16 +253,66 @@ int main (int argc, char** argv)
         SettingsSearch search;
         search.prepare (p.data(), nCh, std::min (nS, (int) (o.learnSeconds * in.sampleRate)), in.sampleRate, s);
         const std::atomic<bool> cancel { false };
-        search.run ((int) std::max (1u, std::min (6u, std::thread::hardware_concurrency() - 1)), cancel);
+        if (o.rulesOnly)
+            search.predict();
+        else
+            search.run ((int) std::max (1u, std::min (6u, std::thread::hardware_concurrency() - 1)), cancel);
+        const auto& ear = search.heard();
+        std::printf ("heard voiced=%d noisy=%d seconds=%.2f findings=%d nothing=%d\n", ear.voicedSounds, ear.noisySounds, ear.seconds, (int) ear.findings.size(), search.nothingToCorrect() ? 1 : 0);
+        for (const auto& f : ear.findings)
+            std::printf ("finding hz=%.1f height=%.2f doubt=%.2f probability=%.3f width=%.2f\n", f.hz, f.heightDb, f.doubtDb, f.probability, f.widthOct);
+        const auto& rest = search.others();
+        std::printf ("others deess=%.2f midair=%.2f highair=%.2f restore=%.2f cutoff=%.0f over=%.2f brightness=%.2f hiss=%d\n", rest.deEss, rest.midAir,
+                     rest.highAir, rest.restore, rest.cutoffHz, rest.sibilantOverDb, rest.brightnessDb, rest.hiss ? 1 : 0);
+        if (o.rulesOnly)
+            return 0;
         auto show = [] (const char* name, const SettingsSearch::Proposal& q) {
-            std::printf ("%s valid=%d depth=%.3f sensitivity=%.3f selectivity=%.3f detail=%.3f release=%.1f character=%.3f removed=%.4f collateral=%.4f flutter=%.4f\n",
+            std::printf ("%s valid=%d depth=%.3f sensitivity=%.3f selectivity=%.3f detail=%.3f release=%.1f character=%.3f removed=%.4f collateral=%.4f flutter=%.4f caught=%.4f worst=%.3f worsthz=%.0f corrections=%d shields=%d",
                          name, q.valid ? 1 : 0, q.values.depth, q.values.sensitivity, q.values.selectivity, q.values.detail, q.values.releaseMs, q.values.character,
-                         q.removed, q.collateral, q.flutter);
+                         q.removed, q.collateral, q.flutter, q.caught, q.worst, q.worstHz, q.corrections, q.shields);
+            for (std::size_t b = 0; b < q.bands.size(); ++b)
+                if (q.set[b])
+                    std::printf (" band%d.hz=%.1f band%d.sens=%.2f band%d.depth=%.2f band%d.width=%.2f", (int) b + 1, q.bands[b].hz, (int) b + 1, q.bands[b].sensDb,
+                                 (int) b + 1, q.bands[b].depth, (int) b + 1, q.bands[b].widthOct);
+            std::printf ("\n");
         };
         show ("current", search.current());
         const char* names[] = { "light", "natural", "firm" };
         for (int k = 0; k < 3; ++k)
             show (names[k], search.proposals()[(std::size_t) k]);
+        return 0;
+    }
+    if (! o.evidenceDump.empty())
+    {
+        SoundEvidence ear;
+        ear.prepare (in.sampleRate);
+        std::vector<const float*> p ((std::size_t) nCh);
+        for (int c = 0; c < nCh; ++c)
+            p[(std::size_t) c] = in.channels[(std::size_t) c].data();
+        ear.add (p.data(), nCh, nS);
+        std::vector<float> rows;
+        for (const auto& f : ear.frames())
+        {
+            rows.insert (rows.end(), f.envelope.begin(), f.envelope.end());
+            rows.insert (rows.end(), f.excess.begin(), f.excess.end());
+            rows.insert (rows.end(), f.weight.begin(), f.weight.end());
+            rows.insert (rows.end(), { f.flatness, f.levelDb });
+        }
+        const auto r = ear.result();
+        std::printf ("sounds voiced=%d noisy=%d seconds=%.2f\n", r.voicedSounds, r.noisySounds, r.seconds);
+        const auto t = ear.tone();
+        std::printf ("tone sibilants=%d sibilant=%.2f brightness=%.2f air=%.2f\n", t.sibilants, t.sibilantDb, t.brightnessDb, t.airOverPausesDb);
+        for (const auto& f : r.findings)
+            std::printf ("finding hz=%.1f height=%.2f doubt=%.2f probability=%.3f width=%.2f fewvoiced=%d fewnoisy=%d\n",
+                         f.hz, f.heightDb, f.doubtDb, f.probability, f.widthOct, f.fewVoiced ? 1 : 0, f.fewNoisy ? 1 : 0);
+        for (const auto* c : { &r.height, &r.doubt, &r.probability })
+        {
+            std::printf ("curve");
+            for (const float v : *c) std::printf (" %.4g", (double) v);
+            std::printf ("\n");
+        }
+        constexpr int cols = SoundEvidence::kPoints + 2 * SoundEvidence::kPlaces + 2;
+        if (! tools::writeNpyFloat32 (o.evidenceDump, rows, (int) rows.size() / cols, cols, error)) { std::fprintf (stderr, "%s\n", error.c_str()); return 1; }
         return 0;
     }
     SpectrairEngine engine;

@@ -123,12 +123,15 @@ void SpectrairProcessor::startLearn (double seconds)
     if (preparedRate <= 0.0 || learnState.load() == (int) LearnPhase::Trying)
         return;
     capturing = false;
-    captureWanted = (int) (seconds * preparedRate);
+    captureFixed = seconds > 0.0;
+    captureWanted = (int) ((captureFixed ? seconds : kLearnMostSeconds) * preparedRate);
     // The first two channels (a surround layout: its front left and right): the search runs the engine on them.
     capture.assign ((std::size_t) juce::jmin (2, preparedChannels), std::vector<float> ((std::size_t) captureWanted, 0.0f)); // before the audio thread may write
     captureWritten = 0;
-    rules = {};
-    engine.learn().start (seconds, preparedRate / engine.hopSize()); // the rules for De-Ess and air listen at the same time
+    captureEnough = false;
+    ear.prepare (preparedRate);
+    earRead = earPolls = 0;
+    heardSoFar = {};
     learnState = (int) LearnPhase::Listening;
     capturing.store (true, std::memory_order_release);
 }
@@ -137,7 +140,6 @@ void SpectrairProcessor::cancelLearn()
 {
     capturing = false;
     searchCancel = true;
-    engine.learn().cancel();
     if (learnState.load() != (int) LearnPhase::Trying)
         learnState = (int) LearnPhase::Idle;
 }
@@ -146,7 +148,11 @@ double SpectrairProcessor::learnProgress() const noexcept
 {
     switch (learnPhase())
     {
-        case LearnPhase::Listening: return captureWanted > 0 ? (double) captureWritten.load() / captureWanted : 0.0;
+        case LearnPhase::Listening:
+        {
+            const double seconds = captureWritten.load() / juce::jmax (1.0, preparedRate);
+            return captureFixed ? (captureWanted > 0 ? (double) captureWritten.load() / captureWanted : 0.0) : juce::jmin (1.0, seconds / kLearnLeastSeconds);
+        }
         case LearnPhase::Trying: return search.progress();
         case LearnPhase::Ready: return 1.0;
         case LearnPhase::Idle: break;
@@ -154,17 +160,37 @@ double SpectrairProcessor::learnProgress() const noexcept
     return 0.0;
 }
 
+std::array<bool, (std::size_t) kNumBands> SpectrairProcessor::bandsLearnMayUse() const noexcept
+{
+    EngineSettings s;
+    reader.read (s);
+    std::array<bool, (std::size_t) kNumBands> free {};
+    auto close = [] (double a, double b, double tolerance) { return std::abs (a - b) <= tolerance; };
+    for (std::size_t b = 0; b < free.size(); ++b)
+    {
+        const auto& x = s.bands[b];
+        const auto& y = learnedBands[b];
+        free[b] = ! x.on || (learnedSet[b] && close (x.hz, y.hz, 0.01 * y.hz) && close (x.sensDb, y.sensDb, 0.11) && close (x.depth, y.depth, 0.011)
+                             && close (x.widthOct, y.widthOct, 0.02 * y.widthOct) && close (x.attack, y.attack, 0.02) && close (x.release, y.release, 0.02));
+    }
+    return free;
+}
+
 void SpectrairProcessor::applyLearnProposal (int kind)
 {
     const auto& proposals = search.proposals();
     if (learnPhase() != LearnPhase::Ready || kind < 0 || kind > 2 || ! proposals[(std::size_t) kind].valid)
         return;
-    const auto& v = proposals[(std::size_t) kind].values;
-    const LearnSuggestion& s = rules;
+    const auto& proposal = proposals[(std::size_t) kind];
+    const auto& v = proposal.values;
+    const auto& o = search.others();
+    EngineSettings current;
+    reader.read (current);
+    const auto free = bandsLearnMayUse();
     // One undo step: the value tree takes over parameter changes from a timer, or at once in copyState().
     state.copyState();
     undoManager.beginNewTransaction ("Learn");
-    auto set = [this] (const char* pid, double value) {
+    auto set = [this] (const juce::String& pid, double value) {
         if (auto* p = state.getParameter (pid))
         {
             p->beginChangeGesture();
@@ -178,12 +204,38 @@ void SpectrairProcessor::applyLearnProposal (int kind)
     set (params::id::detail, v.detail);
     set (params::id::release, v.releaseMs);
     set (params::id::character, v.character);
-    if (s.valid)
+    using P = params::BandParameter;
+    for (int b = 0; b < kNumBands; ++b)
     {
-        set (params::id::deEss, s.deEss);
-        // Air is only ever proposed upwards: a dark programme gets some, a bright one keeps what the user set.
-        if (s.midAir > 0.0) set (params::id::midAir, s.midAir);
-        if (s.highAir > 0.0) set (params::id::highAir, s.highAir);
+        const std::size_t i = (std::size_t) b;
+        if (! free[i])
+            continue; // the user's own
+        learnedSet[i] = proposal.set[i];
+        if (! proposal.set[i])
+        {
+            if (current.bands[i].on)
+                set (params::bandId (b, P::On), 0.0);
+            continue;
+        }
+        const auto& band = proposal.bands[i];
+        set (params::bandId (b, P::Hz), band.hz);
+        set (params::bandId (b, P::Sens), band.sensDb);
+        set (params::bandId (b, P::Depth), band.depth);
+        set (params::bandId (b, P::Width), band.widthOct);
+        set (params::bandId (b, P::Attack), band.attack);
+        set (params::bandId (b, P::Release), band.release);
+        set (params::bandId (b, P::On), 1.0);
+    }
+    reader.read (current); // as the parameters hold them (their steps)
+    learnedBands = current.bands;
+    if (o.deEss >= 0.0) set (params::id::deEss, o.deEss);
+    // Air is only ever proposed upwards: dark programme gets some, bright programme keeps what the user set.
+    if (o.midAir > 0.0) set (params::id::midAir, o.midAir);
+    if (o.highAir > 0.0) set (params::id::highAir, o.highAir);
+    if (o.restore > 0.0)
+    {
+        set (params::id::restoreAuto, 1.0);
+        set (params::id::restore, o.restore);
     }
     state.copyState();
     undoManager.beginNewTransaction();
@@ -295,8 +347,8 @@ void SpectrairProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
             for (int c = 0; c < (int) capture.size(); ++c)
                 std::copy_n (main.getReadPointer (juce::jmin (c, numChannels - 1)), n, capture[(std::size_t) c].data() + at);
             captureWritten.store (at + n, std::memory_order_release);
-            if (at + n >= captureWanted)
-                capturing = false;
+            if (at + n >= captureWanted || captureEnough.load (std::memory_order_acquire))
+                capturing.store (false, std::memory_order_release);
         }
     }
 
@@ -470,6 +522,18 @@ void SpectrairProcessor::getStateInformation (juce::MemoryBlock& destData)
         child.setProperty ("data", juce::Base64::toBase64 (bytes.data(), bytes.size()), nullptr);
         tree.appendChild (child, nullptr);
     }
+    if (std::any_of (learnedSet.begin(), learnedSet.end(), [] (bool on) { return on; }))
+    {
+        juce::ValueTree child ("LEARNED"); // the bands LEARN set: the next LEARN may use them again if they are untouched
+        for (std::size_t b = 0; b < learnedSet.size(); ++b)
+            if (learnedSet[b])
+            {
+                const auto& x = learnedBands[b];
+                child.setProperty ("band" + juce::String ((int) b + 1), juce::StringArray { juce::String (x.hz, 2), juce::String (x.sensDb, 2), juce::String (x.depth, 3),
+                                   juce::String (x.widthOct, 4), juce::String (x.attack, 3), juce::String (x.release, 3) }.joinIntoString (" "), nullptr);
+            }
+        tree.appendChild (child, nullptr);
+    }
     if (auto xml = tree.createXml())
         copyXmlToBinary (*xml, destData);
 }
@@ -499,6 +563,20 @@ void SpectrairProcessor::setStateInformation (const void* data, int sizeInBytes)
         const auto block = decode (child);
         if (session::read ((const std::uint8_t*) block.getData(), block.getSize(), loadedReference))
             loadedName = child.getProperty ("name").toString();
+        tree.removeChild (child, nullptr);
+    }
+    learnedSet = {};
+    if (const auto child = tree.getChildWithName ("LEARNED"); child.isValid())
+    {
+        for (std::size_t b = 0; b < learnedSet.size(); ++b)
+        {
+            const auto values = juce::StringArray::fromTokens (child.getProperty ("band" + juce::String ((int) b + 1)).toString(), " ", {});
+            if (values.size() != 6)
+                continue;
+            learnedSet[b] = true;
+            learnedBands[b] = { true, values[0].getDoubleValue(), values[1].getDoubleValue(), values[2].getDoubleValue(), values[3].getDoubleValue(),
+                                values[4].getDoubleValue(), values[5].getDoubleValue() };
+        }
         tree.removeChild (child, nullptr);
     }
     song = loadedSong;
@@ -738,31 +816,47 @@ void SpectrairProcessor::pollJobs()
     }
     updateMatch (false);
 
-    // LEARN: once captured, the search runs in the background.
-    if (learnPhase() == LearnPhase::Listening && ! capturing.load() && captureWritten.load() >= captureWanted && captureWanted > 0)
+    // LEARN: while it listens, the different sounds are counted; once there are enough (or 20 s) the search runs in the
+    // background.
+    if (learnPhase() == LearnPhase::Listening && captureWanted > 0)
     {
-        if (engine.learn().finished())
+        const bool finished = ! capturing.load (std::memory_order_acquire);
+        const int written = captureWritten.load (std::memory_order_acquire);
+        if (written > earRead)
         {
-            rules = engine.learn().suggest (engine.bandRestorer().detectedHz());
-            engine.learn().cancel();
-        }
-        EngineSettings s;
-        reader.read (s);
-        learnState = (int) LearnPhase::Trying;
-        searchDone = false;
-        searchCancel = false;
-        const double rate = preparedRate;
-        jobs.add ([this, s, rate] {
-#if JUCE_WINDOWS
-            SetThreadPriority (GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
-#endif
             std::vector<const float*> pointers;
             for (const auto& c : capture)
-                pointers.push_back (c.data());
-            search.prepare (pointers.data(), (int) capture.size(), captureWanted, rate, s);
-            const int threads = (int) juce::jlimit (1u, 6u, std::thread::hardware_concurrency() > 2 ? std::thread::hardware_concurrency() - 2 : 1u);
-            searchDone = search.run (threads, searchCancel);
-        });
+                pointers.push_back (c.data() + earRead);
+            ear.add (pointers.data(), (int) pointers.size(), written - earRead);
+            earRead = written;
+        }
+        if (++earPolls % 3 == 0 || finished)
+            heardSoFar = ear.result();
+        const double seconds = written / preparedRate;
+        if (! captureFixed && seconds >= kLearnLeastSeconds
+            && heardSoFar.voicedSounds + heardSoFar.noisySounds >= SoundEvidence::kSoundsWanted + 5)
+            captureEnough.store (true, std::memory_order_release);
+        if (finished && written > 0)
+        {
+            EngineSettings s;
+            reader.read (s);
+            learnState = (int) LearnPhase::Trying;
+            searchDone = false;
+            searchCancel = false;
+            const double rate = preparedRate;
+            const auto free = bandsLearnMayUse();
+            jobs.add ([this, s, rate, written, free] {
+#if JUCE_WINDOWS
+                SetThreadPriority (GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+#endif
+                std::vector<const float*> pointers;
+                for (const auto& c : capture)
+                    pointers.push_back (c.data());
+                search.prepare (pointers.data(), (int) capture.size(), written, rate, s, free);
+                const int threads = (int) juce::jlimit (1u, 6u, std::thread::hardware_concurrency() > 2 ? std::thread::hardware_concurrency() - 2 : 1u);
+                searchDone = search.run (threads, searchCancel);
+            });
+        }
     }
     if (learnPhase() == LearnPhase::Trying && jobs.count() == 0)
         learnState = (int) (searchDone.load() ? LearnPhase::Ready : LearnPhase::Idle);

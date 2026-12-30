@@ -37,6 +37,13 @@ public:
     /** Instances that talk: the shape of what this instance makes room for, dB below its highest point at the display's
         points (empty: none). */
     void setLinkSpectrum (std::vector<float> db) { if (db != linked) { linked = std::move (db); repaint(); } }
+    /** Places that LEARN found (empty: none): a soft column as wide as the bump, stronger the surer it is, with its height. */
+    struct Place
+    {
+        double hz = 0.0, widthOct = 0.5, heightDb = 0.0, belief = 0.0;
+        bool operator== (const Place&) const = default;
+    };
+    void setPlaces (std::vector<Place> p) { if (p != places) { places = std::move (p); repaint(); } }
     /** Called when the user selects a band here (0-based). */
     std::function<void (int)> onBandSelected;
 
@@ -76,6 +83,7 @@ private:
     void paintHistory (juce::Graphics&);
     void paintBands (juce::Graphics&);
     void paintMarkers (juce::Graphics&);
+    void paintPlaces (juce::Graphics&);
     void pushHistory();
 
     juce::AudioProcessorValueTreeState& state;
@@ -88,5 +96,6 @@ private:
     Drag drag = Drag::None;
     bool history = false, bandEditing = false;
     std::vector<float> match, linked;
+    std::vector<Place> places;
 };
 } // namespace spectrair::ui

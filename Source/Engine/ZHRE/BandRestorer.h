@@ -28,7 +28,7 @@ namespace spectrair
 
     Generation since v0.6 (algorithm 6): breath and harmonics together, each third of an octave at a level judged from
     moment to moment (LostBand.h). The detector is the same, but also finds the end of telephone recordings (from
-    3.25 kHz; below 4 kHz the drop has to be 40 dB, as deep voices fall steeply there on their own).
+    3.25 kHz; the drop has to be 40 dB there, 25 dB from 4.5 kHz, as voices fall steeply at 3 to 4 kHz on their own).
 
     The amount is always the user's: it does not depend on the detected frequency. No phase multiplication
     or spectral copying (see the patent notes). Allocation-free after prepare(). */

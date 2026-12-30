@@ -7,7 +7,7 @@
   "intendedSource": "recordings that need corrective support before restoration tools",
   "intendedResult": "Smooths harsh band-limited audio.",
   "intensity": "Moderate",
-  "limitations": "Cannot restore missing bandwidth",
+  "limitations": "Leaves the missing highs missing: Telephone Voice Rebuild makes new ones",
   "notes": "Start from here, then set Depth by ear while comparing with Gain Match on.",
   "tags": [
     "repair",

@@ -8,7 +8,6 @@
 #include "DSP/Metering/Loudness.h"
 #include "Engine/Channels.h"
 #include "Engine/EngineSettings.h"
-#include "Engine/LearnCollector.h"
 #include "Engine/SongProfile.h"
 #include "Engine/ZAPE/FormantTracker.h"
 #include "Engine/ZAPE/MaskingModel.h"
@@ -103,9 +102,6 @@ public:
     void resetLoudness() noexcept { meterIn.reset(); meterOut.reset(); }
     /** Gain of the output limiter now (1: idle). */
     [[nodiscard]] float limiterGain() const noexcept { return limiterMode == LimiterMode::TruePeak ? limiter.currentGain() : 1.0f; }
-    /** LEARN: start on any thread; collect runs on the audio thread; read the suggestion once finished(). */
-    [[nodiscard]] LearnCollector& learn() noexcept { return learnCollector; }
-
     /** Song profile (between two calls of process()). Learning listens to everything from startSong() on and changes
         nothing in the sound; captureSong() copies what is known so far. useSong() hands over a finished profile
         (copied; nullptr or an empty one: the evidence is gathered on the fly again). */
@@ -285,7 +281,6 @@ private:
     LoudnessMeter meterIn, meterOut;
     TruePeakLimiter limiter;
     LimiterMode limiterMode = LimiterMode::Off;
-    LearnCollector learnCollector;
     std::array<double, kMaxChannels> airChannel {};  // M/S balance of the generated harmonics (0: the LFE)
 
     // Frame-level coordination results.

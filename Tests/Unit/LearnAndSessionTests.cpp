@@ -2,12 +2,15 @@
 #include "DSP/Core/MathUtils.h"
 #include "Engine/SessionData.h"
 #include "Engine/ZLS/SettingsSearch.h"
+#include "Engine/ZLS/SoundEvidence.h"
 #include "Support/TestSignals.h"
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <array>
 #include <atomic>
 #include <cmath>
+#include <random>
 #include <vector>
 
 using namespace spectrair;
@@ -17,44 +20,153 @@ namespace
 {
 constexpr double kFs = 48000.0;
 
-SettingsSearch::Proposal natural (const std::vector<float>& x, const EngineSettings& s, std::vector<SettingsSearch::Proposal>* all = nullptr)
+SoundEvidence::Result listen (const std::vector<float>& x, int block = 4800)
 {
-    SettingsSearch search;
+    SoundEvidence ear;
+    ear.prepare (kFs);
+    for (int start = 0; start < (int) x.size(); start += block)
+    {
+        const float* p[1] { x.data() + start };
+        ear.add (p, 1, std::min (block, (int) x.size() - start));
+    }
+    return ear.result();
+}
+
+/** Belief in a bump near a frequency. */
+double beliefNear (const SoundEvidence::Result& r, double hz)
+{
+    double most = 0.0;
+    for (double f = hz * 0.94; f <= hz * 1.06; f *= 1.01)
+        most = std::max (most, r.probabilityAt (f));
+    return most;
+}
+
+void learn (SettingsSearch& search, const std::vector<float>& x, const EngineSettings& s, const std::array<bool, (std::size_t) kNumBands>& free = { true, true, true, true, true, true })
+{
     const float* p[1] = { x.data() };
-    search.prepare (p, 1, (int) x.size(), kFs, s);
+    search.prepare (p, 1, (int) x.size(), kFs, s, free);
     const std::atomic<bool> cancel { false };
     REQUIRE (search.run (4, cancel));
-    if (all != nullptr)
-        *all = { search.current(), search.proposals()[0], search.proposals()[1], search.proposals()[2] };
-    return search.proposals()[SettingsSearch::Natural];
 }
 } // namespace
 
-TEST_CASE ("LEARN's proposals are repeatable, ordered and stronger than settings that do little", "[learn]")
+TEST_CASE ("LEARN's ear believes different sounds, not a held note", "[learn][v06]")
 {
-    // Eco keeps the test short; a resonance of 12 dB at 3 kHz on a harmonic tone, and settings that hardly touch it.
-    const auto x = withResonance (harmonicTone (180.0, (int) (2.5 * kFs), kFs, -6.0, 0.2), 3000.0, 12.0, 12.0, kFs);
+    // The same +10 dB resonance at 3.2 kHz: over ten seconds of changing notes and vowels, and over ten seconds of one note.
+    const auto line = differentSounds (10.0, kFs, false), note = differentSounds (10.0, kFs, true);
+    const auto clean = listen (line), coloured = listen (withResonance (line, 3200.0, 10.0, 8.0, kFs)), held = listen (withResonance (note, 3200.0, 10.0, 8.0, kFs));
+    INFO ("changing: " << coloured.voicedSounds << " voiced and " << coloured.noisySounds << " noise-like sounds, belief " << beliefNear (coloured, 3200.0) << " (clean "
+          << beliefNear (clean, 3200.0) << "); held: " << held.voicedSounds << " sounds, belief " << beliefNear (held, 3200.0));
+    CHECK (coloured.enough());
+    CHECK (coloured.voicedSounds >= 3);
+    CHECK (coloured.noisySounds >= 1);
+    CHECK (beliefNear (coloured, 3200.0) > SoundEvidence::kLikely);
+    CHECK (beliefNear (clean, 3200.0) < 0.3);
+    CHECK (held.voicedSounds <= 2);
+    CHECK_FALSE (held.enough());
+    CHECK (beliefNear (held, 3200.0) < SoundEvidence::kShown);
+    // And the place is where the resonance is.
+    REQUIRE_FALSE (coloured.findings.empty());
+    CHECK (std::abs (std::log2 (coloured.findings[0].hz / 3200.0)) < 0.1);
+    CHECK (coloured.findings[0].heightDb > 5.0);
+}
+
+TEST_CASE ("LEARN's ear does not depend on how the audio arrives, nor on its level or sample rate", "[learn][v06]")
+{
+    const auto x = withResonance (differentSounds (6.0, kFs, false, 3u), 1800.0, 9.0, 6.0, kFs);
+    const auto a = listen (x, 4800), b = listen (x, 777);
+    CHECK (a.frames == b.frames);
+    CHECK (a.probability == b.probability);
+    auto quiet = x;
+    for (auto& v : quiet) v *= 0.05f;
+    const auto c = listen (quiet);
+    INFO ("belief " << beliefNear (a, 1800.0) << ", 26 dB quieter " << beliefNear (c, 1800.0));
+    CHECK (std::abs (beliefNear (a, 1800.0) - beliefNear (c, 1800.0)) < 0.05);
+    CHECK (listen (std::vector<float> (48000, 0.0f)).frames == 0);
+}
+
+TEST_CASE ("LEARN puts a band on what sticks out and takes it away without touching the rest", "[learn][v06]")
+{
+    const auto x = withResonance (differentSounds (9.0, kFs, false), 3200.0, 10.0, 8.0, kFs);
+    EngineSettings s;
+    s.quality = QualityMode::Eco; // keeps the test short
+    SettingsSearch search, again;
+    learn (search, x, s);
+    learn (again, x, s);
+    const auto& natural = search.proposals()[SettingsSearch::Natural];
+    const auto& now = search.current();
+    INFO ("now: removed " << now.removed << ", collateral " << now.collateral << " dB; natural: removed " << natural.removed << ", collateral " << natural.collateral
+          << " dB, worst " << natural.worst << " dB at " << natural.worstHz << " Hz, " << natural.corrections << " bands, " << natural.shields << " shields");
+    REQUIRE (natural.valid);
+    CHECK_FALSE (search.nothingToCorrect());
+    CHECK (natural.corrections >= 1);
+    CHECK (natural.removed > 1.5 * now.removed);
+    CHECK (natural.collateral < 0.25);
+    bool onIt = false;
+    for (std::size_t b = 0; b < natural.bands.size(); ++b)
+        onIt = onIt || (natural.set[b] && natural.bands[b].on && natural.bands[b].depth > 1.0 && std::abs (std::log2 (natural.bands[b].hz / 3200.0)) < 0.12);
+    CHECK (onIt);
+    // The same audio and settings, the same advice.
+    for (int i = 0; i < 3; ++i)
+    {
+        const auto &p = search.proposals()[(std::size_t) i], &q = again.proposals()[(std::size_t) i];
+        CHECK (p.valid == q.valid);
+        CHECK (p.values.depth == q.values.depth);
+        CHECK (p.removed == q.removed);
+        CHECK (p.bands == q.bands);
+    }
+    // The settings of a proposal are the user's, with its knobs and bands.
+    const auto applied = SettingsSearch::apply (s, natural);
+    CHECK (applied.depth == natural.values.depth);
+    CHECK (applied.bands == natural.bands);
+    CHECK (applied.quality == s.quality);
+}
+
+TEST_CASE ("LEARN says when nothing needs correcting, and leaves the user's own bands alone", "[learn][v06]")
+{
+    const auto x = differentSounds (9.0, kFs, false);
     EngineSettings s;
     s.quality = QualityMode::Eco;
-    s.depth = 0.2;
-    s.sensitivity = 0.3;
-    std::vector<SettingsSearch::Proposal> a, b;
-    natural (x, s, &a);
-    natural (x, s, &b);
-    for (int i = 0; i < 4; ++i)
+    s.bands[2] = { true, 500.0, -6.0, 0.4, 0.8, 1.0, 1.0 };
+    SettingsSearch search;
+    learn (search, x, s, { true, true, false, true, true, true });
+    INFO (search.heard().findings.size() << " places");
+    CHECK (search.nothingToCorrect());
+    for (const auto& p : search.proposals())
+        if (p.valid)
+        {
+            CHECK (p.corrections == 0);
+            CHECK (p.bands[2] == s.bands[2]);
+            CHECK_FALSE (p.set[2]);
+        }
+}
+
+TEST_CASE ("LEARN sets De-Ess, air and Restore only where they are needed", "[learn][v06]")
+{
+    EngineSettings s;
+    s.quality = QualityMode::Eco;
+    s.mode = ProcessingMode::VocalIntegrity;
+    // A recording that ends at 7 kHz: Restore, and no air on top of nothing.
+    auto x = differentSounds (9.0, kFs, false);
+    Biquad low[4];
+    for (auto& f : low) f.design (Biquad::Type::LowPass, 5500.0, 0.7071, 0.0, kFs);
+    for (auto& v : x)
     {
-        INFO ("proposal " << i << ": removed " << a[(std::size_t) i].removed << ", collateral " << a[(std::size_t) i].collateral << " dB");
-        CHECK (a[(std::size_t) i].valid == b[(std::size_t) i].valid);
-        CHECK (a[(std::size_t) i].removed == b[(std::size_t) i].removed);
-        CHECK (a[(std::size_t) i].values.depth == b[(std::size_t) i].values.depth);
+        double y = v;
+        for (auto& f : low) y = f.process (y);
+        v = (float) y;
     }
-    REQUIRE (a[2].valid);
-    CHECK (a[2].removed > a[0].removed + 0.05);
-    CHECK (a[2].collateral <= 0.25);
-    if (a[1].valid)
-        CHECK (a[1].collateral <= a[2].collateral);
-    if (a[3].valid)
-        CHECK (a[3].removed > a[2].removed);
+    SettingsSearch dull;
+    learn (dull, x, s);
+    INFO ("cutoff " << dull.others().cutoffHz << " Hz, Restore " << dull.others().restore << ", air " << dull.others().highAir << ", De-Ess " << dull.others().deEss);
+    if (dull.others().cutoffHz > 0.0)
+    {
+        CHECK (dull.others().restore > 0.5);
+        CHECK (dull.others().highAir < 0.0);
+    }
+    SettingsSearch full;
+    learn (full, differentSounds (9.0, kFs, false), s);
+    CHECK (full.others().restore < 0.0);
 }
 
 TEST_CASE ("LEARN stops when it is cancelled", "[learn]")

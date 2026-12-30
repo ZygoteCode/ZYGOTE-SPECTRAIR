@@ -180,7 +180,6 @@ TEST_CASE ("Processing is block-size invariant and allocation-free", "[engine][r
     SpectrairEngine e;
     e.prepare (fs, 512, 2, s.quality, s.limiter);
     e.setSettings (s);
-    e.learn().start (0.2, fs / e.hopSize());
     std::vector<float> l (512), r (512);
     float* io[2] = { l.data(), r.data() };
     const float* scp[1] = { sc.data() };
