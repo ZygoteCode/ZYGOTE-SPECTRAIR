@@ -17,6 +17,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
+from scipy import signal as sps
 
 ROOT = Path(__file__).resolve().parents[2]
 for sub in ("Research/Python", "Research/Experiments"):
@@ -25,7 +26,7 @@ from zsp import signals as S  # noqa: E402
 from zsp.render import render  # noqa: E402
 
 # Settings the current renderer needs to reproduce the previous release (SPECTRAIR_IDENTITY_NEW, JSON): against v0.3
-# {"learned": 0} (the default), against v0.4 {"algorithm": 4}.
+# {"learned": 0} (the default), against v0.4 {"algorithm": 4}, against v0.5 {"algorithm": 5}.
 NEW_EXTRA = json.loads(os.environ.get("SPECTRAIR_IDENTITY_NEW", '{"learned": 0}'))
 FS = 48000.0
 
@@ -37,7 +38,10 @@ def material() -> dict[str, np.ndarray]:
     noise = S.pink_noise(6.0, FS, seed=5, rms_db=-24)
     left = voice + 0.3 * drums
     right = 0.8 * voice + 0.35 * np.roll(drums, 480) + noise
-    return {"mono": voice[None, :], "stereo": np.stack([left, right]), "drums": np.stack([drums, drums])}
+    # A recording that ends at 10 kHz (v0.6: Restore has a generation of its own for each algorithm).
+    ends = sps.firwin(1023, 10000.0, window=("kaiser", 9.0), fs=FS)
+    cut = np.stack([np.convolve(c, ends, "same") for c in (left, right)])
+    return {"mono": voice[None, :], "stereo": np.stack([left, right]), "drums": np.stack([drums, drums]), "cut": cut}
 
 
 def cases() -> list[tuple[str, str, dict, dict]]:
@@ -55,6 +59,9 @@ def cases() -> list[tuple[str, str, dict, dict]]:
         ("zero-latency link 40 %", "stereo", {"link": 0.4, "quality": "zero"}, {}),
         ("ultra selectivity 80 %, rings", "drums", {"quality": "ultra", "selectivity": 0.8}, {}),
         ("balanced limiter and gain match", "stereo", {"limiter": 2, "gainmatch": 1, "output": 3.0}, {}),
+        ("balanced restore", "cut", {"restore": 1.0, "highair": 0.3}, {}),
+        ("eco restore from 9 kHz", "cut", {"restore": 0.7, "restorehz": 9000, "quality": "eco"}, {}),
+        ("zero-latency restore", "cut", {"restore": 1.0, "quality": "zero"}, {}),
         ("balanced delta", "stereo", {"monitor": "delta"}, {}),
         ("balanced reduction only", "stereo", {"monitor": "reduction"}, {}),
         ("balanced enhancement only", "stereo", full | {"monitor": "enhancement"}, {}),

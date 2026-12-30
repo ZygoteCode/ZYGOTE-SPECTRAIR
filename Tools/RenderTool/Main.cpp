@@ -14,6 +14,8 @@
 // (bands left alone as unsuitable, broadband offset, seconds of song and of reference).
 // --learn S runs LEARN on the first S seconds of the input with the settings given and prints the three proposals and
 // the measures of the settings given, one line each (no output file is written; --out is still required).
+// --restore-dump writes, per STFT frame, how Restore (algorithm 6) judged the moment: samples heard, level of the octave below
+// the cutoff (dB), its seven inputs, eight levels of the slope rule, eight final levels, spread, steadiness, flatness, cutoff.
 // --telemetry writes one row per STFT frame (columns listed in the sidecar <telemetry>.json together
 // with the settings, the latency and the DSP version); --curves writes, per frame, the applied
 // reduction and lift of channel 0 (2 x numBins columns), for analysis of what the engine did.
@@ -50,7 +52,7 @@ void appendFeatures (const SpectrairEngine& engine, std::vector<float>& rows)
 }
 struct Options
 {
-    std::string in, out, sc, telemetry, curves, probe, song, songDump, songLoad, reference, matchDump, features;
+    std::string in, out, sc, telemetry, curves, probe, song, songDump, songLoad, reference, matchDump, features, restoreDump;
     double probeHz = 0.0, matchAmount = 0.5, matchRange = 6.0, learnSeconds = 0.0;
     std::vector<std::pair<std::string, std::string>> sets;
     int block = 512;
@@ -78,6 +80,7 @@ bool parse (int argc, char** argv, Options& o)
         else if (a == "--telemetry") o.telemetry = next();
         else if (a == "--curves") o.curves = next();
         else if (a == "--features") o.features = next();
+        else if (a == "--restore-dump") o.restoreDump = next();
         else if (a == "--song") o.song = next();
         else if (a == "--song-dump") o.songDump = next();
         else if (a == "--song-load") o.songLoad = next();
@@ -365,6 +368,7 @@ int main (int argc, char** argv)
 
     std::vector<float> telRows, curveRows, probeRows;
 
+    std::vector<float> restoreRows; // --restore-dump
     std::vector<float> featureRows; // --features: frames x (bands x features), see LearnedDetector
     const int nb = engine.numBins();
     long long lastFrame = 0;
@@ -396,6 +400,15 @@ int main (int argc, char** argv)
                 curveRows.insert (curveRows.end(), engine.displayReductionDb(), engine.displayReductionDb() + nb);
                 curveRows.insert (curveRows.end(), engine.displayEnhanceDb(), engine.displayEnhanceDb() + nb);
             }
+            if (! o.restoreDump.empty())
+            {
+                const auto& j = engine.bandRestorer().lostBand().judgement();
+                restoreRows.insert (restoreRows.end(), { (float) j.sample, (float) j.sourceDb });
+                for (const double v : j.feature) restoreRows.push_back ((float) v);
+                for (const double v : j.slope) restoreRows.push_back ((float) v);
+                for (const double v : j.level) restoreRows.push_back ((float) v);
+                restoreRows.insert (restoreRows.end(), { (float) j.spread, (float) j.steady, (float) j.flatness, (float) engine.bandRestorer().cutoffHz() });
+            }
             if (! o.features.empty())
                 appendFeatures (engine, featureRows);
             if (! o.probe.empty())
@@ -418,6 +431,11 @@ int main (int argc, char** argv)
         }
     }
     if (! tools::writeWavFloat32 (o.out, out, error)) { std::fprintf (stderr, "%s\n", error.c_str()); return 1; }
+    if (! o.restoreDump.empty())
+    {
+        const int cols = 2 + LostBand::kFeatures + 2 * LostBand::kMaxBands + 4;
+        if (! tools::writeNpyFloat32 (o.restoreDump, restoreRows, (int) restoreRows.size() / cols, cols, error)) { std::fprintf (stderr, "%s\n", error.c_str()); return 1; }
+    }
     if (! o.features.empty())
     {
         const int cols = (int) LearnedDetector::kBands * LearnedDetector::kFeatures;

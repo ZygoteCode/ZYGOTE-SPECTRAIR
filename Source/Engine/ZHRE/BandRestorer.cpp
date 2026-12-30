@@ -6,7 +6,7 @@
 
 namespace spectrair
 {
-void BandRestorer::prepare (double sampleRate, int fftSize, int hop, int maxChannels, bool longFilters)
+void BandRestorer::prepare (double sampleRate, int fftSize, int hop, int maxChannels, bool longFilters, int breathDelay)
 {
     fs = sampleRate;
     df = fs / fftSize;
@@ -29,6 +29,7 @@ void BandRestorer::prepare (double sampleRate, int fftSize, int hop, int maxChan
     for (int p = 0; p < pairs; ++p)
         generators[(std::size_t) p].prepare (fs, longFilters);
     sourceHp.assign ((std::size_t) maxChannels, Biquad {});
+    lost.prepare (fs, maxChannels, breathDelay);
     cutoff = 0.0;
     reset();
 }
@@ -42,6 +43,8 @@ void BandRestorer::reset() noexcept
         generators[(std::size_t) p].reset();
     for (auto& f : sourceHp)
         f.reset();
+    lost.reset();
+    startFrames = 0;
     if (expected > 0.0)
     {
         detected = candidate = expected;
@@ -50,21 +53,40 @@ void BandRestorer::reset() noexcept
     selectCutoff (automatic ? detected : manual);
 }
 
+void BandRestorer::tuneGenerators (double hz) noexcept
+{
+    for (int p = 0; p < pairs; ++p)
+        generators[(std::size_t) p].setParameters (0.5, 0.5 * hz, 1.0, hz, true);
+}
+
 void BandRestorer::selectCutoff (double hz) noexcept
 {
     if (hz > 0.0 && std::abs (hz - cutoff) > 1.0)
     {
-        for (int p = 0; p < pairs; ++p)
-            generators[(std::size_t) p].setParameters (0.5, 0.5 * hz, 1.0, hz, true);
+        if (! rebuilt) // the v0.6 generation fades out first (processRebuilt)
+            tuneGenerators (hz);
         for (auto& f : sourceHp)
             f.design (Biquad::Type::HighPass, 0.5 * hz, 0.7071, 0.0, fs);
     }
     cutoff = hz;
 }
 
-void BandRestorer::setParameters (double newAmount, bool newAutomatic, double manualHz) noexcept
+void BandRestorer::setParameters (double newAmount, bool newAutomatic, double manualHz, int algorithm) noexcept
 {
+    if (const bool wanted = algorithm >= 6; wanted != rebuilt)
+    {
+        rebuilt = wanted; // the generators start again for the other way of using them
+        lost.setCutoff (0.0);
+        for (int p = 0; p < pairs; ++p)
+            generators[(std::size_t) p].reset();
+        sourcePower = generatedPower = gain = 0.0;
+        const double hz = cutoff;
+        cutoff = 0.0;
+        selectCutoff (hz);
+    }
     amount = clamp01 (newAmount);
+    if (rebuilt && amount <= 0.0 && lost.isSilent() && lost.cutoffHz() > 0.0)
+        lost.setCutoff (0.0); // at rest: it starts afresh when it is asked for again
     automatic = newAutomatic;
     manual = std::clamp (manualHz, 2.0 * kLowestHz, kHighestCutoffHz);
     if (! automatic && std::abs (manual - cutoff) > 1.0)
@@ -83,9 +105,18 @@ void BandRestorer::analyse (const float* power) noexcept
         levelDb[(std::size_t) b] = p; // power for now
         total += p;
     }
+    // Playback that starts in the middle of a sound puts a step into the first frames, whose spectrum reaches far above the
+    // end of the band and stays in the average for seconds: they do not count (v0.6).
+    if (rebuilt && total > 1.0e-12 && loudness < total * 1.0e-6)
+        startFrames = 5;
     loudness = std::max (total, loudness * dbToPower (-6.0 / frameRate));
     if (total < 1.0e-12 || total < loudness * 1.0e-3)
         return;
+    if (startFrames > 0)
+    {
+        --startFrames;
+        return;
+    }
     for (int b = 0; b < bands; ++b)
     {
         double& l = ltas[(std::size_t) b];
@@ -102,10 +133,22 @@ void BandRestorer::analyse (const float* power) noexcept
         const double below = (levelDb[(std::size_t) b - 1] + levelDb[(std::size_t) b - 2] + levelDb[(std::size_t) b - 3]) / 3.0;
         if (b + 1 < bands)
             above = std::max (above, levelDb[(std::size_t) b + 1]);
-        if (b + 4 < bands && edge <= kHighestCutoffHz && edge >= 2.0 * kLowestHz && below - above >= kDropDb)
+        const bool usual = edge >= 2.0 * kLowestHz;
+        if (b + 4 < bands && edge <= kHighestCutoffHz && (usual || rebuilt) && below - above >= (usual ? kDropDb : kTelephoneDropDb))
             found = edge;
         else if (found > 0.0)
             break;
+    }
+    if (rebuilt && found > 0.0)
+    {
+        // A resampler leaves images above the end of the band, a gentle filter a slope: what is generated starts where the
+        // level has left the three bands below it by 10 dB, at most 1.25 kHz lower. Without this a file made at 16 kHz kept a
+        // hole of almost 1 kHz.
+        int b = (int) std::lround ((found - kLowestHz) / kBandHz);
+        for (int step = 0; step < 5 && b > 5; ++step, --b)
+            if (levelDb[(std::size_t) b - 1] > (levelDb[(std::size_t) b - 2] + levelDb[(std::size_t) b - 3] + levelDb[(std::size_t) b - 4]) / 3.0 - 10.0)
+                break;
+        found = kLowestHz + b * kBandHz;
     }
     const double dt = 1.0 / frameRate;
     if (found > 0.0 && std::abs (found - candidate) <= 2.0 * kBandHz)
@@ -151,10 +194,72 @@ void BandRestorer::analyse (const float* power) noexcept
     for (double f = cutoff + 0.5 * kBandHz; f < top; f += kBandHz)
         target += dbToPower (level + (slope - 6.0) * std::log2 (f / cutoff));
     ratio = target / source;
+    if (rebuilt)
+        judgeSpectrum (power, slope, level, source);
+}
+
+void BandRestorer::judgeSpectrum (const float* power, double slope, double levelAtCutoff, double source) noexcept
+{
+    if (lost.numBands() == 0)
+        return;
+    // The same slope, band by band: the level of 250 Hz at the middle of each band, times its width.
+    double rule[LostBand::kMaxBands] {};
+    for (int j = 0; j < lost.numBands(); ++j)
+    {
+        const double lo = lost.lowEdge (j), hi = lost.highEdge (j);
+        rule[j] = levelAtCutoff + (slope - 6.0) * std::log2 (std::sqrt (lo * hi) / cutoff) + powerToDb ((hi - lo) / kBandHz) - powerToDb (source);
+    }
+    // Tone or noise just below the cutoff: flatness of the two halves of the octave, so that its slope does not count.
+    auto flatness = [&] (double lo, double hi) {
+        const int k0 = std::max (1, (int) std::ceil (lo / df)), k1 = std::max (k0 + 1, (int) (hi / df));
+        double logs = 0.0, sum = 0.0;
+        for (int k = k0; k < k1; ++k)
+        {
+            logs += fastLog2 (power[k] + 1.0e-20f);
+            sum += power[k];
+        }
+        return std::exp2 (logs / (k1 - k0)) / (sum / (k1 - k0) + 1.0e-20);
+    };
+    lost.setSpectrum (rule, std::sqrt (flatness (0.5 * cutoff, 0.7 * cutoff) * flatness (0.7 * cutoff, 0.97 * cutoff)));
+}
+
+void BandRestorer::processRebuilt (const float* const* in, float* const* out, int numChannels, int n) noexcept
+{
+    for (int start = 0; start < n;)
+    {
+        const bool other = std::abs (lost.cutoffHz() - cutoff) > 1.0;
+        if (other && lost.isSilent())
+        {
+            lost.setCutoff (cutoff);
+            if (cutoff > 0.0)
+                tuneGenerators (cutoff);
+            for (int p = 0; p < pairs; ++p)
+                generators[(std::size_t) p].reset();
+        }
+        const int m = std::min ({ 64, n - start, lost.samplesUntilTick() });
+        const float* heard[kMaxChannels] {};
+        float* piece[kMaxChannels] {};
+        for (int c = 0; c < numChannels; ++c)
+        {
+            heard[c] = in[c] + start;
+            piece[c] = out[c] + start;
+        }
+        lost.listen (heard, piece, numChannels, m);
+        if (lost.numBands() > 0)
+            for (int first = 0; first < numChannels; first += 2)
+                generators[(std::size_t) (first / 2)].process (piece + first, piece + first, std::min (2, numChannels - first), m);
+        lost.sing (piece, piece, numChannels, m, std::abs (lost.cutoffHz() - cutoff) > 1.0 ? 0.0 : amount);
+        start += m;
+    }
 }
 
 void BandRestorer::process (const float* const* in, float* const* out, int numChannels, int n) noexcept
 {
+    if (rebuilt)
+    {
+        processRebuilt (in, out, numChannels, n);
+        return;
+    }
     constexpr int kPiece = 64;
     float level[kPiece];
     for (int start = 0; start < n; start += kPiece)

@@ -223,7 +223,7 @@ void SpectrairEngine::prepare (double sampleRate, int maxBlockSize, int numChann
     for (int p = 0; p < exciterPairs; ++p)
         exciters[(std::size_t) p].prepare (fs, longExciterFilters (q));
     exciterDelay = HarmonicExciter::latencySamples (longExciterFilters (q));
-    restorer.prepare (fs, stft.fftSize(), analysisHop, maxChannels, longExciterFilters (q)); // same latency
+    restorer.prepare (fs, stft.fftSize(), analysisHop, maxChannels, longExciterFilters (q), zeroLatency ? 0 : exciterDelay); // same latency
     const int processing = zeroLatency ? bellDelay : stft.latencySamples() + exciterDelay; // the dry path joins before the limiter
     bellInput.prepare (maxChannels, bellDelay + 1);
     bellInput.setDelay (bellDelay);
@@ -509,7 +509,7 @@ void SpectrairEngine::setSettings (const EngineSettings& s) noexcept
     for (int p = 0; p < exciterPairs; ++p)
         exciters[(std::size_t) p].setParameters (settings.excitation, 3000.0, settings.timbre, 0.0, false, kExciterInputLowHz);
     restorer.setParameters (settings.mode == ProcessingMode::SpectralControl ? 0.0 : settings.restore * clamp01 (settings.amount),
-                            settings.restoreAuto, settings.restoreHz);
+                            settings.restoreAuto, settings.restoreHz, settings.algorithm);
     if (scFiltersChanged)
         for (int c = 0; c < 2; ++c)
         {

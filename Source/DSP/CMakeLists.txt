@@ -19,6 +19,7 @@ add_library(spectrair_dsp STATIC
     ../Engine/ZAPE/MaskingModel.cpp
     ../Engine/ZHRE/HarmonicExciter.cpp
     ../Engine/ZHRE/BandRestorer.cpp
+    ../Engine/ZHRE/LostBand.cpp
     ../Engine/ZRCS/DynamicBank.cpp
     ../Engine/SpectrairEngine.cpp
 )

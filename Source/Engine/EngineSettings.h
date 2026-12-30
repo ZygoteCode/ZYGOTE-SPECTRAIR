@@ -67,7 +67,7 @@ struct EngineSettings
     double tonalFocus = 0.0;              // 0..1 (v0.4): cut only the sustained (tonal) part of each bin, not hits and noise
     bool learnedGate = true;              // v0.4: on voices, the learned detector weighs the cuts of the rules (Engine/ZLD)
     bool surgicalBass = false;            // v0.4: below 250 Hz, cuts by bells that follow the long analysis (narrow, deeper)
-    int algorithm = 5;                    // 4: exactly the engine of v0.4 (sessions of v0.4 and older), 5: v0.5
+    int algorithm = 6;                    // 4: exactly the engine of v0.4 (sessions of v0.4 and older), 5: of v0.5, 6: v0.6 (Restore)
     bool deepRange = false;               // v0.5: above 50 % Depth removes the whole excess of what passes the threshold
     double midAirHz = 7000.0;             // v0.5 (algorithm 5): centre of Mid Air; 5000 = presence, as in v0.4
     double spectralBudget = 0.6;          // 0..1, allowed total transformation (1 = unlimited)

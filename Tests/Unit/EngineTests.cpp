@@ -610,7 +610,8 @@ TEST_CASE ("A fixed resonance on moving partials is confirmed by the long-term e
 TEST_CASE ("Band restoration continues a band-limited recording and leaves full-band ones alone", "[engine][restore]")
 {
     // Noise with a -4.5 dB/octave slope (like a bright mix), cut at 12 kHz by a brick wall (a lossy encoder),
-    // and the same noise with a gentle 12 dB/octave roll-off from 6 kHz (a naturally dark recording).
+    // and the same noise with a gentle 12 dB/octave roll-off from 6 kHz (a naturally dark recording). Both generations.
+    const int algorithm = GENERATE (5, 6);
     const double fs = 48000.0;
     const int order = 18, n = 1 << order, start = 3 * n / 4; // 5.5 s; measured after detection and settling
     RealFft fft;
@@ -636,6 +637,7 @@ TEST_CASE ("Band restoration continues a band-limited recording and leaves full-
         EngineSettings s = neutral();
         s.mode = ProcessingMode::SpectralEnhance;
         s.restore = restore;
+        s.algorithm = algorithm;
         SpectrairEngine e;
         const auto y = run (x, fs, s, 512, 1, nullptr, &e)[0];
         cutoff = e.bandRestorer().cutoffHz();
@@ -650,7 +652,7 @@ TEST_CASE ("Band restoration continues a band-limited recording and leaves full-
     const double original = levelAt (full, start, 14500.0, fs, 1500.0), restored = levelAt (y, start, 14500.0, fs, 1500.0);
     const double without = levelAt (y0, start, 14500.0, fs, 1500.0);
     const double below = levelAt (y, start, 9000.0, fs, 1500.0) - levelAt (cut, start, 9000.0, fs, 1500.0);
-    INFO ("cutoffs: cut " << fc << ", full band " << fullFc << ", dark " << darkFc << " Hz; 13-16 kHz: original " << original
+    INFO ("algorithm " << algorithm << "; cutoffs: cut " << fc << ", full band " << fullFc << ", dark " << darkFc << " Hz; 13-16 kHz: original " << original
           << " dB, restored " << restored << " (30 dB quieter input: " << quietDb << ") dB, without " << without << " dB; 7.5-10.5 kHz change " << below << " dB");
     CHECK (std::abs (fc - 12000.0) <= 500.0);
     CHECK (fullFc == 0.0);
