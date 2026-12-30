@@ -234,7 +234,34 @@ forma condensata o da note precedenti; nessun parere legale.
 
 Da leggere per intero prima di qualunque uso commerciale: Shure US12671941B2 e Fraunhofer WO2021239255, vicini al LEARN già pubblicato.
 
+## Aggiunte della v0.6 (30/12/2026)
+Pagine lette su Google Patents il 30/12/2026 (rivendicazioni indipendenti, in parafrasi; stati e scadenze sono **assunzioni** di Google, non
+conclusioni legali). La ricerca è stata fatta a sviluppo quasi finito e **prima** della pubblicazione, non prima di scrivere il codice come vorrebbe la
+regola 4: annotato perché non si ripeta. Nessun parere legale.
+
+### Restore: armoniche e soffio, livelli stimati dalla banda che c'è
+| Brevetto | Che cosa rivendica, in breve | Soluzione della v0.6 |
+|---|---|---|
+| **QNX (oggi Malikie) US7912729B2** (stimato attivo fino al 19/01/2030) | segnale a banda stretta; un controllore estende le armoniche *delle vocali* con una non linearità che comprende un **circuito che eleva al quadrato** un segmento; un generatore di rumore casuale fa *le consonanti*; nel tempo. Riv. 11: decidere se un tratto è vocale o consonante e scegliere il metodo | nessun quadratore: la non linearità è quella dell'exciter della v0.1 (tanh con polarizzazione, antiderivata, parte lineare tolta). Nessuna decisione vocale/consonante e nessuna scelta fra due metodi: le due sorgenti ci sono sempre, sommate, e la quota di armoniche viene dalla piattezza dello spettro e dalla distanza dal taglio. **È il brevetto più vicino: da far esaminare per primo** |
+| **QNX US8200499B2**, continuazione (stimato attivo fino al 04/06/2027) | come sopra, più due amplificatori che portano le due vie all'inviluppo dell'ingresso filtrato passa-alto; oppure valutazione di una caratteristica del parlato che decide il metodo | come sopra; i livelli non sono l'inviluppo dell'ingresso ma stime per terzo d'ottava |
+| **Qualcomm US8260611B2** (stimato attivo fino al 02/07/2030); la domanda europea della stessa famiglia, EP1864101, è del 3 aprile 2006 e ha quindi superato i vent'anni | estendere le armoniche di un segnale basato sull'**eccitazione** della banda stretta (il residuo di un segnale vocale), modulare un rumore con un inviluppo calcolato, sommarli con pesi che variano nel tempo | nessuna eccitazione, nessun residuo, nessun codificatore: si lavora sul suono registrato; il rumore non è modulato da un inviluppo calcolato ma moltiplicato per il segnale stesso della banda |
+| Motorola (oggi Google) US8433582B2, US8527283B2 | stimare l'energia della banda alta dal contenuto di una "banda di transizione" sotto il bordo; correggerla agli attacchi | indicati entrambi come **scaduti** per tasse non pagate |
+| Sony US10134418B2, US10381019B2 | il maggiore fra banda misurata e stimata | come nella v0.2: contenuto nuovo solo sopra il taglio, sommato |
+| Fraunhofer US11562764B2 | rete con strato convoluzionale che dà i parametri della banda | nessuna rete: minimi quadrati e medie |
+
+Arte nota utile: la mappatura lineare fra banda bassa e inviluppo della banda alta e il rumore modulato dalla banda bassa sono nella letteratura
+sull'estensione di banda del parlato degli anni Novanta e dei primi Duemila.
+
+### LEARN: suoni diversi, dubbio, bande
+| Brevetto (presunto) | Che cosa rivendica, in breve | Soluzione della v0.6 |
+|---|---|---|
+| Shure US12671941B2 (2044), Fraunhofer WO2021239255 | vedi v0.3 | restano i due più vicini a LEARN. In più rispetto alla v0.3: le proposte si giudicano con l'evidenza per suoni diversi, mai con la somiglianza all'ingresso; sceglie l'utente |
+| iZotope US10635389B2, Dolby US9621124B2, LANDR US9304988B2 | riconoscere la sorgente o il tipo di audio e ricavarne le impostazioni | nessun riconoscimento: il De-Ess dipende da quanto sono forti i fotogrammi con l'energia fra 4 e 11 kHz, non dall'aver stabilito che è una voce |
+| Adobe, Waves, Yamaha, Sony (reti che danno parametri) | modelli addestrati da cui escono valori di manopole | nessun modello addestrato: statistiche in forma chiusa dicono dove c'è una gobba e con quanto dubbio; i valori vengono da una formula e da prove sul motore |
+| Bose US7483540B2 e famiglia (US9609433B2 indicato come scaduto) | equalizzare una stanza da misure con un microfono | nessun segnale di prova, nessun microfono di misura |
+
 ## Da fare prima di una distribuzione commerciale
+- v0.6: QNX US7912729B2 e US8200499B2, Qualcomm US8260611B2 (Restore).
 - Leggere i testi completi delle rivendicazioni (US10587238B2, US20260057866A1 nella forma concessa, EP4513895).
 - Leggere i testi completi dei brevetti sul restauro della banda elencati sopra (qui solo le rivendicazioni indipendenti, in forma
   condensata) e verificarne lo stato nei registri nazionali.

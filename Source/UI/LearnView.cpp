@@ -63,7 +63,7 @@ void LearnView::paint (juce::Graphics& g)
         if (shown++ >= kMostRows || left.getHeight() < kRow)
             break;
         auto line = left.removeFromTop (kRow);
-        const auto colour = r.belief >= SoundEvidence::kSure ? colours::protect : r.belief >= SoundEvidence::kLikely ? colours::harmonics : colours::textMuted;
+        const auto colour = r.belief >= SoundEvidence::kLikely ? colours::protect : r.belief >= SoundEvidence::kPossible ? colours::harmonics : colours::textMuted;
         g.setFont (font (13.0f, true));
         g.setColour (colours::textPrimary);
         g.drawText (frequency (r.hz), line.removeFromLeft (76), juce::Justification::centredLeft);

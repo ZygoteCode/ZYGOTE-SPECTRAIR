@@ -14,7 +14,8 @@ derivate dalle note di ricerca portano il loro codice (vedi `docs/research/user_
 | **Sintetico etichettato** (`Research/Python/zsp/signals.py`) | toni armonici con pendenza e vibrato; rumore bianco/rosa; risonanze RBJ note (frequenza, guadagno, Q); voce sintetica a formanti con fricative e plosive etichettate; batteria sintetica; seni, coppie di toni, sweep | in uso (deterministico, con verità a terra) |
 | **Voce reale, parlata e cantata**: VocalSet (Wilkins, Seetharaman, Wahl, Pardo, ISMIR 2018; Zenodo 1442513; **CC BY 4.0**) | 20 cantanti; per ciascuno un brano parlato, brani a note tese e con vibrato | in uso per misure interne con 12 cantanti; l'audio **non** viene distribuito nel repository (il percorso locale si passa con la variabile `SPECTRAIR_VOCALSET`). Fino al 21/12/2026 si leggevano solo i brani parlati, per errore |
 | **Parlato reale**: PTDB-TUG (Pirker, Wohlmayr, Petrik, Pernkopf, Interspeech 2011; **ODbL 1.0**) | 20 lettori, frasi in inglese | in uso dalla v0.2 (8 voci) con le stesse regole (`SPECTRAIR_PTDB`) |
-| Strumenti reali, mix completi | registrazioni con licenza esplicita o del proprietario | **da fare** (serve materiale autorizzato); per ora linee sintetiche (chitarra, archi, basso, batteria) |
+| **Insiemi della v0.6** (`Research/Experiments/v06_material.py`): VCTK 0.92, TSP, URSing (voci sole), GuitarSet, canzoni CC BY e CC0 di Free Music Archive, più VocalSet e PTDB-TUG | 250 registrazioni di dodici secondi: *fit* (114, da qui le costanti), *dev* (55, su queste si decide), *held* (81, guardate alla fine) | in uso per Restore e LEARN; copie locali, autori in `THIRD_PARTY_NOTICES.md` |
+| Altri strumenti reali, mix del proprietario | registrazioni con licenza esplicita o del proprietario | **da fare**; ci sono chitarre acustiche vere e canzoni intere (sopra), per il resto linee sintetiche |
 
 ## 2. Famiglie di test
 
@@ -99,6 +100,19 @@ risposta nota (stesso brano con un EQ noto), altri brani, materiale inadatto; lo
 ### 2.12 LEARN (v0.3, `v03_learn.py`)
 Impara su una registrazione, giudica su **un'altra** della stessa persona con danno e presa del §2.8, contro le impostazioni di partenza sugli stessi file;
 si contano solo le proposte offerte. Limite dichiarato: le misure sono della stessa famiglia di quelle con cui LEARN sceglie.
+
+### 2.13 Restore (v0.6: `v06_restore.py`, `v06_texture.py`, `v06_codecs.py`)
+- Registrazione intera, tagliata di netto, restaurata: si confronta ogni banda ERB sopra il taglio ogni 10 ms con l'originale. Suoni intonati e no a parte: una
+  regola che dà lo stesso livello a tutti sembra giusta in media ed è sbagliata due volte.
+- Livelli tenuti alla soglia d'udito in quiete, **solo per giudicare**, mai per stimare le costanti (la retta imparerebbe la soglia).
+- Tessitura: ripetizione al periodo dell'altezza, nella struttura fine e nell'inviluppo, contro l'originale e contro un rumore costante.
+- File passati per codificatori veri e per una linea telefonica; falsi allarmi su registrazioni intatte.
+
+### 2.14 LEARN (v0.6: `v06_evidence_fit.py exam`, `v06_bands.py`, `v06_learn.py`, `v06_knobs.py`)
+- L'orecchio si giudica sull'**audio** con la risonanza aggiunta, non sull'inviluppo con i decibel sommati (dava 0,99-1,00 invece di 0,85-0,94).
+- Si impara su una registrazione e si giudica su **un'altra** della stessa sorgente passata per la stessa catena, sempre accanto alle impostazioni di serie: una proposta
+  che non le batte non serve.
+- Quota della coloritura tolta **e** danno sulla registrazione pulita, mai uno solo dei due; posti sbagliati per registrazione pulita accanto a quelli trovati.
 
 ## 3. Test d'ascolto (11.6) — protocollo, non ancora eseguiti (pagina pronta: `v04_listening.py`)
 - **ABX** per l'udibilità (artefatti, differenze a parità di livello), almeno 16 prove per condizione,

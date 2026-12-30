@@ -22,14 +22,14 @@ namespace spectrair
                  for ten seconds says once what it says
       witnesses  voiced sounds and noise-like ones (breaths, consonants) vote apart; a formant shapes mostly the first, a
                  microphone both. Where they contradict each other the lower one counts.
-      doubt      what recordings without any added bump show on their own (per person: 1 to 2 dB), and the spread between
+      doubt      what recordings without any added bump show on their own (per person: 2 to 3 dB), and the spread between
                  the sounds divided by their number; with few sounds the spread is the usual one
       belief     probability that a bump was added, and its expected height, against the two other explanations: nothing is
                  there, or a steady bump of the source's own (many singers have one between 6.5 and 12 kHz, each at another
                  frequency and in every song: a bump there is never quite certain)
-    On people never used for the fit it tells an added resonance of +10 dB (Q 4 to 14) from their own peaks with an area under
-    the ROC curve of 0.99 to 1.00, of +7 dB 0.96 to 1.00, of +4 dB 0.83 to 0.98, after 12 seconds
-    (Research/Reports/VALIDATION_v0.6.md).
+    After twelve seconds of people, guitars and songs it was never fitted on or tuned with, it tells an added resonance (Q 4 to
+    14, 250 Hz to 9 kHz) from their own peaks with an area under the ROC curve of 0.85 to 0.94 at +10 dB, 0.85 to 0.97 at
+    +7 dB and 0.71 to 0.87 at +4 dB, by kind of material (Research/Reports/VALIDATION_v0.6.md): good, not infallible.
 
     Works on audio handed over in pieces of any size, off the audio thread; allocates. JUCE-independent, deterministic. */
 class SoundEvidence
@@ -79,9 +79,9 @@ public:
         [[nodiscard]] double heightAt (double hz) const noexcept;
     };
     static constexpr int kSoundsWanted = 5;         // different sounds before anything can be told apart (12 s of a voice or a guitar hold about ten)
-    /** Belief from which a place is worth showing, is likely, and is as good as sure: of recordings without any added bump, one
-        in two, in four and in twelve has a place beyond it (dev people, v06_evidence_fit.py exam --levels). */
-    static constexpr double kShown = 0.3, kLikely = 0.4, kSure = 0.6;
+    /** Belief from which a place is worth showing, is possible, and is likely. The strengths of LEARN start at the same three:
+        FIRM, NATURAL, LIGHT. How many wrong places each lets through: v06_evidence_fit.py exam --levels. */
+    static constexpr double kShown = 0.3, kPossible = 0.4, kLikely = 0.6;
 
     void prepare (double sampleRate);
     void reset() noexcept;

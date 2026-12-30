@@ -1,4 +1,4 @@
-# Formulazione matematica del DSP (Z-SPECTRA v0.3)
+# Formulazione matematica del DSP (Z-SPECTRA v0.6)
 
 Ogni comportamento del motore è descritto qui da una procedura verificabile, con il riferimento al codice e,
 dove una costante è stata scelta per misura, il numero misurato. $S(x; a, b)$ è lo *smoothstep* di Hermite
@@ -199,7 +199,7 @@ Distanza dal bilanciamento del riferimento (terzi d'ottava lisciati a un'ottava,
 copia inclinata 1,77 → 0,31 dB; voci contro lo stesso brano con un EQ noto 1,8 → 0,5–0,9 dB; contro un altro brano 1,6–2,6 → 1,2–1,5 dB. Loudness
 invariata entro 0,03 dB. È un EQ statico: il fruscio nelle pause sale quanto la voce in quella banda.
 
-### 3.10 LEARN *(v0.3, ZLS: `SettingsSearch`)*
+### 3.10 LEARN *(dalla v0.3 alla v0.5, ZLS: `SettingsSearch`; dalla v0.6: §15.2)*
 Otto secondi di programma, poi **ogni candidato è un passaggio completo del motore** sul pezzo catturato, due volte: com'è, e con quattro
 risonanze note (sonde, +8 dB, Q 10) messe dove non risuona nulla, una per quarto di 400 Hz–8 kHz. Dove il pezzo risuona lo dice il suo profilo:
 $J(k)=(1-v)\max(X_s,X_w)+v\,h\,S(h;3,5)$. Misure prese dai soli tagli $C(k,t)$:
@@ -284,7 +284,7 @@ $\mathrm{Density}\cdot\lambda_Z\cdot g_{noise}\cdot g_{supp}\cdot12$.
 (3,5 kHz) a −78 dB (15 kHz); la v0.1 a 2× stava fra −50 e −61 dB da 7 a 15 kHz. I valori "sotto −104 dB" pubblicati con la v0.1 erano
 misurati a 1, 3,5, 6 e 12 kHz: a 1, 6 e 12 kHz (sottomultipli di 48) gli alias cadono sulle armoniche e non si vedono.
 
-### 6.3 Restauro della banda *(v0.2, `BandRestorer`)*
+### 6.3 Restauro della banda *(v0.2, `BandRestorer`; con Algorithm v0.6: §15.1)*
 **Rivelatore**: spettro medio di lungo periodo (3 s di programma) in bande di 250 Hz; un taglio è la frequenza più bassa in cui la media
 delle tre bande sotto supera di almeno 25 dB **tutto** ciò che sta sopra, tenuta per 1,5 s. Un'attenuazione naturale, per quanto
 scura, perde pochi dB su quella distanza.
@@ -385,7 +385,7 @@ da 7,5–12,3 % a 5,1–8,1 %. Rumore bianco e rosa: nessun taglio, come prima.
   guadagni. Due tabelle, AVX2 + FMA e portabile, scelte all'avvio; ogni kernel è confrontato con la versione portabile dai test. I filtri
   ricorsivi elaborano due canali per volta (SSE2).
 
-## 11. Regole di Learn *(v0.2, `Engine/LearnCollector.h`; nella v0.3 solo De-Ess e aria, §3.10)*
+## 11. Regole di Learn *(dalla v0.2 alla v0.5, `Engine/LearnCollector.h`, tolto nella v0.6: §15.2)*
 
 Otto secondi di programma (le pause non contano), poi regole fisse: soglia = 95° percentile dell'evidenza + 0,5 dB, da cui Sensitivity;
 Depth $=\mathrm{clamp}(0{,}25+0{,}05\,(\text{mediana dei massimi}-\text{soglia});0{,}25;0{,}75)$; Mid e High Air solo se la brillantezza $B$ è sotto −18 dB (fino al 40 e
@@ -471,3 +471,81 @@ porta lo shelf ($0{,}3\,(f_m/7\,\mathrm{kHz})^3$ della sua altezza), e shelf a 9
 **Deep Range** (anche con Algorithm v0.4): con $\delta=S(\mathrm{Depth};0{,}5;1)$, per ciò che supera la soglia
 $r=s\,[\,\mathrm{over}+\delta\,\theta\,S(\mathrm{over};0;\kappa)\,]$ ($\theta$ soglia, $\kappa$ ginocchio): verso il 100 % si toglie
 tutto l'eccesso invece della parte sopra la soglia.
+
+## 15. Aggiunte della v0.6
+Medie e minimi quadrati, nessuna rete. Le costanti stimate vengono da registrazioni con licenza libera di persone mai usate per giudicare
+(`Research/Experiments/v06_material.py`: insiemi *fit*, *dev*, *held*).
+
+### 15.1 Restauro della banda (Algorithm v0.6, `Engine/ZHRE/LostBand.*`)
+Taglio $f_c$ dal rilevatore di §6.3, con tre differenze: cerca da 3,25 kHz (telefono), con un salto richiesto di 40 dB lì che scende a 25 dB a
+4,5 kHz; i primi cinque frame dopo il silenzio non contano (l'inizio della riproduzione a metà di un suono mette un gradino nello spettro);
+trovato il taglio, la generazione parte dove il livello ha lasciato di 10 dB le tre bande sotto, al massimo 1,25 kHz più in basso.
+
+**Sorgente e bande.** $s$ è l'ottava $[f_c/2,\,0{,}97 f_c]$ (Butterworth passa-banda del sesto ordine). Sopra il taglio ci sono $M\le 8$ terzi
+d'ottava $[f_c2^{j/3},\,f_c2^{(j+1)/3}]$ fino a 20 kHz. Con ordine dispari (3 per lato) due bande vicine sono in quadratura sul bordo comune: la
+somma lì è piatta.
+
+**Due sorgenti sommate, mai alternate.**
+$$r(t)=\sum_j b_j(t)\,H_j\{s(t)\,w(t)\}+e(t)\sum_j a_j(t)\,H_j\{h(t)\}$$
+$w$ è rumore bianco di varianza 1, *lo stesso per tutti i canali*: $E[s_Lw\cdot s_Rw]=E[s_Ls_R]$, quindi ciò che i canali hanno in comune sotto il
+taglio ce l'hanno anche sopra, e l'inviluppo del rumore è $|s|$, impulsi dell'altezza compresi. $h$ è l'uscita del generatore armonico (§6.2) con
+l'ingresso di ogni canale portato allo stesso livello, $e$ l'inviluppo della sorgente a 5 ms.
+
+**Quanto forte.** Ogni 1,33 ms, sulle potenze degli ultimi 13,3 ms (almeno un periodo sopra i 75 Hz), sia $L_j$ il livello in dB di una banda
+relativo a quello di $s$. Due regole:
+
+- *pendenza*: $L^{p}_j=\ell_c+(m-6)\log_2(f_j/f_c)+10\log_{10}(B_j/250)$ meno il livello medio di $s$, con $m$ la pendenza dello spettro medio (3 s)
+  nell'ottava sotto il taglio (la regola di §6.3, banda per banda);
+- *rette*: $L^{r}_j=\mathbf w_j\cdot\mathbf x+g\,\mathbf v_j\cdot\mathbf x$, con $\mathbf x$ una costante e sette livelli sotto il taglio (quattro mezze
+  ottave, poi tre parti uguali fino a 200 Hz) relativi a $s$, e $g=1/(1+e^{\ell_{basso}/3})$, $\ell_{basso}$ la somma in dB delle ultime tre: vicino a 1 quando l'energia
+  sta appena sotto il taglio (consonanti, piatti), a 0 quando sta molto più in basso (vocali).
+
+I pesi sono minimi quadrati a otto tagli distanti un terzo d'ottava (`LostBandWeights.h`), interpolati in $\log f_c$; gli ingressi restano nell'intervallo
+in cui sta il 99 % dei fotogrammi, il risultato sotto il livello che un fotogramma su duecento supera.
+
+**Quale delle due.** $d$ è la differenza fra le due mezze ottave più alte, $\sigma_d$ la sua deviazione standard su 3 s di programma:
+$$L_j=L^r_j+q\,(L^p_j-L^r_j),\qquad q=S(f_c;4{,}5,7{,}5\text{ kHz})\;\frac{1}{1+e^{\sigma_d-4}}$$
+Nelle canzoni $\sigma_d$ sta attorno a 3 dB (la pendenza si può continuare), nelle voci a 5-7 (cambia di continuo). Sotto i 4,5 kHz nessuna pendenza regge
+due ottave di estrapolazione.
+
+**Quanta parte armonica.** $\tau_j=\big(1-S(F;0{,}30,0{,}50)\big)\,e^{-0{,}6\,d_j}$, con $F$ la piattezza spettrale dell'ottava sotto il taglio e $d_j$ la distanza in
+ottave dal taglio. In registrazioni integre lo spettro diventa rumore allontanandosi, allo stesso modo in voci, chitarre e canzoni; con questa legge la
+ripetizione della banda generata al periodo dell'altezza è quella vera (`v06_texture.py`). Dove il generatore ha poco da dare (copre un'ottava sola,
+sottile ai bordi) il resto lo mette il soffio: $b_j^2=(10^{L_j/10}-\text{ciò che danno le armoniche})/\beta_j$, con $\beta_j$ la quota di rumore bianco che passa per $H_j$.
+
+### 15.2 LEARN (`Engine/ZLS/SoundEvidence.*`, `SettingsSearch.*`)
+**Il modello.** Un filtro somma gli stessi dB a tutto ciò che lo attraversa: $x_t(z)=V_t(z)+R(z)$, inviluppo in dB attraverso i picchi, media del
+fotogramma tolta. $R$ è ciò che si cerca.
+
+**Atteso.** $\mu_t(z)=\sum_{|z'-z|>1\,\text{ERB}}W_{zz'}x_t(z')+c_z$, minimi quadrati su registrazioni senza gobbe aggiunte, ciascuna passata due volte per
+una catena morbida casuale perché la previsione segua la tinta di un microfono invece di impararne uno. Una gobba stretta non si vede nei punti che
+la predicono.
+
+**Eccesso.** Ogni parziale vota dov'è: per ogni posto $g$ (0,25 ERB) l'altezza che meglio spiega gli scarti dei parziali entro 1 ERB,
+$\hat a_g=\sum\phi\,r/\sum\phi^2$, con $\phi(\Delta)=\frac{1}{1+4\Delta^2}-\ell_g$ la forma di una gobba di Q 8 meno ciò che le sue falde aggiungono all'atteso.
+
+**Suoni, non secondi.** I fotogrammi di forma simile (8 dB RMS, 200 Hz-9 kHz) sono un suono; ogni suono ha un voto, $w=n/(n+6)$. Suoni intonati e
+rumorosi (respiri, consonanti) votano a parte. Per ciascun tipo:
+$$v=\sigma_P^2+\frac{\hat\sigma^2}{\sum w},\qquad \hat\sigma^2=\frac{(\sum w)\,S^2+4\,\sigma_S^2}{\sum w+4}$$
+$\sigma_P$ (fra persone) e $\sigma_S$ (fra suoni) vengono dalle registrazioni. I due testimoni si uniscono pesati per $1/v$; se si contraddicono,
+$(\hat a_1-\hat a_2)^2/(v_1+v_2)>2{,}7$, vale il più basso.
+
+**Certezza.** Tre spiegazioni: niente ($\mathcal N(0,v)$), una gobba aggiunta ($\pi=0{,}06$, $7\pm3{,}5$ dB), una gobba ferma *della sorgente* ($\varepsilon_g$ fra 0,5 e
+8 %, $6\pm2{,}5$ dB). La terza serve ai cantanti: molti hanno una formante alta ferma fra 6,5 e 12 kHz, a una frequenza diversa per ciascuno e
+presente in ogni canzone. $\varepsilon_g$ è stimata con aspettazione e massimizzazione sulle registrazioni e lisciata su 3 ERB. Si giudica fra 150 Hz e 11 kHz: più in alto la
+previsione vede da un lato solo e il fondo della registrazione passava per una gobba.
+
+**Dalla certezza alla banda.** Il taglio che costa meno in media ([neural_design.md](neural_design.md), §6) è $G^*=\big[\mu_R+h\ln\!\big(p(1+\tfrac1\kappa)-1\big)\big]_+$, con $\kappa$ il
+prezzo di un dB tolto alla sorgente contro uno di risonanza lasciato: 1,5 (*light*, solo sopra il 60 % di certezza), 0,667 (*natural*, 40 %), 0,43 (*firm*, 30 %). La banda sul
+punto ha Sensitivity $4+8\rho$ dB e Depth $1+\rho$, $\rho=G^*/\mu_R$.
+
+**Ricerca.** 48 impostazioni di sei manopole (sequenza di Halton) sul motore vero, su 8 s scelti dove il suono cambia di più, con quattro risonanze
+note aggiunte dove niente sporge; i tre finalisti si rifanno per intero, poi altre cinque vicino al migliore. Per ogni candidato $C(f)$ è il taglio medio
+pesato con l'energia; $\text{dentro la sorgente}=(1-p)\,C+p\,[C-h]_+$, mediato per ERB (*collateral*) e nel suo ERB peggiore (*worst*). Limiti:
+0,08/0,5 dB, 0,15/0,9, 0,35/1,8; sfarfallio 0,3 dB. Dove il limite del punto peggiore è superato si aggiunge uno **scudo**: una banda libera con Depth sotto
+il 100 %, il cui effetto (moltiplica il taglio) si conosce senza rifare il giro. Si massimizza $0{,}75\cdot\text{tolto}+0{,}25\cdot\text{preso}$.
+
+**Le altre manopole.** De-Ess: quanto le consonanti forti (4-11 kHz, metà più forte dei fotogrammi con oltre il 55 % dell'energia lì) superano −6,5 dB rispetto al corpo delle
+vocali forti, il livello sotto cui stanno tre voci da studio non trattate su quattro; la quantità dalla curva misurata del comando. Aria: come nella v0.2 (programma scuro), ma non se gli acuti
+non seguono il suono (scendono nelle pause meno della metà del corpo e meno di 9 dB: è fruscio) né se la registrazione finisce prima. Restore 80 % dove è stato trovato un taglio.
+

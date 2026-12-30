@@ -398,7 +398,7 @@ CATEGORIES = [
         ("Codec Artefact Softener", 1, "Softens peaky codec artefacts", dict(depth=0.5, selectivity=0.3, lowHz=2000), "Cannot repair missing data"),
         ("Field Recording Ring", 1, "Controls resonant rings in field recordings", dict(selectivity=0.85, depth=0.55), None),
         ("Lossy File Top End", 1, "Generates new content above the cutoff of MP3 and AAC files", dict(mode=ENH, depth=0.0, restore=0.9), "It invents a plausible top end: it cannot bring back what the encoder removed"),
-        ("Old Transfer Top End", 1, "Opens band-limited tape and radio recordings: restored band, a little air, gentle control", dict(mode=HYB, depth=0.35, restore=0.75, highAir=0.2, timbre=0.6), "Works from a cutoff of 3.3 kHz upwards: telephone and acoustic recordings end below it"),
+        ("Old Transfer Top End", 1, "Opens band-limited tape and radio recordings: restored band, a little air, gentle control", dict(mode=HYB, depth=0.35, restore=0.75, highAir=0.2, timbre=0.6), "Works where the recording ends at 3.3 kHz or above: most acoustic recordings end lower"),
         ("Broad Resonance Helper", 2, "Wide, steady resonances of rooms and boxes", dict(depth=0.7, detail=0.0, selectivity=0.9, lowHz=80, highHz=5000), "Cannot remove reverberation"),
     ]),
 ]

@@ -37,6 +37,8 @@ constexpr int kSibilantFrames = 6, kVoicedSounds = 4;
 // Loud consonants (4-11 kHz) against the body of loud vowels: -9.5 dB in the median of 42 untreated studio readers, and below
 // this in three of four (Research/Experiments/v06_material.py, "fit" and "dev").
 constexpr double kUsualSibilantDb = -6.5;
+// A recording that ends above this (many MP3 files stop between 18 and 19 kHz) is whole for nearly every listener.
+constexpr double kHeardHz = 17000.0;
 constexpr int kMostCorrections = 4, kMostShields = 2;
 constexpr int kExact = 3;                  // finalists of the wide search that are run again
 
@@ -432,13 +434,14 @@ void SettingsSearch::predictOthers (const Trial& own)
     // Air: dark programme only (2-16 kHz more than 18 dB below 150 Hz-2 kHz), and only if its highs are programme.
     const double dark = clamp01 ((-18.0 - tone.brightnessDb) / 12.0);
     rest.hiss = dark > 0.0 && tone.airOverPausesDb < std::min (9.0, 0.5 * tone.bodyOverPausesDb); // the highs do not follow the sound
-    if (dark > 0.0 && ! rest.hiss && own.cutoffHz <= 0.0)
+    const bool ends = own.cutoffHz > 0.0 && own.cutoffHz < kHeardHz;
+    if (dark > 0.0 && ! rest.hiss && ! ends)
     {
         rest.midAir = rounded (0.4 * dark);
         rest.highAir = rounded (0.5 * dark);
     }
     rest.cutoffHz = own.cutoffHz;
-    if (own.cutoffHz > 0.0)
+    if (ends)
         rest.restore = 0.8;
 }
 
@@ -596,7 +599,6 @@ bool SettingsSearch::run (int threads, const std::atomic<bool>& cancel)
     auto gain = [&] (const Proposal& p) { return evidence.findings.empty() ? p.caught : 0.75 * p.removed + 0.25 * p.caught; };
     if (picks[Firm].valid && picks[Natural].valid && gain (picks[Firm]) < gain (picks[Natural]) + 0.02)
         picks[Firm] = {};
-
     done = total.load();
     return true;
 }

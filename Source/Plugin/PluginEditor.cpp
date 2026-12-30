@@ -240,7 +240,7 @@ SpectrairEditor::SpectrairEditor (SpectrairProcessor& p)
           { params::id::timbre, "Timbre", &colours::harmonics, "Generated harmonics: odd (0 %, edgier) to mostly even (100 %, rounder)" },
           { params::id::ceiling, "Ceiling", &colours::enhance, "Maximum spectral lift at any frequency" },
           { params::id::dynamicEnhance, "Dynamic", &colours::enhance, "How strongly the lift favours quiet detail over loud peaks" },
-          { params::id::restore, "Restore", &colours::sidechain, "Makes the missing band above the cutoff of band-limited recordings (lossy files, telephones, voice messages, old recordings) out of breath and harmonics; at 100 % as strong as such a recording usually has it" },
+          { params::id::restore, "Restore", &colours::sidechain, "Fills the missing band above the cutoff of band-limited recordings (lossy files, telephones, voice messages, old recordings) with breath and harmonics; at 100 % as strong as a full recording usually has it" },
           { params::id::restoreHz, "Restore From", &colours::sidechain, "Cutoff to restore from when Auto is off" } },
         { { params::id::character, "Character", &colours::protect, "Protects moving peaks and, on voices, the tracked formants" },
           { params::id::transientProtection, "Transients", &colours::protect, "Suspends reduction on onsets" },
@@ -308,8 +308,8 @@ SpectrairEditor::SpectrairEditor (SpectrairProcessor& p)
         updateLearn();
     };
     const char* pickNames[] = { "LIGHT", "NATURAL", "FIRM" };
-    const char* pickTips[] = { "Only what it is sure of, and hardly anything else (one undo step)",
-                               "A balance of removal and care (one undo step)", "Also what is only likely, with more change elsewhere (one undo step)" };
+    const char* pickTips[] = { "Corrects only what is likely or sure, and hardly touches anything else (one undo step)",
+                               "Also what is possible: a balance of removal and care (one undo step)", "Also what is doubtful: removes the most, with more change elsewhere (one undo step)" };
     for (int i = 0; i < 3; ++i)
     {
         learnPick[(std::size_t) i].setButtonText (pickNames[i]);
@@ -475,7 +475,7 @@ void SpectrairEditor::updateLearn()
             if (f.heightDb < 2.5)
                 continue;
             juce::String hint;
-            if (f.probability < SoundEvidence::kSure)
+            if (f.probability < SoundEvidence::kLikely)
                 hint = f.fewVoiced ? "other notes or words would tell" : f.fewNoisy ? "a breath or an s would tell" : "";
             c.rows.push_back ({ f.hz, f.heightDb, f.probability, hint });
             places.push_back ({ f.hz, f.widthOct, f.heightDb, f.probability });
@@ -503,13 +503,13 @@ void SpectrairEditor::updateLearn()
                 c.message << (heard.enough() ? "Nothing sticks out that is not the source's own: no correction needed. The settings on the right only even out single notes."
                                              : "Nothing sticks out, but it heard only a few different sounds: with other notes or words it can tell more.") << "\n";
             juce::StringArray more;
-            if (o.deEss > 0.0) more.add ("De-Ess " + pct (o.deEss) + " (its consonants are " + juce::String (o.sibilantOverDb, 1) + " dB louder than usual)");
+            if (o.deEss > 0.0) more.add ("De-Ess " + pct (o.deEss) + " (s sounds or cymbals " + juce::String (o.sibilantOverDb, 1) + " dB above the s of a usual voice)");
             if (o.midAir > 0.0 || o.highAir > 0.0) more.add ("Mid / High Air " + pct (juce::jmax (0.0, o.midAir)) + " / " + pct (juce::jmax (0.0, o.highAir)) + " (dark)");
             if (o.restore > 0.0) more.add ("Restore " + pct (o.restore) + " (the recording ends at " + LearnView::frequency (o.cutoffHz) + ")");
             if (! more.isEmpty()) c.message << "With each: " << more.joinIntoString (", ") << ".";
             else if (o.hiss) c.message << "Dark, but its highs are mostly background noise: no air proposed.";
             const auto& now = processor.learnCurrent();
-            const char* tips[] = { "Only what it is sure of, and hardly anything else", "A balance of removal and care", "Also what is only likely, with more change elsewhere" };
+            const char* tips[] = { "Corrects only what is likely or sure, and hardly touches anything else", "Also what is possible: a balance of removal and care", "Also what is doubtful: removes the most, with more change elsewhere" };
             for (int i = 0; i < 3; ++i)
             {
                 const auto& q = picks[(std::size_t) i];

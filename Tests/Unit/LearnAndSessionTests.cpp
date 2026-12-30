@@ -7,9 +7,11 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <cmath>
+#include <numbers>
 #include <random>
 #include <vector>
 
@@ -60,7 +62,7 @@ TEST_CASE ("LEARN's ear believes different sounds, not a held note", "[learn][v0
     CHECK (coloured.enough());
     CHECK (coloured.voicedSounds >= 3);
     CHECK (coloured.noisySounds >= 1);
-    CHECK (beliefNear (coloured, 3200.0) > SoundEvidence::kLikely);
+    CHECK (beliefNear (coloured, 3200.0) > SoundEvidence::kPossible);
     CHECK (beliefNear (clean, 3200.0) < 0.3);
     CHECK (held.voicedSounds <= 2);
     CHECK_FALSE (held.enough());
@@ -146,27 +148,44 @@ TEST_CASE ("LEARN sets De-Ess, air and Restore only where they are needed", "[le
     EngineSettings s;
     s.quality = QualityMode::Eco;
     s.mode = ProcessingMode::VocalIntegrity;
-    // A recording that ends at 7 kHz: Restore, and no air on top of nothing.
-    auto x = differentSounds (9.0, kFs, false);
-    Biquad low[4];
-    for (auto& f : low) f.design (Biquad::Type::LowPass, 5500.0, 0.7071, 0.0, kFs);
-    for (auto& v : x)
-    {
-        double y = v;
-        for (auto& f : low) y = f.process (y);
-        v = (float) y;
-    }
-    SettingsSearch dull;
-    learn (dull, x, s);
-    INFO ("cutoff " << dull.others().cutoffHz << " Hz, Restore " << dull.others().restore << ", air " << dull.others().highAir << ", De-Ess " << dull.others().deEss);
-    if (dull.others().cutoffHz > 0.0)
-    {
-        CHECK (dull.others().restore > 0.5);
-        CHECK (dull.others().highAir < 0.0);
-    }
-    SettingsSearch full;
-    learn (full, differentSounds (9.0, kFs, false), s);
-    CHECK (full.others().restore < 0.0);
+    const auto whole = differentSounds (9.0, kFs, false);
+    auto advice = [&] (double endHz) {
+        auto x = whole;
+        if (endHz > 0.0) // everything above removed, linear phase
+        {
+            constexpr int kHalf = 256;
+            const double pi = std::numbers::pi, rate = 2.0 * endHz / kFs;
+            std::vector<double> h (2 * kHalf + 1);
+            for (int i = -kHalf; i <= kHalf; ++i)
+                h[(std::size_t) (i + kHalf)] = rate * (0.42 + 0.5 * std::cos (pi * i / kHalf) + 0.08 * std::cos (2.0 * pi * i / kHalf))
+                                               * (i == 0 ? 1.0 : std::sin (pi * rate * i) / (pi * rate * i));
+            for (int n = 0; n < (int) x.size(); ++n)
+            {
+                double y = 0.0;
+                for (int k = std::max (0, kHalf + n + 1 - (int) x.size()); k <= std::min (2 * kHalf, n + kHalf); ++k)
+                    y += h[(std::size_t) k] * whole[(std::size_t) (n + kHalf - k)];
+                x[(std::size_t) n] = (float) y;
+            }
+        }
+        const float* const p[] = { x.data() };
+        SettingsSearch search;
+        search.prepare (p, 1, (int) x.size(), kFs, s);
+        search.predict();
+        return search.others();
+    };
+    // A recording that ends at 8 kHz: Restore, and no air on top of nothing.
+    const auto dull = advice (8000.0);
+    INFO ("cutoff " << dull.cutoffHz << " Hz, Restore " << dull.restore << ", air " << dull.highAir << ", De-Ess " << dull.deEss);
+    CHECK (dull.cutoffHz > 7000.0);
+    CHECK (dull.cutoffHz < 9000.0);
+    CHECK (dull.restore > 0.5);
+    CHECK (dull.highAir < 0.0);
+    CHECK (advice (0.0).restore < 0.0);
+    // One that ends where hardly anybody hears, as many MP3 files do, is whole.
+    const auto file = advice (18500.0);
+    INFO ("cutoff " << file.cutoffHz << " Hz");
+    CHECK (file.cutoffHz > 17000.0);
+    CHECK (file.restore < 0.0);
 }
 
 TEST_CASE ("LEARN stops when it is cancelled", "[learn]")

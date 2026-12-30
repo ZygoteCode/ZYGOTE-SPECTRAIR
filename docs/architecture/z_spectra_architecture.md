@@ -70,20 +70,19 @@ latenza non cambia con i parametri. Zero Latency: 0. Il limitatore true-peak, qu
 | **ZRCS** — Resonance Control System | soglia, ginocchio, Depth, Detail, Selectivity, Tilt, range, Max Cut con pendenza, bande, protezioni, De-Ess | `Source/Engine/ZRCS/ResonanceControl.h`, `BandCurves.h` |
 | — banco a latenza zero | campane e shelf che seguono la curva | `Source/Engine/ZRCS/DynamicBank.*` |
 | — Zero Latency veloce *(v0.3)* | tagli noti in attesa fra le note, analisi corta che fa da ponte, campane pronte al primo campione | `SpectrairEngine::analyseMoment`, `bridge`, `primeKnown` |
-| **ZHRE** — Harmonic Reconstruction Engine | lift dinamico, generatore armonico con Timbre, restauro della banda | `Source/Engine/ZHRE/SpectralAir.h`, `HarmonicExciter.*`, `BandRestorer.*` |
+| **ZHRE** — Harmonic Reconstruction Engine | lift dinamico, generatore armonico con Timbre, restauro della banda (v0.6: soffio e armoniche, livello stimato per terzo d'ottava) | `Source/Engine/ZHRE/SpectralAir.h`, `HarmonicExciter.*`, `BandRestorer.*`, `LostBand.*` |
 | **ZAPEI** — Adaptive Perceptual Enhancement Intelligence | dettaglio debole sì, picchi forti meno; protezione di rumore, sibilanti, sorgenti brillanti | `SpectralAir::adaptiveScale` e guardie del generatore |
 | **ZTCE** — Temporal Coherence Engine | smussatura in frequenza (0,25 ERB), attack/release per frequenza e per banda, limite di velocità | `Source/Engine/ZTCE/*` |
 | **ZSCI** — Spectral Coordination Intelligence | niente lift dove si riduce né sulle risonanze confermate; niente armoniche sopra regioni soppresse; strategie dei modi | `SpectrairEngine` |
 | **ZSB** — Spectral Budget | vettore di trasformazione, costo quadratico, scala prima l'enhancement poi la riduzione | `Source/Engine/ZSB/SpectralBudget.h`, `computeBudget` |
 | **ZRM** — Reference Match *(v0.3)* | spettro medio di brano e riferimento, curva calcolata una volta, filtri fissi sull'uscita | `Source/Engine/ZRM/*` |
-| **ZLS** — Learn Search *(v0.3)* | prova decine di impostazioni sull'audio catturato e propone tre | `Source/Engine/ZLS/SettingsSearch.*` |
+| **ZLS** — Learn Search *(v0.3; rifatto nella v0.6)* | un orecchio che conta i suoni diversi dice che cosa sporge e non è della sorgente, con quanto dubbio; poi decine di impostazioni e le bande libere provate sul motore; tre proposte | `Source/Engine/ZLS/SoundEvidence.*`, `SettingsSearch.*` |
 | **ZLD** — Learned Detector *(v0.4)* | rete 15 → 24 → 12 → 1 per banda di mezzo ERB, addestrata su voci con risonanze aggiunte: probabilità di una risonanza aggiunta, che sulle voci pesa il taglio delle regole | `Source/Engine/ZLD/*` |
 | **ZLINK** — istanze che si parlano *(v0.4)* | bacheca lock-free nel processo dell'host: spettri delle istanze su frame di 20 ms della timeline, gruppi A–H, ruoli; la regola Unmask fa spazio ai ruoli più alti | `Source/Engine/ZLINK/LinkBoard.*`, `SpectrairEngine::setLinkKey` |
 | — Tonal Focus *(v0.4)* | mediane di Fitzgerald (7 frame × 17 bin), quota tonale per bin che pesa il taglio | `Source/Engine/ZTCE/TonalMask.h` |
 | — conferma dal rumore *(v0.5)* | forma media dei frame rumorosi (respiri, fricative): sulle voci conferma le risonanze che si vedono anche lì e ritira il taglio su ciò che mostra solo la voce | `SpectralAnalyzer::updateNoiseEvidence`, `ResonanceControl` |
 | — Algorithm *(v0.5)* | v0.4 o v0.5 del motore; le sessioni vecchie restano sulla v0.4 campione per campione | `EngineSettings::algorithm`, `ParameterLayout` |
 | — canali *(v0.4)* | fino a 16 canali: gruppi che condividono analisi e taglio, LFE non elaborato, pesi BS.1770 | `Source/Engine/Channels.h`, `Source/Plugin/ChannelLayout.*` |
-| — regole di Learn | De-Ess e aria da regole fisse su 8 s di programma | `Source/Engine/LearnCollector.h` |
 
 Interfacce: tutto il DSP è nella libreria `spectrair_dsp` (C++20, nessuna dipendenza da JUCE). Il plug-in (`Source/Plugin`)
 traduce i parametri in `EngineSettings`, chiama `SpectrairEngine::process` e pubblica meter e curve per la GUI con buffer

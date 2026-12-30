@@ -337,7 +337,7 @@ void SpectrumDisplay::paintPlaces (juce::Graphics& g)
         const auto area = juce::Rectangle<float> (x0, plot.getY(), juce::jmax (3.0f, x1 - x0), plot.getHeight()).getIntersection (plot);
         if (area.isEmpty())
             continue;
-        const auto colour = p.belief >= SoundEvidence::kSure ? colours::protect : p.belief >= SoundEvidence::kLikely ? colours::harmonics : colours::textMuted;
+        const auto colour = p.belief >= SoundEvidence::kLikely ? colours::protect : p.belief >= SoundEvidence::kPossible ? colours::harmonics : colours::textMuted;
         juce::ColourGradient fade (colour.withAlpha ((float) (0.10 + 0.22 * p.belief)), area.getX(), area.getY(), colour.withAlpha (0.0f), area.getX(), area.getBottom(), false);
         g.setGradientFill (fade);
         g.fillRect (area);

@@ -38,7 +38,8 @@ public:
     [[nodiscard]] juce::Rectangle<int> buttonArea (int strength) const;
     void paint (juce::Graphics&) override;
 
-    static juce::String certainty (double belief) { return belief >= SoundEvidence::kSure ? "sure" : belief >= SoundEvidence::kLikely ? "likely" : "doubtful"; }
+    /** In a word: LIGHT corrects from "likely" on, NATURAL from "possible", FIRM all that is shown. */
+    static juce::String certainty (double belief) { return belief >= 0.85 ? "sure" : belief >= SoundEvidence::kLikely ? "likely" : belief >= SoundEvidence::kPossible ? "possible" : "doubtful"; }
     static juce::String frequency (double hz) { return hz >= 1000.0 ? juce::String (hz / 1000.0, hz >= 10000.0 ? 1 : 2) + " kHz" : juce::String (juce::roundToInt (hz)) + " Hz"; }
 
 private:

@@ -371,3 +371,37 @@ con quella domanda in testa ha trovato tre cose che c'erano già e nessuno aveva
     alzerebbe la presa al massimo del 28 %. In più riceve in ingresso il taglio delle regole, cambiato nella v0.5 senza riaddestrarlo.
 101. *Sulle voci la durata vale come prova*, e su una nota tenuta non lo è: mille istanti della stessa nota sono la stessa prova. Sugli
     strumenti il confronto fra note diverse (v0.2) è stato il salto più grande di tutto il progetto (−0,04 → −2,21 dB a 165 Hz).
+
+## 2026-12-30 · v0.6: Restore e LEARN rifatti, senza reti
+Richiesta del proprietario dopo lo studio del 26: le due cose che lo studio dava per possibili senza reti. Materiale nuovo per il progetto (VCTK, TSP,
+URSing, GuitarSet, Free Music Archive), diviso per persona in *fit*, *dev* e *held*; *held* guardato una volta sola, alla fine.
+102. *Restore non era mai stato misurato su voci vere*, solo su rumore sintetico (entro 3 dB). Sulle voci metteva 3-6 dB di troppo sulle vocali e fino a
+    8 di meno sulle consonanti: l'ordine contrario a quello vero. Metà dell'errore non era la regola ma come veniva suonata: la stessa pendenza,
+    applicata banda per banda, sbaglia 6,3 dB invece di 8,4. Il quadrato di un'ottava piatta è un triangolo, vuoto proprio accanto al taglio.
+103. *Sopra il taglio una voce è soffio che pulsa*: la struttura fine si ripete al periodo dell'altezza 0,20-0,29 (rumore: 0,10), l'inviluppo 0,42. La v0.5
+    dava 0,27-0,50 e 0,61-0,76: ronzava. Rumore moltiplicato per la banda sorgente, lo stesso per tutti i canali, dà la pulsazione e l'immagine stereo
+    senza misurarle.
+104. *Costante di 42,7 dB nella prima tabella dei pesi*: per la banda 16-20 kHz il bersaglio era tenuto alla soglia d'udito, e la retta aveva imparato la
+    soglia invece del suono. Avrebbe generato ultrasuoni forti. Ora il bersaglio è il livello vero, e la soglia serve solo a giudicare.
+105. *Una regola sola non bastava*: le rette battono la pendenza sulle voci, la pendenza batte le rette sulle canzoni. Le distingue una quantità che il
+    motore ha già: quanto varia nel tempo la pendenza appena sotto il taglio (canzoni 3 dB, voci 5-7).
+106. *L'inizio della riproduzione a metà di un suono* mette un gradino nel primo fotogramma, che resta nella media del rilevatore per secondi: la fine di
+    una telefonata non veniva trovata mai, quella a 12 kHz in 3,6 s invece di 1,5. I primi cinque fotogrammi non contano più.
+107. *LEARN valeva quanto le impostazioni di serie.* Imparando su una registrazione e giudicando su un'altra della stessa sorgente (32 casi): di serie toglie
+    il 6 % di una coloritura per 0,25 dB di danno; la proposta naturale della v0.5 il 5 % per 0,37, la decisa il 2 % per 0,54. Il motivo: per lui
+    ogni cantante pulito aveva in media 7 risonanze. Nella v0.3 l'esame c'era, ma misurava danno e presa separati e senza il confronto "di serie".
+108. *Una banda messa sul punto giusto* toglie quattro volte tanto (da −0,9 a −4,0 dB su +10) e non sposta niente altrove: le mani c'erano dalla v0.2,
+    mancava sapere dove metterle.
+109. *Simulare la risonanza sommando dB all'inviluppo* dava un'area ROC di 0,99-1,00; sull'audio vero 0,86-0,99. Una nota acuta ha poche parziali e raramente
+    ne cade una in cima. Ora ogni parziale vota per la gobba che meglio la spiega.
+110. *"A 12,7 kHz c'è un difetto del microfono di VCTK"*: l'avevo detto, era falso. Lo stesso punto compariva in una voce sintetica: vicino alla fine della
+    scala la previsione vede da un lato solo. Si giudica fino a 11 kHz.
+111. *Le gobbe a 7-11 kHz dei cantanti* (punto aperto dalla v0.4) cambiano frequenza da persona a persona (7,0; 7,4; 8,0; 9,7; 10,7; 11,0; 11,5 kHz) e tornano in
+    ogni registrazione della stessa: sono della voce. Terza spiegazione nella formula, accanto a "niente" e "aggiunta".
+112. *Prove dentro la ricerca larga*: mettere le quattro risonanze note nella stessa passata dimezza il lavoro, ma alza il totale che vede il budget
+    spettrale e i tagli sembrano più piccoli; i finalisti superavano i limiti. Ora i primi tre si rifanno per intero.
+113. *La confidenza del rilevatore di formanti non riconosce una voce*: 0,18 su chi legge, 0,56 sulle chitarre. Il De-Ess ora dipende da ciò che separa davvero:
+    fotogrammi con l'energia fra 4 e 11 kHz (in tutte le 64 voci, in nessuna delle 24 chitarre) e almeno quattro suoni intonati diversi.
+114. *Brevetti cercati tardi*: QNX US7912729B2 (armoniche per le vocali, rumore per le consonanti) è il più vicino e non era nelle nostre note. Le differenze sono in
+    `patents.md`; la ricerca andava fatta prima di scrivere il codice.
+

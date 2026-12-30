@@ -132,7 +132,7 @@ int main (int argc, char** argv)
             v += 0.12 * partials[k] * std::sin ((double) (k + 1) * phase);
         return 0.5 * envelope * v;
     };
-    for (int b = 0; b < (options.contains ("learn") ? 1500 : 400); ++b)
+    for (int b = 0; b < (options.contains ("learn") ? 2200 : 400); ++b) // LEARN listens for 20 s at most
     {
         for (int i = 0; i < block; ++i)
         {
@@ -185,6 +185,11 @@ int main (int argc, char** argv)
         processor.processBlock (buffer, midi);
     }
     processor.waitForJobs();
+    for (int i = 0; options.contains ("learn") && i < 4 && processor.learnPhase() != spectrair::SpectrairProcessor::LearnPhase::Ready; ++i)
+    {
+        processor.pollNow();
+        processor.waitForJobs();
+    }
     if (options.contains ("reference"))
     {
         // The same material, darker in the lows and brighter above 4 kHz.
