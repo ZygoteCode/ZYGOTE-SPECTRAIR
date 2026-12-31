@@ -4,6 +4,62 @@ All notable changes to ZYGOTE SPECTRAIR are documented here. Versions follow
 [Semantic Versioning](https://semver.org/); while the major version is 0 the software is in initial
 development and parameters or presets may still change.
 
+## [0.6.0] — 2026-12-31
+
+Restore and LEARN are new. Everything else sounds exactly as in v0.5.0: with Restore off, Algorithm v0.6 is the v0.5 engine, and
+sessions of v0.5 and older open on the engine they were made with, sample for sample. No neural network in either: averages and
+least squares, computed from recordings with free licences. The results below come from 81 recordings of people, guitars and songs that
+were not used to compute a constant or to take a decision:
+[VALIDATION_v0.6.md](Research/Reports/VALIDATION_v0.6.md).
+
+### Added
+- **Restore, rebuilt (Algorithm v0.6): the lost highs are made of breath and harmonics.** Up to v0.5 one harmonic generator filled the missing band
+  at one level that followed the slope of the recording: too loud on vowels, too soft on consonants, and pulsing with the pitch more than a voice does. Now every
+  third of an octave above the cutoff gets two sources, always together: *breath*, the octave below the cutoff times one stream of noise
+  shared by all channels (it pulses with the voice and keeps the stereo image), and *harmonics*, fewer the higher they are and the
+  noisier the moment. How strong each band should be is judged every 1.3 ms from seven levels below the cutoff; on steady programme the
+  slope of the recording still counts. Recordings cut off at 8 kHz, restored and compared with the full ones, error of the level above
+  the cut on voiced sounds: read speech 7.7 → 4.4 dB, singing 9.7 → 5.2, guitar 6.1 → 3.8, songs 5.8 → 4.3; on consonants, breaths and attacks 6.9 → 5.0,
+  6.1 → 3.7, 4.5 → 2.8, 5.2 → 4.2. Cut off at 4 kHz: 12.4 → 8.8, 12.1 → 10.0, 8.8 → 7.2, 8.7 → 8.0 and 12.1 → 9.8, 13.0 → 8.8,
+  8.6 → 6.7, 7.9 → 8.1 (the one that is not better).
+- **Restore starts where the recording really ends.** Auto looks for the end of the band from 3.25 kHz (it was 4) and goes down to where the level has left
+  the band below: files made at 16 kHz kept a hole of almost 1 kHz under the new highs. A deeper drop is asked for down there, so that a dark voice
+  is not taken for a cut one. Error above the end, voiced sounds: MP3 at 32 kbit/s 6.1 → 4.4 dB, telephone 11.5 → 9.5, 16 kHz files 3.9 → 3.4.
+- **LEARN, rebuilt: it tells what a microphone, a room or an EQ adds from what belongs to the source, and says how sure it is.** Frames of similar
+  shape are one sound and every sound has one vote, however long it lasts; voiced sounds and breaths or consonants are witnesses
+  heard apart; the doubt comes from what untouched recordings show on their own, and a steady bump of the singer's own is one of the three
+  explanations it weighs. When there is nothing to correct, it says so.
+- **LEARN sets bands.** On a bump it is sure enough of it puts one of the bands you do not use, more sensitive and up to twice as deep; where the
+  engine would dig into the source it can put a shield (a band that takes the cut back). A band right on an added +10 dB resonance removes 4.2 dB of it,
+  the default settings 0.7, and nothing else is cut deeper. Your own bands are never touched; one undo step takes everything back.
+  Learned on one recording and judged on another of the same source through the same coloured chain (32 cases, v0.5 → v0.6): LIGHT takes away 8 → 8 % of the
+  coloration and changes the clean recording by 0.21 → 0.08 dB, NATURAL 9 → 14 % and 0.28 → 0.17 dB, FIRM 11 → 21 % and 0.37 → 0.34 dB; the default settings
+  9 % and 0.21 dB. Not better: FIRM on singing (13 → 9 %) and its worst band (−1.5 → −2.3 dB).
+- **A page for LEARN**: the different sounds heard so far, what sticks out with frequency, height and certainty (also drawn in the display), what
+  would make it surer (another note, a breath), and under each strength what it takes away, what it costs elsewhere and how many
+  bands it uses.
+- **Three presets**: Telephone Voice Rebuild, Voice Message Rebuild, Low Bitrate Music Top End (274 in all).
+
+### Changed
+- **LEARN listens for 8 to 20 seconds**, until it has heard ten different sounds, instead of a fixed eight seconds.
+- **LEARN's other knobs**: De-Ess only where the *s* is louder than in three of four untreated studio voices, by as much as it exceeds
+  that; Mid and High Air for dark programme, but not when its highs are mostly hiss, nor above a recording that ends early; Restore (80 %) where
+  the recording ends below 17 kHz.
+- **LEARN's search is shorter**: about 100 runs of the engine over the captured passage instead of 178.
+- Restore in the presets: 100 % is now "as strong as a full recording", so Lossy File Top End uses 90 % and Old Transfer Top End 75 %.
+
+### Compatibility
+- Sessions of v0.5 open with Algorithm v0.5, older ones with v0.4: identical samples (33 cases each: mono and stereo, every quality mode,
+  44.1/48/96 kHz, Restore included). Switch them to v0.6 when you like (OUTPUT & MONITOR). Presets do not store the
+  Algorithm.
+- No new parameters; same latency in every mode. The CPU of the new Restore was not measured; without Restore the engine is the same.
+
+### Known limits
+- Restore guesses: 3 to 5 dB of error on average above 8 kHz, 7 to 10 dB above 4 kHz, and less clear harmonics on sung notes between 6 and 12 kHz than the
+  real ones. AAC and Opus files fill their own highs: there is nothing to find there.
+- LEARN misses about a third of strong resonances (+10 dB) on voices and songs and most of the weak ones, and four out of five on
+  guitars; LIGHT, which corrects only what is likely, acts on a quarter at most. No listening tests yet.
+
 ## [0.5.0] — 2026-12-22
 
 The weak points the comparison of v0.4 measured, worked on one by one: singing, the strongest reduction, de-essing next to

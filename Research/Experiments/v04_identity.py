@@ -6,7 +6,8 @@ render the same cases, the current one with the learned voice detector off (new 
 sample by sample. Prints the largest difference of each case;
 exit code 1 if any case differs by more than --tolerance (default 0: bit for bit).
 
-usage: v04_identity.py [--tolerance 0] [--only substring] [--list]
+usage: v04_identity.py [--tolerance 0] [--only substring] [--drop restore,restorehz] [--list]
+--drop: settings left out on both sides (v0.6 equals v0.5 wherever Restore is off).
 """
 from __future__ import annotations
 
@@ -26,8 +27,11 @@ from zsp import signals as S  # noqa: E402
 from zsp.render import render  # noqa: E402
 
 # Settings the current renderer needs to reproduce the previous release (SPECTRAIR_IDENTITY_NEW, JSON): against v0.3
-# {"learned": 0} (the default), against v0.4 {"algorithm": 4}, against v0.5 {"algorithm": 5}.
+# {"learned": 0} (the default), against v0.4 {"algorithm": 4}, against v0.5 {"algorithm": 5}. SPECTRAIR_IDENTITY_OLD: the same
+# for the previous one (v0.5 rendering with its own Algorithm v0.4: {"algorithm": 4}).
 NEW_EXTRA = json.loads(os.environ.get("SPECTRAIR_IDENTITY_NEW", '{"learned": 0}'))
+OLD_EXTRA = json.loads(os.environ.get("SPECTRAIR_IDENTITY_OLD", "{}"))
+DROP = sys.argv[sys.argv.index("--drop") + 1].split(",") if "--drop" in sys.argv else []
 FS = 48000.0
 
 
@@ -90,7 +94,7 @@ def one(case, mats, old: str, new: str) -> tuple[str, float, str]:
         kwargs["reference"] = mats["drums"]
     outs = []
     for exe in (old, new):
-        st = settings if exe == old else {**NEW_EXTRA, **settings}
+        st = {**(OLD_EXTRA if exe == old else NEW_EXTRA), **{k: v for k, v in settings.items() if k not in DROP}}
         try:
             outs.append(render(x, fs, st, renderer=exe, **kwargs).aligned())
         except Exception as e:  # noqa: BLE001

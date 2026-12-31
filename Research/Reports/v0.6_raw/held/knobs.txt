@@ -1,0 +1,18 @@
+held: share of the recordings that get each knob (mean setting of those), and cutoffs found
+                            n        De-Ess      High Air       Restore  consonants (dB over usual)
+as it is          read      8            0%            0%            0%                        -2.7
+as it is          sung      8            0%            0%            0%                       -10.2
+as it is          guitar    8            0%    75% (0.33)            0%                         0.0
+as it is          music     8    12% (0.80)    12% (0.10)    12% (0.80)                         1.1
+loud consonants   read      8    88% (0.56)            0%            0%                         2.8
+loud consonants   sung      8    12% (0.35)            0%            0%                        -6.9
+loud consonants   guitar    8            0%    62% (0.34)            0%                        -4.2
+loud consonants   music     8    12% (0.80)    12% (0.05)            0%                         1.5
+ends at 8 kHz     read      8            0%            0%   100% (0.80)                        -4.5
+ends at 8 kHz     sung      8            0%            0%   100% (0.80)                       -12.2
+ends at 8 kHz     guitar    8            0%            0%   100% (0.80)                         0.0
+ends at 8 kHz     music     8    12% (0.80)    12% (0.50)    88% (0.80)                         1.1
+dark with hiss    read      8            0%            0%            0%                        -5.9
+dark with hiss    sung      8            0%            0%            0%                        -6.8
+dark with hiss    guitar    8            0%            0%            0%                         0.0
+dark with hiss    music     8            0%            0%            0%                        -0.4

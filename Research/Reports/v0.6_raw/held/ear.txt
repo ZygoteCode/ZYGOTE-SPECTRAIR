@@ -1,0 +1,34 @@
+held: added resonances against the recordings' own peaks (three numbers: +4, +7, +10 dB)
+                area under ROC     found, belief > 0.8     height heard (dB)  off by (oct)  wrong per clean one  sounds
+    read    belief > 0.2: found  37/ 93/ 89 %, wrong 1.33
+    read    belief > 0.3: found  33/ 81/ 89 %, wrong 0.78
+    read    belief > 0.4: found  19/ 59/ 67 %, wrong 0.30
+    read    belief > 0.5: found   7/ 30/ 48 %, wrong 0.22
+    read    belief > 0.6: found   4/ 15/ 26 %, wrong 0.07
+    read    belief > 0.7: found   0/ 11/ 11 %, wrong 0.04
+    read    belief > 0.8: found   0/  4/  0 %, wrong 0.00
+read            0.87/0.97/0.94                0%/4%/0%                   7.3         0.021                 0.00      11
+    sung    belief > 0.2: found  38/ 33/ 79 %, wrong 2.46
+    sung    belief > 0.3: found  29/ 17/ 75 %, wrong 1.50
+    sung    belief > 0.4: found  21/ 17/ 58 %, wrong 0.58
+    sung    belief > 0.5: found  12/  8/ 38 %, wrong 0.25
+    sung    belief > 0.6: found   8/  0/ 21 %, wrong 0.17
+    sung    belief > 0.7: found   4/  0/ 12 %, wrong 0.00
+    sung    belief > 0.8: found   0/  0/  8 %, wrong 0.00
+sung            0.71/0.85/0.89                0%/0%/8%                   8.1         0.022                 0.04      10
+    guitar  belief > 0.2: found  60/ 60/ 70 %, wrong 1.30
+    guitar  belief > 0.3: found  50/ 40/ 50 %, wrong 0.60
+    guitar  belief > 0.4: found  20/ 20/ 20 %, wrong 0.40
+    guitar  belief > 0.5: found   0/ 10/ 10 %, wrong 0.10
+    guitar  belief > 0.6: found   0/ 10/  0 %, wrong 0.10
+    guitar  belief > 0.7: found   0/ 10/  0 %, wrong 0.10
+    guitar  belief > 0.8: found   0/  0/  0 %, wrong 0.10
+guitar          0.82/0.88/0.92               0%/10%/0%                   6.7         0.024                 0.10       4
+    music   belief > 0.2: found  30/ 70/ 85 %, wrong 1.95
+    music   belief > 0.3: found  20/ 50/ 75 %, wrong 1.35
+    music   belief > 0.4: found   5/ 35/ 65 %, wrong 0.70
+    music   belief > 0.5: found   5/ 20/ 45 %, wrong 0.35
+    music   belief > 0.6: found   5/  5/ 20 %, wrong 0.20
+    music   belief > 0.7: found   5/  5/ 15 %, wrong 0.15
+    music   belief > 0.8: found   5/  5/ 10 %, wrong 0.10
+music           0.74/0.86/0.85               5%/5%/10%                   8.7         0.019                 0.10       3

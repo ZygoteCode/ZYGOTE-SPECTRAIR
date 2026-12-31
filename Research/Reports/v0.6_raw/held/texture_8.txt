@@ -1,0 +1,10 @@
+held, cut 8 kHz, 4578 voiced frames: fine / envelope repetition at the pitch period
+                group            4.2-6 kHz         6.0-8 kHz        8.3-12 kHz       12.0-16 kHz
+original        read          nan /  nan        nan /  nan       0.20 / 0.44       0.16 / 0.31  
+original        sung          nan /  nan        nan /  nan       0.31 / 0.50       0.23 / 0.43  
+steady noise    read          nan /  nan        nan /  nan       0.10 / 0.02       0.10 / 0.02  
+steady noise    sung          nan /  nan        nan /  nan       0.10 / 0.02       0.10 / 0.02  
+v0.5            read          nan /  nan        nan /  nan       0.23 / 0.60       0.22 / 0.59  
+v0.5            sung          nan /  nan        nan /  nan       0.36 / 0.62       0.32 / 0.62  
+v0.6            read          nan /  nan        nan /  nan       0.17 / 0.43       0.16 / 0.43  
+v0.6            sung          nan /  nan        nan /  nan       0.30 / 0.43       0.23 / 0.41  

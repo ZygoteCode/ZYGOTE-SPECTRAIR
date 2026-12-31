@@ -491,7 +491,7 @@ void SpectrairEditor::updateLearn()
         case Phase::Listening:
             c.listening = true;
             c.message = "Play a typical part. Different notes and words count, not seconds: a held note says once what it says. A breath and a few consonants help to tell the "
-                        "microphone from the voice.";
+                        "microphone from the voice. Press again to cancel.";
             break;
         case Phase::Trying:
             c.message = "Trying settings on what it heard, in the background (press to cancel).";
@@ -502,8 +502,12 @@ void SpectrairEditor::updateLearn()
             if (c.rows.empty())
                 c.message << (heard.enough() ? "Nothing sticks out that is not the source's own: no correction needed. The settings on the right only even out single notes."
                                              : "Nothing sticks out, but it heard only a few different sounds: with other notes or words it can tell more.") << "\n";
+            else
+                c.message << "Pick a strength: one click, one undo step. ";
             juce::StringArray more;
             if (o.deEss > 0.0) more.add ("De-Ess " + pct (o.deEss) + " (s sounds or cymbals " + juce::String (o.sibilantOverDb, 1) + " dB above the s of a usual voice)");
+            else if (o.deEss == 0.0 && processor.getValueTreeState().getRawParameterValue (params::id::deEss)->load() > 0.005f)
+                more.add ("De-Ess 0 % (its s sounds are no louder than usual)");
             if (o.midAir > 0.0 || o.highAir > 0.0) more.add ("Mid / High Air " + pct (juce::jmax (0.0, o.midAir)) + " / " + pct (juce::jmax (0.0, o.highAir)) + " (dark)");
             if (o.restore > 0.0) more.add ("Restore " + pct (o.restore) + " (the recording ends at " + LearnView::frequency (o.cutoffHz) + ")");
             if (! more.isEmpty()) c.message << "With each: " << more.joinIntoString (", ") << ".";

@@ -6,15 +6,15 @@ peaks that stick out of their neighbourhood and reduces them dynamically, lifts 
 where the source lacks them, adds band-limited harmonics, and keeps the three from fighting each
 other under a single spectral budget.
 
-![ZYGOTE SPECTRAIR user interface](docs/images/spectrair_ui_v0.5.png)
+![ZYGOTE SPECTRAIR user interface](docs/images/spectrair_ui_v0.6.png)
 
-> **Status: v0.5.0.** The engine is verified by 115 automated test cases and by objective
-> measurements on labelled synthetic material, spoken and sung excerpts of VocalSet and read speech of
-> PTDB-TUG (validation reports of [v0.5](Research/Reports/VALIDATION_v0.5.md), [v0.4](Research/Reports/VALIDATION_v0.4.md),
-> [v0.3](Research/Reports/VALIDATION_v0.3.md) and [v0.2](Research/Reports/VALIDATION_v0.2.md), each against the version
-> before on the same signals). It is also **measured against eight other products** on the same files, at equal loudness
-> and equal reduction ([COMPETITORS_v0.5.md](Research/Reports/COMPETITORS_v0.5.md): versions, method, limits, and where it
-> does worse). It has **not** been validated with listening tests or tested in a wide range of DAWs. Feedback is welcome.
+> **Status: v0.6.0.** The engine is verified by 124 automated test cases and by objective
+> measurements on labelled synthetic material and on recordings of voices, guitars and songs with free licences
+> (validation reports of [v0.6](Research/Reports/VALIDATION_v0.6.md), [v0.5](Research/Reports/VALIDATION_v0.5.md),
+> [v0.4](Research/Reports/VALIDATION_v0.4.md), [v0.3](Research/Reports/VALIDATION_v0.3.md) and
+> [v0.2](Research/Reports/VALIDATION_v0.2.md), each against the version before on the same signals). It is also **measured against eight other products** on the same files, at equal loudness
+> and equal reduction (with v0.5.0; v0.6 cuts and lifts exactly as v0.5 does.
+> [COMPETITORS_v0.5.md](Research/Reports/COMPETITORS_v0.5.md): versions, method, limits, and where it does worse). It has **not** been validated with listening tests or tested in a wide range of DAWs. Feedback is welcome.
 
 ---
 
@@ -62,21 +62,27 @@ to lift, to add harmonics, or to leave it alone:
   less on sources that are already bright; sibilants get none, the noise floor less than the voice. **Mid Air Focus** moves
   Mid Air down to 5 kHz when a source needs presence rather than air.
 - **Deep Range** (optional): the top half of Depth goes on until the whole excess of a resonance is gone.
-- **Your old sessions keep their sound.** Every session opens on the engine version it was made with (**Algorithm**: v0.4 is
-  sample for sample the 0.4.0 engine); new instances get the new one.
+- **Your old sessions keep their sound.** Every session opens on the engine version it was made with (**Algorithm**: v0.5 and
+  v0.4 are sample for sample the 0.5.0 and 0.4.0 engines); new instances get the new one.
 - **Harmonics only.** The generator works above 3 kHz at four times the sample rate with
   antiderivative anti-aliasing; **Timbre** goes from odd to even harmonics; its output is decorrelated
   from its input, so it adds harmonics without changing the frequencies that are already there.
-- **Restore.** Finds where the band of a lossy file or an old recording ends and generates new content
-  above it, following the slope of the recording.
+- **Restore: the lost highs, made of breath and harmonics.** Finds within two seconds where the band of a lossy file, a
+  telephone, a voice message or an old recording ends, and fills what is missing: noise that follows the voice down to the
+  single pitch period, and harmonics that fade out as they do in full recordings. Every third of an octave is as strong as a
+  full recording would have it *at that moment*: little on vowels, much on an *s* or a cymbal. No neural network; it invents
+  plausible highs and cannot bring back the lost ones.
 - **It learns the whole song.** LEARN SONG while the song plays once, or from its file: fixed resonances are
   then cut from the first note, wherever playback starts, and two bounces are bit-identical. On voices a
   whole song tells a resonance from the formant of a held note. Saved with the session.
 - **It moves towards a reference you like.** Load a recording: its average tonal balance is compared with the
   song's, once, and a fixed curve (amount and range up to you) brings the output closer. It never follows
   the notes.
-- **LEARN tries dozens of settings on your audio.** Eight seconds are captured, every candidate runs through
-  the real engine in the background, and up to three are proposed: light, natural, firm. You choose.
+- **LEARN hears what does not belong, and says how sure it is.** It listens until it has heard enough *different sounds* (a
+  held note counts once), tells what a microphone, a room or an EQ adds from what belongs to the source, and shows each
+  finding with its frequency, height and certainty; when nothing needs correcting, it says so. Then it tries dozens of settings on
+  the real engine in the background, puts free bands right on what it found, and proposes up to three strengths: light,
+  natural, firm. You choose.
 - **Six quality modes**, from Ultra to **Zero Latency** (0 samples: filters driven by the analysis,
   for playing live and for the stage). Resonances it has already heard wait in the filters for the next note.
   **Low Latency** (6 ms) uses the same filters with the analysis 6 ms ahead: fine cuts, as in Balanced.
@@ -91,7 +97,7 @@ to lift, to add harmonics, or to leave it alone:
 - **Surgical Bass** (optional): below 250 Hz, cuts a few hertz wide from the long low-band analysis.
 - **Honest comparison tools:** gain match at equal loudness (BS.1770), LUFS and true-peak-limited
   output, A/B with **morphing**, Delta, Reduction Only, Enhancement Only.
-- **271 factory presets** with search, tags, audition and compare; tuned by measurement, not by ear.
+- **274 factory presets** with search, tags, audition and compare; tuned by measurement, not by ear.
 - **Coordination and budget** (above), Mid/Side with separate balance for cuts and air, adaptive
   stereo link, sidechain Key and Unmask, keyboard control of the display, colour-blind safe palette.
 - **Deterministic and real-time safe:** no allocation, lock or I/O on the audio thread, the same result
@@ -109,11 +115,11 @@ its latency compensated.
 | **ZAPE** — analysis | smoothed spectrum, peaks with a soft quality, leave-one-out excess over neighbouring peaks, persistence that advances with the programme, long-term bumps and note profile, 8192-point low-band analysis, formant tracking (LPC), tonality, presence against the noise floor, onsets, sibilance, the average shape of noise-like frames |
 | **ZRCE / ZRCS** — resonance control | evidence, threshold with a soft or hard knee (Deep Range: the whole excess), confirmation of fixed resonances (on voices only where breaths and consonants show them too), bands, tilt, depth, protections, audibility weight, tilted Max Cut |
 | **ZRM** — reference match | long-term spectra of song and reference (gated), one correction curve computed once, fixed bells a third of an octave apart on the output |
-| **ZLS** — LEARN search | runs the engine over captured audio with 64 to 88 candidate settings and probe resonances; proposes three |
+| **ZLS** — LEARN | an ear counts different sounds (voiced and noise-like ones apart) and weighs every bump against what untouched recordings show on their own: height, doubt, certainty; then 48 settings of six knobs and the free bands are tried on the real engine with probe resonances; up to three proposals |
 | **ZTCE** — time and frequency control | 0.25 ERB frequency smoothing, attack and release that are faster in the highs and slower in the lows, slew limits; in Zero and Low Latency, twelve state-variable bells that follow the curve (Surgical Bass: more bells from the low-band analysis); Tonal Focus: median masks (7 frames × 17 bins) that weigh each cut by the tonal share of its bin |
 | **ZLD** — learned detector | per half-ERB band, a 15 → 24 → 12 → 1 network on 15 features of the analysis gives the probability of an added resonance; on voices it scales the cut of the rules by 0.85 (0.5 + p) |
 | **ZLINK** — instances that talk | a lock-free board in the host process: each instance publishes its spectrum on 20 ms frames of the timeline and reads those of its group 80 ms back; the Unmask rule makes room where higher roles play |
-| **ZHRE** — harmonic reconstruction | dynamic spectral lift (Mid Air, High Air), band-limited harmonic generator, band restoration |
+| **ZHRE** — harmonic reconstruction | dynamic spectral lift (Mid Air, High Air), band-limited harmonic generator, band restoration: the octave below the cutoff times noise, plus harmonics, in thirds of an octave whose levels are judged every 1.3 ms |
 | **ZAPEI** — adaptive enhancement intelligence | less lift on bright sources and loud HF, none on sibilants or noise |
 | **ZSCI** — coordination | no lift where the engine cuts (from 0.2 dB of cut, fully blocked at 1.5 dB) nor on a confirmed resonance while its cut rests, no harmonics over suppressed regions, mode strategies |
 | **ZSB** — spectral budget | one cost J = dᵀWd over resonance, brightness, harmonics, transients and stereo; enhancement scaled first, then reduction |
@@ -127,10 +133,55 @@ The full description, with every formula and constant, is in
 ## Measured results
 
 Every number comes from the production DSP through the offline renderer, on signals of the reports
-([v0.5](Research/Reports/VALIDATION_v0.5.md), [v0.4](Research/Reports/VALIDATION_v0.4.md),
+([v0.6](Research/Reports/VALIDATION_v0.6.md), [v0.5](Research/Reports/VALIDATION_v0.5.md), [v0.4](Research/Reports/VALIDATION_v0.4.md),
 [v0.3](Research/Reports/VALIDATION_v0.3.md), [v0.2](Research/Reports/VALIDATION_v0.2.md)): 48 kHz, outputs aligned by the
 reported latency. Synthetic material is labelled and seeded: it shows what the engine does to known signals and does not
 replace listening tests.
+
+### New in v0.6.0
+
+![LEARN page: what it heard, how sure it is, and three strengths](docs/images/spectrair_learn_v0.6.png)
+
+Measured on 81 recordings of people, guitars and songs that were not used to compute any constant or to take any decision
+(VCTK, TSP, PTDB-TUG, VocalSet, URSing, GuitarSet and Creative Commons songs of the Free Music Archive; authors in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)).
+
+**Restore**: recordings cut off at a known frequency, restored, and compared with the full recording every 10 ms in bands of
+one ERB. RMS error of the level above the cut, and share of the bands more than 6 dB too loud, v0.5 → **v0.6**:
+
+| | Read speech | Singing | Guitar | Songs |
+|---|---|---|---|---|
+| cut at 8 kHz, voiced sounds | 7.7 → **4.4 dB**, 27 → **5 %** | 9.7 → **5.2 dB**, 33 → **14 %** | 6.1 → **3.8 dB**, 18 → **9 %** | 5.8 → **4.3 dB**, 17 → **9 %** |
+| cut at 8 kHz, consonants, breaths, attacks | 6.9 → **5.0 dB** | 6.1 → **3.7 dB** | 4.5 → **2.8 dB** | 5.2 → **4.2 dB** |
+| cut at 4 kHz, voiced sounds | 12.4 → **8.8 dB**, 39 → **24 %** | 12.1 → **10.0 dB**, 29 → **25 %** | 8.8 → **7.2 dB**, 22 → **20 %** | 8.7 → **8.0 dB**, 30 → **19 %** |
+| cut at 4 kHz, consonants, breaths, attacks | 12.1 → **9.8 dB** | 13.0 → **8.8 dB** | 8.6 → **6.7 dB** | 7.9 → **8.1 dB** |
+
+- Without Restore the same errors are 8 to 15 dB at 8 kHz and 17 to 27 dB at 4 kHz. Cut at 12 kHz
+  little is left to hear and the two versions are alike (errors of 0.0 to 1.7 dB).
+- On real files the end of the band is found on 18 of 18 recordings coded as MP3 at 32 and 24 kbit/s and through a telephone
+  line, on 17 of 18 sampled at 16 kHz; the error above it falls in every case (MP3 32 kbit/s 6.1 → 4.4 dB on voiced sounds, telephone
+  11.5 → 9.5). AAC and Opus encoders fill their own highs up to 18 kHz and more: there is nothing to restore there.
+- The texture is closer to a voice: between 8 and 12 kHz the envelope of sung vowels repeats with the pitch by 0.50 in the full
+  recordings, 0.62 with v0.5 and 0.43 with v0.6 (read speech: 0.44, 0.60 and 0.43).
+- What is not better: songs cut at 4 kHz, away from the voiced sounds (7.9 → 8.1 dB, though 15 % of it is too loud instead of 24), and the
+  consonants of speech cut at 4 kHz are too loud a little more often (12 % instead of 10).
+
+**LEARN** hears one recording, and the settings it proposes are judged on *another* one of the same voice, guitar or song, through the
+same chain (two added resonances of +5 to +10 dB, or none). Taken away: share of the coloration that goes. Change of the clean recording: mean over
+the ERB bands (its worst band). 32 cases, v0.5 → **v0.6**:
+
+| | Default settings | LIGHT | NATURAL | FIRM |
+|---|---|---|---|---|
+| coloration taken away | 9 % | 8 → **8 %** | 9 → **14 %** | 11 → **21 %** |
+| change of the clean recording | 0.21 dB (−1.01) | 0.21 → **0.08 dB** (−1.17 → **−0.55**) | 0.28 → **0.17 dB** (−1.48 → **−1.04**) | 0.37 → **0.34 dB** (−1.51 → **−2.32**) |
+
+- What sticks out and does not belong: up to v0.5 LEARN took 3 to 7 natural peaks of every untouched recording for resonances. Now, from *possible* (40 %)
+  on, it marks 0.3 to 0.7 of them, and finds 58 to 67 % of added +10 dB resonances on voices and songs, 20 % on guitars; from *likely* (60 %) on 0.1 to 0.2, and
+  a fifth to a quarter of them (none on guitars).
+- A band right on an added +10 dB resonance (17 voices) removes 4.2 dB of it, the default settings 0.7 dB, Depth 100 % with Deep Range 2.2 dB; more than half an
+  octave away the deepest cut stays at −0.5 dB (default settings −0.6, Deep Range −2.1).
+- What is not better: FIRM takes less from singing (13 → 9 %) and its worst band is deeper; LIGHT and NATURAL take a little less from songs (10 → 7 %, 12 → 10 %) for
+  less than half the change, LIGHT also from guitars (14 → 11 %).
 
 ### Against other products (v0.5.0)
 
@@ -199,7 +250,7 @@ names are trademarks of their owners, used only to identify what was measured.
 
 ### New in v0.4.0
 
-![Link & Surround page: this instance makes room for a lead in its group](docs/images/spectrair_link_v0.5.png)
+![Link & Surround page: this instance makes room for a lead in its group](docs/images/spectrair_link_v0.6.png)
 
 | | Before (v0.3) | v0.4 |
 |---|---|---|
@@ -222,7 +273,7 @@ names are trademarks of their owners, used only to identify what was measured.
 
 ### New in v0.3.0
 
-![Song & Reference page](docs/images/spectrair_song_v0.5.png)
+![Song & Reference page](docs/images/spectrair_song_v0.6.png)
 
 | | Before (v0.2) | v0.3 |
 |---|---|---|
@@ -338,7 +389,7 @@ resonance is cut within about 20 ms (50 in v0.2), weaker ones a little later; tr
 
 ## Installation (Windows)
 
-1. Download `ZYGOTE-SPECTRAIR-v0.5.0-windows-x64-VST3.zip` from the
+1. Download `ZYGOTE-SPECTRAIR-v0.6.0-windows-x64-VST3.zip` from the
    [Releases](https://github.com/ZygoteCode/ZYGOTE-SPECTRAIR/releases) page and check it against
    `SHA256SUMS.txt`.
 2. Copy the whole **`ZYGOTE SPECTRAIR.vst3`** folder to `C:\Program Files\Common Files\VST3\`
@@ -347,15 +398,15 @@ resonance is cut within about 20 ms (50 in v0.2), weaker ones a little later; tr
    Fx | EQ. It works on mono, stereo and discrete surround tracks up to 9.1.6; an optional stereo
    sidechain input is available.
 
-A standalone application is in `ZYGOTE-SPECTRAIR-v0.5.0-windows-x64-Standalone.zip`. The binaries are
+A standalone application is in `ZYGOTE-SPECTRAIR-v0.6.0-windows-x64-Standalone.zip`. The binaries are
 not code-signed.
 
 ## Quick start
 
 1. Click the preset name, type what you are working on ("vocal harsh", "snare ring"), and walk through
    the results with the arrow keys. **COMPARE AS B** puts a preset next to what you had.
-2. Or press **LEARN** (INTELLIGENCE page) during a typical part: after eight seconds and a short search it offers
-   **LIGHT**, **NATURAL** and, when it removes clearly more, **FIRM**; click one (one undo step).
+2. Or open the **LEARN** page and press **LEARN** during a typical part: after 8 to 20 seconds and a short search it shows what sticks
+   out and how sure it is, and offers **LIGHT**, **NATURAL** and, when it removes clearly more, **FIRM**; click one (one undo step).
 3. Turn on **Gain Match** (OUTPUT & MONITOR page) so that comparisons are not biased by loudness, and set
    **Depth** by ear.
 4. Listen to **Delta** or **Reduction Only** to hear exactly what is removed.
@@ -398,8 +449,11 @@ that band removes).
 **AIR & RESTORE:** Mid Air Focus (where Mid Air lifts: 7 kHz for air, 5 kHz for presence), Excitation, Timbre (odd ↔
 even harmonics), Ceiling, Dynamic, Restore, Restore From / Auto.
 
-**INTELLIGENCE:** Character, Transients, Sibilance, Audible Only, Amount, Tonal Focus, Learned voice; LEARN with its three
-proposals (tooltips show the values).
+**INTELLIGENCE:** Character, Transients, Sibilance, Audible Only, Amount, Tonal Focus, Learned voice.
+
+**LEARN:** LEARN (press again to cancel), the different sounds heard so far, what sticks out with its certainty (also drawn in the
+display), and LIGHT, NATURAL, FIRM with what each takes away, what it costs elsewhere and the bands it uses (tooltips show the
+values). It sets six knobs and bands that are free, never yours; De-Ess, air and Restore only where the recording needs them.
 
 **SONG & REFERENCE:** LEARN SONG, FROM FILE (WAV, AIFF, FLAC, OGG, MP3; or drop it on the left half of the window),
 Use, CLEAR; LOAD REFERENCE (or drop it on the right half), Match Amount, Match Range, CLEAR. The dashed line in the
@@ -410,8 +464,8 @@ Adaptive link, M/S Depth and M/S Air (Mid ↔ Side balance of cuts and air).
 
 **OUTPUT & MONITOR:** Listen (Output, Delta, Reduction Only, Enhancement Only), Limiter (Off, Soft Clip, True
 Peak) and ceiling, Gain Match, Detector Drive, A ↔ B morph, Copy / Paste, colour-blind safe palette, reset
-of the integrated loudness, **Algorithm** (v0.5, or v0.4 for the sound of older sessions; it belongs to the session, not to
-presets).
+of the integrated loudness, **Algorithm** (v0.6, or v0.5 and v0.4 for the sound of older sessions; it belongs to the session, not
+to presets).
 
 **LINK & SURROUND:** Link Group (Off, A–H), Role (Lead, Support, Background), Make Room; Surround Link (Pairs, All,
 Each) on tracks with more than two channels. These belong to the session, not to presets or A/B; the dashed shape in
@@ -430,9 +484,9 @@ The user manual is in [docs/USER_MANUAL.md](docs/USER_MANUAL.md) (Italian).
 
 ## Presets
 
-![Preset browser](docs/images/spectrair_browser_v0.5.png)
+![Preset browser](docs/images/spectrair_browser_v0.6.png)
 
-271 factory presets in 36 categories: vocal styles from Natural Clarity to De-Essing Support, drums,
+274 factory presets in 36 categories: vocal styles from Natural Clarity to De-Essing Support, drums,
 overheads, cymbals, percussion, bass, guitars, piano, strings, brass, synth, buses, mastering, sound
 design, creative air, extreme spectral, sidechain, restoration support, and 10 reference presets. They
 are generated by [Presets/Authoring/factory_presets.py](Presets/Authoring/factory_presets.py) from a
@@ -453,7 +507,7 @@ them yet.** User presets are saved to `Documents\ZYGOTE SPECTRAIR`.
 | Channels | mono, stereo and discrete layouts up to 16 channels (5.1, 7.1, 7.1.4, 9.1.6…; not Ambisonics), in = out, optional stereo sidechain |
 | Sample rates | 44.1–192 kHz (FFT size scales with the rate) |
 | Latency | 0 to 4164 samples at 48 kHz depending on quality, + 88 with the true-peak limiter; reported to the host |
-| Parameters | 104, automatable; session state with defaults for parameters missing from older sessions (Algorithm v0.4 for sessions of v0.4 and older, Learned voice off for sessions of v0.3), plus the song profile and the reference |
+| Parameters | 104, automatable; session state with defaults for parameters missing from older sessions (Algorithm v0.4 for sessions of v0.4 and older, Learned voice off for sessions of v0.3), plus the song profile, the reference and which bands LEARN set |
 | DSP | own real FFT (radix-4, AVX2 + FMA when the CPU has them, portable otherwise), STFT with weighted overlap-add, 4× oversampled ADAA harmonic generator, state-variable filter bank |
 | Real-time safety | no allocation, lock or I/O on the audio thread; denormals flushed |
 
@@ -476,7 +530,7 @@ and `...\Standalone\ZYGOTE SPECTRAIR.exe`.
 
 ## Testing and measurement
 
-- `.\scripts\build.ps1` runs all 115 test cases (`ctest`): FFT against a double-precision reference on
+- `.\scripts\build.ps1` runs all 124 test cases (`ctest`): FFT against a double-precision reference on
   both instruction sets, every vectorised kernel against its portable version, STFT reconstruction, exact
   latency per mode and sample rate, resonance selectivity, level independence, Max Cut, low band, wide
   resonances, note profile, masking, formant tracking, restoration, block-size invariance and zero
@@ -485,7 +539,8 @@ and `...\Standalone\ZYGOTE SPECTRAIR.exe`.
   preset browser, LEARN, the song profile (first notes, repeatable bounces, session), the reference match, Zero
   Latency onsets, surround layouts and the LFE, instances that talk (groups, roles, timeline frames), Tonal Focus,
   Surgical Bass, the learned detector and the Algorithm of old and new sessions, noise evidence, Deep Range, De-Ess and
-  air of v0.5, Mid Air Focus and the presets of older versions, plug-in state, bypass, bus layouts, all factory presets,
+  air of v0.5, Mid Air Focus and the presets of older versions, Restore's levels, breath and stereo image, LEARN's ear (different
+  sounds against a held note), its bands and its undo step, plug-in state, bypass, bus layouts, all factory presets,
   and loading the built VST3 through JUCE's VST3 host code.
 - Offline renderer `build\release\Tools\spectrair_render.exe` (`--in`, `--out`, `--sc`,
   `--set key=value`, `--telemetry`, `--curves`, `--song`, `--reference`, `--learn`) and the Python harness in `Research/Python`
@@ -501,8 +556,12 @@ and `...\Standalone\ZYGOTE SPECTRAIR.exe`.
   `v04_exciter.py` and `v04_listening.py` (a blind listening page, built locally). For v0.5 the same comparison also plays in
   real time for products that learn, and `v04_competitors.py labels` checks its voicing labels against the laryngograph;
   `v05_presets.py` compares the factory presets that use air or De-Ess with those of v0.4; `spectrair_perf
-  --algorithm 4|5` times the two algorithms.
-- Datasets are optional local copies: `SPECTRAIR_VOCALSET`, `SPECTRAIR_PTDB`.
+  --algorithm 4|5` times the two algorithms. For v0.6: `v06_material.py` (which recordings fit, develop and judge),
+  `v06_restore_fit.py` and `v06_evidence_fit.py` (they write the constants of Restore and of LEARN's ear), `v06_restore.py`,
+  `v06_texture.py`, `v06_codecs.py`, `v06_learn.py`, `v06_bands.py`, `v06_knobs.py` (the measurements) and `v06_validation.py` (the
+  report, from the raw outputs in `Research/Reports/v0.6_raw`).
+- Datasets are optional local copies: `SPECTRAIR_VOCALSET`, `SPECTRAIR_PTDB`, and for v0.6 `SPECTRAIR_VCTK`, `SPECTRAIR_TSP`,
+  `SPECTRAIR_URSING`, `SPECTRAIR_GUITARSET`, `SPECTRAIR_FMA`.
 
 ## Project structure
 
@@ -544,11 +603,12 @@ The engineering documentation is in Italian:
   [DSP formulation](docs/mathematics/dsp_formulation.md),
   [benchmark strategy](docs/validation/benchmark_strategy.md);
 - reports: comparison with other products ([v0.5](Research/Reports/COMPETITORS_v0.5.md),
-  [v0.4](Research/Reports/COMPETITORS_v0.4.md)), validation ([v0.5](Research/Reports/VALIDATION_v0.5.md),
-  [v0.4](Research/Reports/VALIDATION_v0.4.md), [v0.3](Research/Reports/VALIDATION_v0.3.md)), CPU
+  [v0.4](Research/Reports/COMPETITORS_v0.4.md)), validation ([v0.6](Research/Reports/VALIDATION_v0.6.md),
+  [v0.5](Research/Reports/VALIDATION_v0.5.md), [v0.4](Research/Reports/VALIDATION_v0.4.md),
+  [v0.3](Research/Reports/VALIDATION_v0.3.md)), CPU
   ([v0.5](Research/Reports/PERF_v0.5.md), [v0.4](Research/Reports/PERF_v0.4.md));
 - [development log](docs/DEVELOPMENT_LOG.md), with every error found and how it was found;
-- study, nothing implemented yet: [where neural networks would help and where not](<docs/research/reports/Intelligenza artificiale in SPECTRAIR.md>),
+- study, no network implemented (v0.6 does without one what it says can be done without): [where neural networks would help and where not](<docs/research/reports/Intelligenza artificiale in SPECTRAIR.md>),
   with the [formulation and training plan](docs/mathematics/neural_design.md);
 - decisions: [licensing](docs/decisions/licensing.md), [patents](docs/decisions/patents.md).
 
@@ -577,9 +637,13 @@ The engineering documentation is in Italian:
   microphone.
 - The reference match was measured with voices and noise, not with full mixes. Choose a reference of the same kind;
   bands that would need more than 12 dB are left alone.
-- LEARN's proposals were judged with the measures it was built on, on other recordings than the ones it learned from.
-- Restore invents plausible content from the octave below the cutoff (from 4 kHz upwards); it cannot
-  bring back what was lost.
+- LEARN is judged by measurements, not by ear. A resonance of a few decibels, or one that only few sounds show, can escape it; a steady bump of
+  the voice or the instrument can still look added (that is what the percentage is for). On guitars it finds little within twelve
+  seconds.
+- Restore invents plausible highs from the octave below the cutoff (from 3.25 kHz upwards); it cannot bring back what was lost. The level it guesses is off by 3 to 5 dB
+  on average when the recording ends at 8 kHz and by 7 to 10 dB when it ends at 4 kHz; sung notes have clearer harmonics between 6
+  and 12 kHz than it makes. What an AAC or Opus file has already filled in is left as it is.
+- The CPU of v0.6 was not measured. With Restore off the engine is that of v0.5.
 - The thresholds of the perceptual indicators come from noise reduction, loudspeaker and codec research.
 - Without AVX2 the engine needs about 1.5 to 2.5 times the CPU.
 - Windows x64 only; VST3 and standalone; binaries not signed. Not yet checked with pluginval.

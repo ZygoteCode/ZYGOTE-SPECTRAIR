@@ -7,7 +7,7 @@ namespace spectrair
 struct DspInfo
 {
     static constexpr int major = 0;
-    static constexpr int minor = 5;
+    static constexpr int minor = 6;
     static constexpr int patch = 0;
 
     static const char* versionString() noexcept;

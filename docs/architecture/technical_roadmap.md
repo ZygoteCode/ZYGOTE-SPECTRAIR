@@ -1,6 +1,6 @@
 # Roadmap tecnica (milestone e criteri di accettazione)
 
-Stato al 2026-12-30, versione 0.6.0. Ogni milestone ha criteri verificabili; non si passa alla successiva con errori critici aperti.
+Stato al 2026-12-31, versione 0.6.0. Ogni milestone ha criteri verificabili; non si passa alla successiva con errori critici aperti.
 
 | Milestone | Contenuto | Criteri di accettazione | Stato |
 |---|---|---|---|

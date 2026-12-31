@@ -404,4 +404,12 @@ URSing, GuitarSet, Free Music Archive), diviso per persona in *fit*, *dev* e *he
     fotogrammi con l'energia fra 4 e 11 kHz (in tutte le 64 voci, in nessuna delle 24 chitarre) e almeno quattro suoni intonati diversi.
 114. *Brevetti cercati tardi*: QNX US7912729B2 (armoniche per le vocali, rumore per le consonanti) è il più vicino e non era nelle nostre note. Le differenze sono in
     `patents.md`; la ricerca andava fatta prima di scrivere il codice.
-
+115. *L'esame finale ha trovato due sciocchezze che i numeri medi non mostravano*: LEARN proponeva Restore per gli MP3 che finiscono a 18-19 kHz (3 canzoni su 47
+    anche in sviluppo: bastava guardare), dove nessuno sente; e su un brano elettronico chiamava "consonanti" i piatti. Ora il limite è 17 kHz e il testo dice "s
+    sounds or cymbals". Le costanti di Restore e dell'orecchio non sono state toccate dopo l'esame.
+116. *Le parole non seguivano le percentuali*: "sure (62 %)", "likely (45 %)". Ora *possible* da 40, *likely* da 60, *sure* da 85, e le tre forze partono da 60, 40 e 30.
+117. *LEARN poteva azzerare in silenzio il De-Ess dell'utente* (dalla v0.2): se la voce non ne ha bisogno la proposta vale zero, e nessun testo lo diceva. Ora la pagina lo scrive.
+118. *Nell'esame LEARN trova meno che in sviluppo*: da 60 % in su, il 26 % delle risonanze di +10 dB sulle voci lette contro il 57 % di *dev*. Tarare su cinquanta registrazioni
+    promette sempre un po' troppo: per questo i testi danno solo i numeri dell'esame.
+119. *Verifica finale* (31/12/2026): build pulita senza avvisi, 124 test; 33 casi identici bit per bit alla v0.5.0 con Algorithm v0.5, con v0.4 e, senza Restore, con v0.6; una sessione salvata dal
+    VST3 della v0.5.0 installato si apre nella v0.6.0 con Algorithm v0.5 e dà gli stessi campioni, anche con Restore acceso.

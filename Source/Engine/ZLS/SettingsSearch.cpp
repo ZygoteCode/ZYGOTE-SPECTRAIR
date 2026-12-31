@@ -134,7 +134,7 @@ void SettingsSearch::prepare (const float* const* audio, int numChannels, int nu
     tone = ear.tone();
     rest = {};
 
-    // The settings are tried on the ten seconds in which the sound changes most (all of a shorter capture).
+    // The settings are tried on the eight seconds in which the sound changes most (all of a shorter capture).
     int from = 0, length = numSamples;
     const int wanted = (int) (kTrialSeconds * fs);
     if (const auto& frames = ear.frames(); numSamples > wanted && frames.size() > 2)

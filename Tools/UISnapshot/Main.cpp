@@ -98,7 +98,7 @@ int main (int argc, char** argv)
     const double w0 = 2.0 * juce::MathConstants<double>::pi * 3200.0 / fs, alpha = std::sin (w0) / (2.0 * 12.0), A = std::pow (10.0, 10.0 / 40.0);
     const double b0 = 1 + alpha * A, b1 = -2 * std::cos (w0), b2 = 1 - alpha * A, a0 = 1 + alpha / A, a1 = -2 * std::cos (w0), a2 = 1 - alpha / A;
     double z1 = 0.0, z2 = 0.0;
-    // The line LEARN hears: harmonic tones on changing notes, each with hills and valleys of its own, every sixth sound a breath.
+    // The line LEARN hears: harmonic tones on changing notes, each with hills and valleys of its own, every fourth sound a breath.
     double f0 = 200.0, hiss = 0.0, hills[6][2] {}, slope = -9.0;
     int sound = -1;
     std::vector<double> partials;
@@ -120,7 +120,7 @@ int main (int argc, char** argv)
         }
         const double inside = std::fmod (t, 0.42) / 0.42, envelope = juce::jmin (1.0, 15.0 * inside, 15.0 * (1.0 - inside));
         const double white = rng.nextDouble() * 2.0 - 1.0;
-        if (sound % 6 == 5)
+        if (sound % 4 == 3)
         {
             const double y = white - hiss;
             hiss = white;

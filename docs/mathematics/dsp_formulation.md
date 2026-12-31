@@ -547,5 +547,5 @@ il 100 %, il cui effetto (moltiplica il taglio) si conosce senza rifare il giro.
 
 **Le altre manopole.** De-Ess: quanto le consonanti forti (4-11 kHz, metà più forte dei fotogrammi con oltre il 55 % dell'energia lì) superano −6,5 dB rispetto al corpo delle
 vocali forti, il livello sotto cui stanno tre voci da studio non trattate su quattro; la quantità dalla curva misurata del comando. Aria: come nella v0.2 (programma scuro), ma non se gli acuti
-non seguono il suono (scendono nelle pause meno della metà del corpo e meno di 9 dB: è fruscio) né se la registrazione finisce prima. Restore 80 % dove è stato trovato un taglio.
+non seguono il suono (scendono nelle pause meno della metà del corpo e meno di 9 dB: è fruscio) né se la registrazione finisce prima. Restore 80 % dove è stato trovato un taglio sotto i 17 kHz: più su quasi nessuno sente.
 

@@ -1,4 +1,4 @@
-# ZYGOTE SPECTRAIR — Manuale utente (v0.5)
+# ZYGOTE SPECTRAIR — Manuale utente (v0.6)
 
 ## 1. Che cos'è
 ZYGOTE SPECTRAIR è un processore spettrale che unisce tre cose in un solo motore coordinato:
@@ -13,20 +13,24 @@ Dalla v0.3 può anche **imparare la canzone intera** (le risonanze fisse si tagl
 **avvicinare il bilanciamento a quello di un brano che ti piace**. Dalla v0.4 lavora anche in **surround fino al 9.1.6** e più
 istanze **si parlano**: ciascuna fa spazio alle tracce più importanti del suo gruppo. La v0.5 tocca un po' meno le voci (il motore
 confronta ciò che trova con i respiri e le consonanti, che una risonanza colora e una formante no), toglie più sibilante con meno
-effetto attorno, dà più aria senza alzare la banda 2-5 kHz e, con **Deep Range**, arriva a riduzioni più profonde.
+effetto attorno, dà più aria senza alzare la banda 2-5 kHz e, con **Deep Range**, arriva a riduzioni più profonde. Nella v0.6 sono nuovi
+**Restore** (gli acuti perduti sono fatti di soffio e armoniche, ogni banda al livello giusto per quel momento: poco sulle vocali, molto
+sulle «s») e **LEARN** (sente che cosa aggiungono microfono, stanza o EQ, dice quanto ne è sicuro e, quando non c'è niente da correggere, lo
+dice); tutto il resto suona come nella v0.5.
 
 Il coordinamento (ZSCI) evita che l'aria ricrei ciò che la soppressione ha tolto; il **budget spettrale** (ZSB) limita la
 trasformazione totale: quando si chiede troppo, il motore riduce prima l'enhancement e poi la soppressione.
 
 ## 2. Installazione (Windows 10/11, 64 bit)
-1. Scarica `ZYGOTE-SPECTRAIR-v0.5.0-windows-x64-VST3.zip` dalla pagina Releases del repository.
+1. Scarica `ZYGOTE-SPECTRAIR-v0.6.0-windows-x64-VST3.zip` dalla pagina Releases del repository.
 2. Copia l'intera cartella **`ZYGOTE SPECTRAIR.vst3`** in `C:\Program Files\Common Files\VST3\` (servono i diritti di
    amministratore); se c'è una versione precedente, sostituiscila.
 3. Fai rileggere i plug-in all'host: compare come **ZYGOTE SPECTRAIR** di **ZygoteCode** (Fx | EQ). È disponibile anche
    un'applicazione standalone.
 
-**Sessioni della v0.3 e della v0.4.** Si aprono con **Algorithm** su v0.4, lo stesso motore campione per campione: suonano come prima.
-Passa a v0.5 quando vuoi (pagina OUTPUT & MONITOR).
+**Sessioni della v0.5.** Si aprono con **Algorithm** su v0.5, lo stesso motore campione per campione: suonano come prima. Fra v0.5 e v0.6 cambia
+solo Restore: se non lo usi non c'è differenza; se lo usi, passa a v0.6 quando vuoi (pagina OUTPUT & MONITOR).
+**Sessioni della v0.3 e della v0.4.** Si aprono con **Algorithm** su v0.4, anche questo campione per campione.
 **Sessioni della v0.2.** Si aprono normalmente e suonano come prima (tranne Zero Latency, che ora taglia prima); il profilo del
 brano e il riferimento partono vuoti.
 **Sessioni della v0.1.** Si aprono normalmente. In Hybrid Intelligence e sugli strumenti, con le stesse manopole, la v0.2 e la v0.3
@@ -35,8 +39,8 @@ tagliano circa il doppio: per ritrovare l'effetto di prima abbassa **Depth**. In
 ## 3. Avvio rapido
 1. Clic sul nome del preset: si apre il **browser**. Scrivi che cosa stai trattando («vocal harsh», «snare ring») e
    scorri i risultati con le frecce: ogni preset si sente subito. Invio lo tiene, Esc torna a com'era.
-2. In alternativa premi **LEARN** (pagina INTELLIGENCE) su un passaggio tipico: prova decine di impostazioni su 8 secondi e ne propone tre
-   (**LIGHT**, **NATURAL**, **FIRM**); un clic la applica, Undo torna indietro.
+2. In alternativa apri la pagina **LEARN** e premi **LEARN** su un passaggio tipico: ascolta da 8 a 20 secondi, dice che cosa sporge e quanto ne è
+   sicuro, e propone fino a tre impostazioni (**LIGHT**, **NATURAL**, **FIRM**); un clic ne applica una, Undo torna indietro.
 3. Regola **Depth** con **Gain Match** attivo (pagina OUTPUT & MONITOR): il confronto non è falsato dal volume.
 4. Ascolta **Delta** o **Reduction Only** per sentire che cosa viene tolto.
 5. Il display segna le risonanze che sta tagliando, con frequenza e nota. **Doppio clic** su una frequenza per mettere lì
@@ -87,9 +91,12 @@ globali). **LISTEN** fa sentire solo ciò che quella banda toglie. Usi tipici: p
 **AIR & RESTORE.** **Mid Air Focus** (3-10 kHz): dove lavora Mid Air. A 7 kHz (default) è aria che lascia ferma la banda 2-5 kHz; a
 5 kHz è presenza, porta avanti una voce o una chitarra, come faceva Mid Air fino alla v0.4. Excitation (spinta del generatore), **Timbre** (0 % armoniche dispari, più taglienti; 100 % quasi solo pari,
 più rotonde; 25 % è il suono della v0.1), Ceiling (lift massimo), Dynamic (quanto il lift favorisce il dettaglio debole).
-**Restore** genera contenuto nuovo sopra il punto in cui la registrazione finisce (MP3, AAC, nastri, radio): con **Auto** il
-punto viene trovato da solo e mostrato nella pagina, altrimenti lo decide **Restore From** (4-19,5 kHz). È contenuto
-plausibile, non quello perso.
+**Restore** genera contenuto nuovo sopra il punto in cui la registrazione finisce (MP3 e altri file compressi, telefonate, messaggi vocali,
+nastri, radio): con **Auto** il punto viene trovato da solo in un paio di secondi e mostrato nella pagina, altrimenti lo decide **Restore From** (4-19,5 kHz).
+Con Algorithm v0.6 gli acuti nuovi sono fatti di **soffio** (rumore che segue la voce, pulsazione compresa) e di **armoniche** (sempre meno, più si
+sale), e ogni terzo d'ottava riceve il livello che una registrazione intera avrebbe in quel momento: basso sulle vocali, alto su «s», «t» e
+piatti. A **100 %** è forte quanto l'originale in media; per una voce da telefono comincia da lì, per un MP3 di solito basta 80-90 %. È contenuto **plausibile,
+non quello perso**: più in basso finisce la registrazione, più è inventato. Se il file arriva davvero in alto, Restore non fa nulla.
 
 **INTELLIGENCE.** Character (protegge i picchi che si muovono e, sulle voci, le formanti seguite), Transients (sospende la
 riduzione sugli attacchi), Sibilance (niente aria e armoniche sulle sibilanti), **Audible Only** (lascia stare le risonanze che il
@@ -98,10 +105,22 @@ resto del suono copre; abbassalo se dopo c'è un compressore o un EQ che le far�
 (a 100 % su una batteria gli attacchi non si muovono e lo squillo cala quasi come prima; su una voce le consonanti restano intatte ma si
 prende un po' meno). **Learned voice** (acceso nelle istanze nuove, spento nelle sessioni della v0.3): sulle voci un rilevatore
 addestrato su cantanti e lettori pesa ogni taglio delle regole, meno dove la voce è naturale e più dove la risonanza è aggiunta.
-**LEARN** cattura 8 secondi (le pause non contano), poi prova in sottofondo decine di impostazioni del controllo delle risonanze su quel
-pezzo, mentre continui a lavorare, e ne propone fino a tre: **LIGHT** (la più delicata), **NATURAL** (la più efficace che tocca poco il resto), **FIRM**
-(solo se toglie davvero di più). Per ciascuna mostra quanto toglie e quanto tocca altrove; nei suggerimenti, i valori. Un clic la applica, con De-Ess e aria
-dalle regole fisse della v0.2; Undo torna indietro. Se una non c'è, il pulsante è spento.
+
+**LEARN** (una pagina sua, l'ultima a destra). Premi **LEARN** e fai suonare un passaggio tipico (premi di nuovo per annullare).
+- *Ascolta* finché ha sentito abbastanza **suoni diversi**, fra 8 e 20 secondi (le pause non contano): note, parole, respiri. Una nota tenuta per dieci
+  secondi vale uno. I quadratini verdi sono i suoni intonati, quelli viola respiri e consonanti: questi aiutano molto, perché un microfono li colora
+  come colora la voce, una formante no.
+- *Dice che cosa sporge* e non è della sorgente: frequenza, quanti dB, e quanto ne è sicuro (*doubtful*, *possible*, *likely*, *sure*, con la percentuale). Le stesse cose
+  sono disegnate sul display. Se potrebbe esserne più sicuro, scrive che cosa gli manca: altre note o parole, un respiro o una «s».
+  Molti cantanti hanno una formante alta propria fra 6,5 e 12 kHz: lì è più prudente apposta.
+- *Se non c'è niente da correggere, lo dice.*
+- *Prova* in sottofondo decine di impostazioni sul motore vero, mentre continui a lavorare, e ne propone fino a tre: **LIGHT** (corregge solo ciò che è *likely* o
+  *sure* e non tocca quasi altro), **NATURAL** (anche ciò che è *possible*: equilibrio), **FIRM** (anche ciò che è *doubtful*). Sotto ciascuna: quanto toglie, quanto tocca il resto, quante bande
+  usa. Una *band* rende il taglio più deciso proprio lì; uno *shield* (scudo) lo alleggerisce dove il motore taglierebbe la sorgente. Nei suggerimenti
+  ci sono i valori di ogni manopola e, per confronto, quelli che hai adesso.
+- *Un clic la applica* (un solo Undo): sei manopole del controllo delle risonanze, le bande libere (mai quelle che usi già tu) e, solo quando servono, **De-Ess**
+  (consonanti più forti che in tre voci da studio su quattro), **Mid/High Air** (sorgente scura; non se gli acuti sono soprattutto fruscio) e **Restore**
+  (la registrazione finisce sotto i 17 kHz). Se avevi acceso De-Ess e la voce non ne ha bisogno, lo riporta a 0, e la pagina lo scrive prima. Non riconosce generi e non sceglie preset: misura.
 
 **SONG & REFERENCE.** *Profilo del brano*: **LEARN SONG** ascolta la canzone mentre la riproduci (premi di nuovo alla fine), oppure **FROM FILE** la impara dal
 suo file (WAV, AIFF, FLAC, OGG, MP3); puoi anche trascinare il file sulla metà sinistra della finestra. Il profilo resta nella sessione e, con **Use** acceso,
@@ -132,8 +151,8 @@ su tracce 5.1, 7.1, 7.1.4, 9.1.6 e altri formati discreti fino a 16 canali, **Su
 **Pairs** (default: coppie speculari, il centro da solo), **All** (tutti insieme) o **Each** (ogni canale per sé). L'LFE non viene mai
 elaborato. Queste impostazioni restano nella sessione, non nei preset.
 
-**Algorithm** (OUTPUT & MONITOR): **v0.5** è il motore attuale; **v0.4** è esattamente quello della v0.4, campione per campione. Le
-sessioni salvate con la v0.4 o prima si aprono in v0.4 e suonano come prima; puoi passare a v0.5 quando vuoi. In v0.5, sulle voci, il
+**Algorithm** (OUTPUT & MONITOR): **v0.6** è il motore attuale; **v0.5** e **v0.4** sono esattamente quelli di allora, campione per campione. Ogni
+sessione si apre con quello con cui è stata fatta e suona come prima; puoi cambiare quando vuoi. Fra v0.5 e v0.6 è diverso solo Restore. Dalla v0.5, sulle voci, il
 motore guarda anche i frame rumorosi (respiri, consonanti): una risonanza del microfono, della stanza o di un EQ li colora come colora la
 voce, una formante della voce no. Dove i rumori non mostrano la gobba, il taglio sulla voce si ritira; dove i rumori sono troppo pochi
 per giudicare, lavora come prima. L'aria della v0.5 sta più in alto (7-16 kHz), sale di più (circa il doppio con le stesse manopole) e
@@ -182,10 +201,11 @@ picchi e LUFS (M = 0,4 s, S = 3 s, I = integrata).
 Il basso non richiede più Ultra: l'analisi lunga delle basse frequenze lavora in tutti i modi. A 88,2/96 kHz i campioni raddoppiano,
 a 176,4/192 kHz quadruplicano (stessi millisecondi). Il limitatore true-peak aggiunge 88 campioni. Cambiando qualità durante la
 riproduzione c'è un breve silenzio. In surround la CPU cresce con il numero di gruppi (con Pairs: circa uno ogni due canali; vedi
-`Research/Reports/PERF_v0.4.md`; il motore v0.5 costa da 0 a 7 % in più del v0.4, `PERF_v0.5.md`).
+`Research/Reports/PERF_v0.4.md`; il motore v0.5 costa da 0 a 7 % in più del v0.4, `PERF_v0.5.md`; la CPU della v0.6 non è stata misurata: il motore è quello
+della v0.5, tranne quando Restore è acceso).
 
 ## 9. Preset
-271 preset in 36 categorie, con ricerca per nome, sorgente, risultato e tag (per esempio *steady*, *mud*, *harshness*, *wide*,
+274 preset in 36 categorie, con ricerca per nome, sorgente, risultato e tag (per esempio *steady*, *mud*, *harshness*, *wide*,
 *restore*, *mid/side*, *bands*). Sono tarati con le misure sul materiale della loro famiglia, **non con l'ascolto**: considerali punti di
 partenza. I tuoi vengono salvati in `Documenti\ZYGOTE SPECTRAIR\Presets\User`.
 
@@ -193,6 +213,11 @@ partenza. I tuoi vengono salvati in `Documenti\ZYGOTE SPECTRAIR\Presets\User`.
 - Nessun test d'ascolto ancora svolto: le tarature vengono da misure su materiale sintetico, canto e parlato. La pagina per un ascolto
   alla cieca c'è (`Research/Experiments/v04_listening.py`). I confronti misurati con altri prodotti sono in
   `Research/Reports/COMPETITORS_v0.5.md`, con versioni e limiti.
+- **Restore inventa**: indovina il livello degli acuti da ciò che c'è sotto il taglio e sbaglia in media di 3-5 dB quando la registrazione finisce a 8 kHz, di 7-10 dB
+  quando finisce a 4 kHz (telefono). Fra 6,5 e 12 kHz le note cantate hanno armoniche più nitide di quelle che genera. File AAC e Opus riempiono da soli i loro
+  acuti: lì non c'è un taglio da trovare.
+- **LEARN** giudica con le misure, non con l'orecchio: con pochi suoni, o con una risonanza di pochi decibel, può non vederla; una gobba propria della voce o dello
+  strumento può ancora sembrargli aggiunta (la percentuale serve a questo). Se non sei d'accordo, Undo.
 - Un picco stabile e naturale somiglia a una risonanza. Il caso più difficile sono le formanti alte di chi canta (3-8 kHz): sulle note
   tenute la banda più toccata di una registrazione intatta si muove di circa 2,4 dB al default, più che con altri prodotti alla stessa
   presa. Il confronto con i respiri aiuta solo sopra circa 1 kHz e solo se nella registrazione ce ne sono. Per una voce che canta note
