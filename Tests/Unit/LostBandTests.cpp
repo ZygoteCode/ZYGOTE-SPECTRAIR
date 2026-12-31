@@ -215,6 +215,33 @@ TEST_CASE ("The end of a telephone recording is found, a dark voice is not taken
     CHECK (dark == 0.0);
 }
 
+TEST_CASE ("Restore does not bury what is left of a voice that falls steeply before the end of the band", "[restore][v061]")
+{
+    // Like some basses and baritones cut at 4 kHz: above the singer's formant the voice falls by 34 dB within 500 Hz and goes on,
+    // faintly, to the end of the band. v0.6.0 took the fall for the end and put new sound on top of what was still there.
+    const double fs = 48000.0;
+    auto x = shaped (noise (1 << 18, 41u, 0.1), fs, 3100.0);
+    const auto middle = shaped (noise (1 << 18, 42u, 0.1), fs, 3500.0), faint = shaped (noise (1 << 18, 43u, 0.1), fs, 4000.0);
+    for (std::size_t i = 0; i < x.size(); ++i)
+        x[i] += 0.126f * middle[i] + 0.02f * faint[i];
+    double cutoff = 0.0;
+    const auto y = run ({ x }, fs, restoring (0.0), &cutoff)[0];
+    const double added = levelOf (y, fs, 3.0, 5.0, 3560.0, 3700.0) - levelOf (x, fs, 3.0, 5.0, 3560.0, 3700.0);
+    INFO ("starts at " << cutoff << " Hz, " << added << " dB added between 3.56 and 3.70 kHz");
+    CHECK (cutoff >= 3750.0);
+    CHECK (cutoff <= 4250.0);
+    CHECK (added < 3.0);
+    // And the drop that v0.5 finds at 4 kHz is still found: a bass-heavy song whose own level there is 30 dB above the floor.
+    double song = 0.0;
+    auto low = shaped (noise (1 << 18, 44u, 0.1), fs, 4000.0);
+    const auto floor = shaped (noise (1 << 18, 45u, 0.1), fs, 20000.0);
+    for (std::size_t i = 0; i < low.size(); ++i)
+        low[i] += 0.0316f * floor[i];
+    run ({ low }, fs, restoring (0.0), &song);
+    INFO ("song cut at 4 kHz over a floor 30 dB lower: " << song << " Hz");
+    CHECK (std::abs (song - 4000.0) <= 250.0);
+}
+
 TEST_CASE ("Restore sounds the same at every sample rate and in every quality mode", "[restore][v06]")
 {
     // Mean level of the restored band against the octave below it.

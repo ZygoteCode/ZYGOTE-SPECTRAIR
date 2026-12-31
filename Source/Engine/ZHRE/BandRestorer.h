@@ -28,7 +28,7 @@ namespace spectrair
 
     Generation since v0.6 (algorithm 6): breath and harmonics together, each third of an octave at a level judged from
     moment to moment (LostBand.h). The detector is the same, but also finds the end of telephone recordings (from
-    3.25 kHz; the drop has to be 40 dB there, 25 dB from 4.5 kHz, as voices fall steeply at 3 to 4 kHz on their own).
+    3.25 kHz; the drop has to be 40 dB there, 25 dB from 4.25 kHz, as voices fall steeply at 3 to 4 kHz on their own).
 
     The amount is always the user's: it does not depend on the detected frequency. No phase multiplication
     or spectral copying (see the patent notes). Allocation-free after prepare(). */
@@ -65,6 +65,7 @@ private:
     void judgeSpectrum (const float* power, double slope, double levelAtCutoff, double sourcePower) noexcept;
     void processRebuilt (const float* const* in, float* const* out, int numChannels, int n) noexcept;
     static constexpr double kBandHz = 250.0, kLowestHz = 2000.0, kHighestCutoffHz = 19500.0, kDropDb = 25.0, kTelephoneDropDb = 40.0;
+    static constexpr double kSteepVoicesHz = 7000.0; // below this voices may fall as steeply as a filter does
     double fs = 48000.0, df = 23.4375, frameRate = 93.75, aLtas = 0.0, aFast = 0.0, aGain = 0.0;
     double amount = 0.0, manual = 12000.0, cutoff = 0.0, detected = 0.0, candidate = 0.0, ratio = 0.0;
     double heldFor = 0.0, missingFor = 0.0, loudness = 0.0, sourcePower = 0.0, generatedPower = 0.0, gain = 0.0;

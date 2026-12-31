@@ -11,7 +11,9 @@ against the SAME recording without the chain, in 1-ERB bands from 150 Hz to 12 k
 De-Ess, air and Restore are left out here (v06_knobs.py). The previous release is judged through its own renderer
 (SPECTRAIR_RENDER_OLD).
 
-usage: v06_learn.py [--set dev|held] [--each 6] [--old] [--group read,sung,guitar,music]
+usage: v06_learn.py [--set dev|held] [--each 6] [--old] [--group read,sung,guitar,music] [--worst]
+--worst: also the worst cases, which an average hides: how often a proposal leaves more coloration than there was, and the deepest
+bands on clean recordings.
 """
 from __future__ import annotations
 
@@ -62,10 +64,12 @@ def spectrum(x: np.ndarray) -> np.ndarray:
 
 
 def main():
-    args, part, each, old, groups = sys.argv[1:], "dev", 6, False, M.GROUPS
+    args, part, each, old, groups, worst = sys.argv[1:], "dev", 6, False, M.GROUPS, False
     while args:
         if args[0] == "--old":
             old, args = True, args[1:]
+        elif args[0] == "--worst":
+            worst, args = True, args[1:]
         else:
             key, value, args = args[0], args[1], args[2:]
             part = value if key == "--set" else part
@@ -103,7 +107,7 @@ def main():
             out = render(y, FS, default | knobs, renderer=renderer).aligned()[0]
         d = spectrum(out) - spectrum(x)
         d = d - d.mean()
-        return float(np.abs(d).mean()), float(d.min())
+        return float(np.abs(d).mean()), float(d.min()), float(np.sqrt(EDGES[int(d.argmin())] * EDGES[int(d.argmin()) + 1]))
 
     kinds = ("none", "default", *KINDS)
     jobs = [(i, k) for i in range(len(items)) for k in kinds]
@@ -120,6 +124,12 @@ def main():
                 continue
             left, was = np.mean([a[0] for a, _ in col]), np.mean([n[0] for _, n in col])
             print(f"{g:8s}{k:10s}{left:18.2f}{100 * (1 - left / was):8.0f}%{np.mean([a[0] for a in cle]):21.2f}{np.mean([a[1] for a in cle]):12.2f}{len(col) + len(cle):6d}/{len(both)}")
+    if worst:
+        for k in kinds[1:]:
+            col = [(out[(i, k)][0] / out[(i, "none")][0], items[i][0][1]) for i in range(len(items)) if items[i][2] and out[(i, k)]]
+            cle = sorted((out[(i, k)][1], out[(i, k)][2], items[i][0][1]) for i in range(len(items)) if not items[i][2] and out[(i, k)])
+            print(f"{k:10s}more coloration than before in {sum(r > 1.05 for r, _ in col)} of {len(col)} (worst x {max(r for r, _ in col):.2f}, {max(col)[1]}); "
+                  f"clean, deepest bands: " + ", ".join(f"{v:.1f} dB at {hz:.0f} Hz ({n})" for v, hz, n in cle[:3]))
     if not old:
         hit = [any(abs(np.log2(f["hz"] / hz)) < 0.2 for f in a.get("findings", []) if f["probability"] > 0.4) for it, a in zip(items, advice) for hz, *_ in it[2]]
         wrong = [sum(f["probability"] > 0.4 for f in a.get("findings", [])) for it, a in zip(items, advice) if not it[2]]

@@ -3,6 +3,9 @@
 Scritto da `Research/Experiments/v06_validation.py`: le tabelle vengono dai file in `v0.6_raw/`, che sono l'uscita degli script; le frasi sono a mano.
 Confronti con la v0.5.0 (renderer costruito dal tag, o Algorithm v0.5, che è lo stesso motore campione per campione). Decibel di livello; 48 kHz.
 
+**Restore è quello della v0.6.1.** La v0.6.0, uscita poche ore prima, aveva un difetto che il suo esame non poteva vedere perché guardava solo sopra il taglio (§3). La correzione è stata decisa su *fit* e *dev*, ma il
+difetto era stato visto anche sull'esame, che quindi è stato guardato due volte. LEARN non è cambiato fra le due.
+
 **Materiale.** Registrazioni con licenza libera, copie locali mai distribuite (autori in `THIRD_PARTY_NOTICES.md`), divise per persona:
 *fit* (114 registrazioni: le costanti vengono da qui), *dev* (55: su queste si sono prese le decisioni), *esame* (81: guardate alla fine, a costanti ferme).
 VCTK, TSP, URSing, GuitarSet e Free Music Archive sono nuove per il progetto; le persone d'esame di PTDB-TUG e VocalSet erano già state misurate nelle versioni
@@ -15,7 +18,9 @@ precedenti, mai per Restore né per questo LEARN. Due limiti della divisione: Gu
   chitarre 6,1 → 3,8, canzoni 5,8 → 4,3; su consonanti, respiri e attacchi 6,9 → 5,0, 6,1 → 3,7, 4,5 → 2,8, 5,2 → 4,2. Tagliate a 4 kHz migliora in sette casi su otto;
   non migliora sulle canzoni fuori dai suoni intonati (7,9 → 8,1 dB).
 - **File veri**: la fine della banda si trova come nella v0.5 (telefono e MP3 a 32 e 24 kbit/s 18 volte su 18); l'errore sopra la fine scende in ogni caso (MP3 a 32 kbit/s 6,1 → 4,4 dB sui suoni
-  intonati, telefono 11,5 → 9,5).
+  intonati, telefono 11,5 → 9,1).
+- **Ciò che resta sotto il taglio non viene coperto**: più di 6 dB di troppo in 0 registrazioni su 81, a 4 e a 8 kHz (v0.5: 2 e 7; v0.6.0: 5 e 0). Bilanciamento sopra il taglio, errore medio: 6,8 → 4,9 dB a 4 kHz,
+  5,9 → 4,2 a 8 kHz; le canzoni però restano circa 3 dB più scure del vero.
 - **LEARN**, imparato su una registrazione e giudicato su un'altra (32 casi), quota di coloritura tolta / danno sulla registrazione pulita: LIGHT 8 % / 0,21 dB →
   8 % / 0,08; NATURAL 9 % / 0,28 → 14 % / 0,17; FIRM 11 % / 0,37 → 21 % / 0,34. Le impostazioni di serie: 9 % / 0,21. Non migliora FIRM sul canto (13 → 9 %) e la sua
   banda peggiore (−1,51 → −2,32 dB).
@@ -39,8 +44,8 @@ sotto 1,2 kHz), non da ciò che guarda il plug-in. I livelli sono tenuti alla so
 |---|---|---|---|---|---|
 | 4 kHz | voci lette | intonati | 19,2 | 12,4 / 39 % | 8,8 / 24 % |
 | 4 kHz | voci lette | consonanti, respiri | 24,3 | 12,1 / 10 % | 9,8 / 12 % |
-| 4 kHz | voci cantate | intonati | 19,4 | 12,1 / 29 % | 10,0 / 25 % |
-| 4 kHz | voci cantate | consonanti, respiri | 20,2 | 13,0 / 7 % | 8,8 / 5 % |
+| 4 kHz | voci cantate | intonati | 19,4 | 12,1 / 29 % | 9,7 / 25 % |
+| 4 kHz | voci cantate | consonanti, respiri | 20,2 | 13,0 / 7 % | 8,9 / 5 % |
 | 4 kHz | chitarre | intonati | 18,0 | 8,8 / 22 % | 7,2 / 20 % |
 | 4 kHz | chitarre | altri | 16,9 | 8,6 / 11 % | 6,7 / 10 % |
 | 4 kHz | canzoni | intonati | 24,1 | 8,7 / 30 % | 8,0 / 19 % |
@@ -65,7 +70,34 @@ sotto 1,2 kHz), non da ciò che guarda il plug-in. I livelli sono tenuti alla so
 Dove resta indietro: a 4 kHz un errore di 7-10 dB è ancora grande (l'ottava 4-8 kHz di una voce dipende dalla vocale e dalla persona più che da ciò che sta sotto); sulle voci cantate
 un quarto delle bande è ancora troppo forte.
 
-## 3. Restore: di che cosa sono fatti gli acuti
+## 3. Restore: il bilanciamento, e ciò che sta sotto il taglio
+
+Altro modo di guardare: livello medio (potenza) dell'intera registrazione, come lo mostra un analizzatore, dopo i primi tre secondi. *Sopra*: dal taglio a un'ottava più su (al massimo 16 kHz), meno l'originale: mediana e,
+fra parentesi, dimensione media dell'errore. *Coperte*: registrazioni in cui appena sotto il taglio (fra 0,82 e 0,97) c'è più di 6 dB di troppo, cioè suono nuovo sopra ciò che c'era ancora. *Mancate*: fine mai trovata (escluse dal resto).
+
+| Taglio | Materiale | Sopra, v0.5 | Sopra, v0.6 | Coperte, v0.5 → v0.6 | Mancate, v0.5 → v0.6 |
+|---|---|---|---|---|---|
+| 4 kHz | voci lette | −1,8 (5,1) dB | −0,4 (3,8) dB | 0 → 0 su 27 | 0 → 0 |
+| 4 kHz | voci cantate | −4,9 (10,3) dB | −1,3 (6,4) dB | 1 → 0 su 24 | 0 → 0 |
+| 4 kHz | chitarre | −5,4 (6,1) dB | −3,6 (4,4) dB | 0 → 0 su 10 | 1 → 0 |
+| 4 kHz | canzoni | 1,0 (5,2) dB | −3,6 (4,9) dB | 1 → 0 su 20 | 0 → 0 |
+| 4 kHz | **tutto** | −1,7 (6,8) dB | −2,7 (4,9) dB | 2 → 0 su 81 | 1 → 0 |
+| 8 kHz | voci lette | −0,8 (3,9) dB | −2,4 (4,0) dB | 0 → 0 su 27 | 0 → 0 |
+| 8 kHz | voci cantate | 6,9 (9,2) dB | −0,2 (4,1) dB | 6 → 0 su 24 | 1 → 0 |
+| 8 kHz | chitarre | −0,4 (2,0) dB | −1,4 (2,4) dB | 0 → 0 su 10 | 1 → 0 |
+| 8 kHz | canzoni | 0,7 (6,5) dB | −3,0 (5,5) dB | 1 → 0 su 20 | 1 → 1 |
+| 8 kHz | **tutto** | 0,7 (5,9) dB | −1,4 (4,2) dB | 7 → 0 su 81 | 3 → 1 |
+
+**Il difetto della v0.6.0.** Sopra la formante del cantante (circa 3 kHz) molte voci cadono di 20-50 dB in mezzo chilohertz, come un filtro. La regola che cerca la fine vera di un file ricampionato la scambiava per quella: Restore partiva
+fino a 750 Hz troppo in basso e copriva gli acuti deboli rimasti, da 9 a 29 dB di troppo fra 3,3 e 3,9 kHz, in 9 registrazioni cantate su 80 tagliate a 4 kHz (5 su 24 dell'esame). Due rimedi: sotto i 7 kHz si parte dove la
+registrazione finisce davvero; e in media su tre secondi il suono nuovo non supera di oltre 8 dB ciò che c'è appena sotto la fine, come accade in tutte le registrazioni intere tranne circa una su cento (`jumps.txt`, 169
+registrazioni). Risultato: 0 su 250 a 4 kHz (*fit*, *dev* ed esame insieme).
+
+**Dove non è meglio.** Le canzoni escono in media 3 dB più scure del vero; la v0.5 in media era giusta, con errori più grandi nei due sensi. A 8 kHz l'errore medio delle chitarre
+(2,0 → 2,4 dB) e delle voci lette (3,9 → 4,0) non scende. Le rette stimano il livello tipico in decibel, e i momenti forti (piatti, attacchi) restano sotto.
+Provati e lasciati, su *dev*: dinamica della stima più ampia e margine della pendenza più piccolo; aggiustavano le canzoni e peggioravano le voci.
+
+## 4. Restore: di che cosa sono fatti gli acuti
 
 Quanto la banda generata si ripete al periodo dell'altezza, nella struttura fine (armoniche: verso 1; rumore: circa 0,1) / nell'inviluppo (rumore costante: 0; soffio che pulsa con la
 voce: di più). Fotogrammi intonati delle voci.
@@ -77,7 +109,7 @@ voce: di più). Fotogrammi intonati delle voci.
 | 4 kHz | lette | v0.5 | 0,33 / 0,61 | 0,31 / 0,62 | 0,28 / 0,65 | 0,28 / 0,63 |
 | 4 kHz | cantate | v0.5 | 0,55 / 0,67 | 0,49 / 0,68 | 0,41 / 0,69 | 0,36 / 0,67 |
 | 4 kHz | lette | v0.6 | 0,27 / 0,42 | 0,22 / 0,43 | 0,17 / 0,48 | 0,16 / 0,48 |
-| 4 kHz | cantate | v0.6 | 0,48 / 0,47 | 0,32 / 0,40 | 0,21 / 0,42 | 0,17 / 0,41 |
+| 4 kHz | cantate | v0.6 | 0,47 / 0,47 | 0,32 / 0,40 | 0,21 / 0,42 | 0,17 / 0,41 |
 | 8 kHz | lette | intera (il vero) |  |  | 0,20 / 0,44 | 0,16 / 0,31 |
 | 8 kHz | cantate | intera (il vero) |  |  | 0,31 / 0,50 | 0,23 / 0,43 |
 | 8 kHz | lette | v0.5 |  |  | 0,23 / 0,60 | 0,22 / 0,59 |
@@ -88,7 +120,7 @@ voce: di più). Fotogrammi intonati delle voci.
 La v0.5 pulsava troppo (0,59-0,69 contro 0,31-0,55 del vero): si sentirebbe come un ronzio. La v0.6 sta vicina al vero nell'inviluppo; nella struttura fine resta sotto sulle note cantate fra 6 e 12 kHz:
 lì il vero ha armoniche più nitide.
 
-## 4. Restore: file veri
+## 5. Restore: file veri
 
 Diciotto registrazioni passate per i codificatori di ffmpeg o per una linea telefonica simulata (300-3400 Hz, 8 kHz, μ-law) e riportate a 48 kHz; Restore in Auto.
 
@@ -96,17 +128,17 @@ Diciotto registrazioni passate per i codificatori di ffmpeg o per una linea tele
 |---|---|---|---|---|
 | MP3 64 kbit/s | 16/18 → 16/18 | 1,6 s | 0,0 / 0,0 dB | 0,0 / 0,0 dB |
 | MP3 32 kbit/s | 18/18 → 18/18 | 1,6 s | 6,1 / 6,3 dB | 4,4 / 4,1 dB |
-| MP3 24 kbit/s | 18/18 → 18/18 | 1,6 s | 8,7 / 13,2 dB | 7,1 / 10,0 dB |
+| MP3 24 kbit/s | 18/18 → 18/18 | 1,6 s | 8,7 / 13,2 dB | 7,1 / 10,2 dB |
 | AAC 48 kbit/s | 3/18 → 3/18 | 1,6 s | nessuno da misurare | nessuno da misurare |
 | Opus 24 kbit/s | 0/18 → 0/18 | - | nessuno da misurare | nessuno da misurare |
 | Opus 16 kbit/s | 0/18 → 0/18 | - | nessuno da misurare | nessuno da misurare |
 | file a 16 kHz | 17/18 → 17/18 | 1,6 s | 3,9 / 4,5 dB | 3,4 / 2,6 dB |
-| telefono | 18/18 → 18/18 | 1,6 s | 11,5 / 12,2 dB | 9,5 / 10,7 dB |
+| telefono | 18/18 → 18/18 | 1,6 s | 11,5 / 12,2 dB | 9,1 / 10,9 dB |
 
 AAC e Opus riempiono da soli i loro acuti: una fine si trova solo sopra i 18 kHz (3 file AAC su 18). **Falsi allarmi**: 7 registrazioni intatte su 81, le stesse con v0.5 e v0.6, tutte canzoni MP3. Quattro finiscono davvero fra 18,5 e 19,25 kHz; in tre la banda finisce a
 16-17,5 kHz per quattro-sei secondi (`alarms_detail.txt`), probabilmente perché lì il codificatore ha lasciato cadere gli acuti. Nessuna voce e nessuna chitarra.
 
-## 5. LEARN: l'orecchio
+## 6. LEARN: l'orecchio
 
 A ogni registrazione viene aggiunta una risonanza (Q da 4 a 14, 250 Hz-9 kHz) e si chiede in ogni punto se è aggiunta o della sorgente. *Area ROC*: 1 = distingue sempre, 0,5 = tira a
 sorte. Il giudizio della v0.5 era il profilo medio nel tempo degli stessi secondi.
@@ -122,7 +154,7 @@ La v0.5 prendeva per risonanze da 3 a 7 gobbe naturali di ogni registrazione pul
 trova circa due risonanze forti su tre sulle voci e nelle canzoni, da *likely* (60 %) in su al massimo una su quattro. Sulle chitarre trova poco: in dodici secondi sente quattro suoni diversi, e quattro sono
 pochi (nel plug-in LEARN ascolta fino a venti secondi). Sulle canzoni l'area migliora solo a +4 dB; i posti sbagliati scendono anche lì.
 
-## 6. LEARN: che cosa fa una banda sul punto giusto
+## 7. LEARN: che cosa fa una banda sul punto giusto
 
 Diciassette voci, risonanza di +10 dB (Q 12) a 700, 1500, 3000 e 6000 Hz; cambiamento di livello (`v06_bands.py`).
 
@@ -136,7 +168,7 @@ Diciassette voci, risonanza di +10 dB (Q 12) a 700, 1500, 3000 e 6000 Hz; cambia
 
 Oltre +8 dB di Sensitivity non si guadagna altro: LEARN usa da +4 a +12 dB e Depth da 100 a 200 %, secondo la certezza. Se la banda è messa per errore su una voce pulita, lì toglie circa 1 dB.
 
-## 7. LEARN: dal primo all'ultimo passo
+## 8. LEARN: dal primo all'ultimo passo
 
 LEARN ascolta una registrazione, con o senza due risonanze aggiunte (da +5 a +10 dB, Q da 4 a 12, 300 Hz-8 kHz); le impostazioni che propone lavorano su **un'altra** registrazione della stessa voce, chitarra o
 canzone, passata per la stessa catena. *Tolto*: quota della coloritura aggiunta che scompare. *Danno*: quanto cambia la registrazione pulita, media delle bande ERB (fra parentesi la banda peggiore).
@@ -168,9 +200,11 @@ De-Ess, aria e Restore esclusi.
 Con la v0.5 premere LEARN valeva quanto non premerlo: NATURAL toglieva quanto le impostazioni di serie e danneggiava di più. Con la v0.6 LIGHT toglie quanto le impostazioni di serie con meno di metà del danno,
 NATURAL una volta e mezza con meno danno, FIRM più del doppio con più danno (ed è spesso una banda sola, profonda: la sua banda peggiore peggiora). Dove non migliora: FIRM sul canto; LIGHT e NATURAL sulle canzoni
 tolgono un po' meno della v0.5, con meno di metà del danno; LIGHT anche sulle chitarre (14 → 11 %). Restano numeri piccoli: otto registrazioni per riga, e anche con FIRM quattro quinti della coloritura restano dove sono.
+**I casi peggiori** (*dev*, 32 casi, `dev_learn_worst.txt`), perché una media li nasconde: più coloritura di prima in 0 casi su 16 con LIGHT, 2 con NATURAL e 3 con FIRM (al massimo × 1,12; le impostazioni di serie 1
+su 16, × 1,08); la banda toccata più a fondo su una registrazione pulita è −3,5 / −3,2 / −3,7 dB (di serie −3,6).
 Fra le 32 registrazioni colorate LEARN ha trovato (certezza oltre il 40 %) il 56 % delle risonanze; su quelle pulite ha segnato 0,38 posti ciascuna.
 
-## 8. LEARN: le altre manopole
+## 9. LEARN: le altre manopole
 
 Otto registrazioni per tipo, come sono e con un difetto noto (`v06_knobs.py`, `held/knobs.txt`).
 
@@ -181,7 +215,7 @@ Otto registrazioni per tipo, come sono e con un difetto noto (`v06_knobs.py`, `h
   canzone tagliata a 8 kHz di cui non ha trovato la fine.
 - Il limite di 17 kHz per Restore è stato messo dopo l'esame (tre canzoni di sviluppo su 47 lo ricevevano a 18-19 kHz). L'esame è stato ripetuto: nessuna di queste cifre è cambiata.
 
-## 9. Che cosa non è verificato
+## 10. Che cosa non è verificato
 
 - Nessun ascolto, né di Restore né di LEARN. Un errore più piccolo non vuol dire per forza un suono più bello.
 - La CPU non è stata misurata (decisione del proprietario). Con Restore spento il motore è quello della v0.5.

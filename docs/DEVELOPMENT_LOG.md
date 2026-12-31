@@ -413,3 +413,17 @@ URSing, GuitarSet, Free Music Archive), diviso per persona in *fit*, *dev* e *he
     promette sempre un po' troppo: per questo i testi danno solo i numeri dell'esame.
 119. *Verifica finale* (31/12/2026): build pulita senza avvisi, 124 test; 33 casi identici bit per bit alla v0.5.0 con Algorithm v0.5, con v0.4 e, senza Restore, con v0.6; una sessione salvata dal
     VST3 della v0.5.0 installato si apre nella v0.6.0 con Algorithm v0.5 e dà gli stessi campioni, anche con Restore acceso.
+
+## 2026-12-31 · v0.6.1: ciò che l'esame della v0.6.0 non guardava
+120. *Restore seppelliva la voce sotto il taglio.* Preparando cinque ascolti per il proprietario, la v0.6 sembrava più scura dell'originale; misurando il bilanciamento su tutto l'esame è
+    uscito altro: in 9 registrazioni cantate su 80 tagliate a 4 kHz, da 9 a 29 dB di troppo fra 3,3 e 3,9 kHz. La regola che cercava la fine vera di un file (la coda di un ricampionatore) scambiava per coda la caduta
+    naturale sopra la formante del cantante. L'esame confrontava solo le bande *sopra* il taglio, e nella media il danno spariva. Regola: di ogni generatore misurare anche dove non dovrebbe
+    fare niente, e guardare i casi peggiori accanto alla media.
+121. *Il test scritto per il difetto ha bocciato la prima correzione*: partenza giusta ma ancora +25 dB, perché il livello stimato viene dall'ottava sotto, dove sta la formante. Da qui il tetto di 8 dB su ciò che la registrazione
+    ha appena sotto la fine, lento, che può solo abbassare. Statistica da 169 registrazioni intere (`v06_balance.py --jumps`).
+122. *Un caso perso rispetto alla v0.5*: canzone con bassi forti tagliata a 4 kHz, salto misurato 30 dB (il fondo è la dispersione della finestra), richiesti 31. Ora 28,75 a 4 kHz e 25 da 4,25.
+123. *Provato e lasciato*, su *dev*: dinamica della stima × 1,3 e × 1,5 (bilanciamento migliore a 8 kHz, peggiore sulle voci a 4), margine della pendenza 3, 0 e −3 dB/ottava invece di 6 (canzoni più giuste a 8 kHz, troppo forti a 6).
+    Sulle canzoni la v0.6 resta circa 3 dB più scura del vero: è il prossimo punto di Restore.
+124. *L'esame è stato guardato due volte*: la correzione è stata decisa su *fit* e *dev*, ma il difetto è stato visto anche lì. I numeri di Restore nel rapporto sono quelli della v0.6.1.
+125. *Verifica finale della v0.6.1*: build pulita senza avvisi, 125 test, 33 casi identici alla v0.5.0 per ciascun algoritmo (v0.6 con Restore spento), sessione vera della v0.5.0 identica, esame di Restore rifatto con il programma
+    definitivo (stessi numeri del rapporto). Casi peggiori di LEARN guardati per la prima volta: nessuna sorpresa.

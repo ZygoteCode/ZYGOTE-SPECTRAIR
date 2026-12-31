@@ -25,6 +25,8 @@ namespace spectrair
       where the energy is now. The lines are least-squares fits on recordings that had not been cut
       (LostBandWeights.h, Research/Experiments/v06_restore_fit.py): averages, not a network.
       Which of the two counts is told by the spread, over seconds, of the local slope just below the cutoff.
+    And no more, on average over seconds, than a full recording can have there: the new sound may exceed what the recording has right
+    below the cutoff by 8 dB (kMostJumpDb). It only ever lowers all moments alike, so consonants keep their lead over vowels.
     How much of it is harmonics: all but nothing of a noise-like source, and exp (-0.6 d) of the rest, d octaves above the
     cutoff. In uncut speech, singing, guitars and songs alike the spectrum turns to noise with the distance; with this law
     the repetition of the restored band at the pitch period is that of the real one (Research/Experiments/v06_texture.py).
@@ -37,6 +39,9 @@ public:
     static constexpr int kMaxBands = 8;   // thirds of an octave from the cutoff to 20 kHz (8 from 3.25 kHz)
     static constexpr int kFeatures = 7;   // four half octaves below the cutoff, three equal parts from there to 200 Hz
     static constexpr double kReference = 0.2; // level at which the generator hears its source, whatever the recording's
+    /** Long-term density of a band above a cut against that right below it: more than this in about one full recording in a
+        hundred (169 recordings, cuts from 3.75 to 11 kHz, Research/Experiments/v06_balance.py --jumps). */
+    static constexpr double kMostJumpDb = 8.0;
 
     /** generatorDelay: samples by which the harmonic generator is late (the breath waits for it; 0: Zero Latency). */
     void prepare (double sampleRate, int maxChannels, int generatorDelay);
@@ -49,8 +54,9 @@ public:
     [[nodiscard]] double highEdge (int band) const noexcept { return edges[(std::size_t) band + 1]; }
 
     /** Once per analysed frame: what the slope rule says of each band (dB relative to the octave below the cutoff), and
-        the flatness (geometric over arithmetic mean of the power) of that octave: 0 a tone, about 0.55 noise. */
-    void setSpectrum (const double* slopeRuleDb, double flatness) noexcept;
+        the flatness (geometric over arithmetic mean of the power) of that octave: 0 a tone, about 0.55 noise. ceilingDb: the most each
+        band may have on average over seconds (dB relative to that octave). */
+    void setSpectrum (const double* slopeRuleDb, const double* ceilingDb, double flatness) noexcept;
 
     /** Samples until the levels are judged again: a piece given to listen() must not go beyond. */
     [[nodiscard]] int samplesUntilTick() const noexcept { return tickSize - tickPosition; }
@@ -68,6 +74,7 @@ public:
         double sourceDb = -200.0;                      // octave below the cutoff, all channels
         std::array<double, kFeatures> feature {};      // levels below the cutoff, dB relative to it
         std::array<double, kMaxBands> slope {}, level {}; // slope rule and final estimate, dB relative to it
+        std::array<double, kMaxBands> held {};         // what the long-term ceiling takes off, dB (0 or less)
         double spread = 0.0, steady = 0.0, flatness = 0.5;
         long long sample = 0;                          // samples heard when it was made
     };
@@ -125,7 +132,9 @@ private:
     std::array<std::array<double, kFeatures + 1>, kWindow> ring {};
     std::array<double, kFeatures + 1> now {};
     int ringAt = 0;
-    std::array<double, kMaxBands> slopeRule {}, wanted {}, breathGain {}, breathStep {};
+    std::array<double, kMaxBands> slopeRule {}, ceiling {}, wanted {}, breathGain {}, breathStep {};
+    std::array<double, kMaxBands> longBand {};                // power of the estimates and of the source, summed over 3 s of programme
+    double longSource = 0.0;
     double flat = 0.5, flatTarget = 0.5, amountNow = 0.0, loudest = 0.0, spreadWeight = 0.0, spreadMean = 0.0, spreadSquare = 0.0;
     bool known = false;                                       // a first judgement has been made since reset()
     std::uint32_t random = 0x9e3779b9u;

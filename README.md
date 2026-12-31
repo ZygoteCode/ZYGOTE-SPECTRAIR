@@ -8,7 +8,7 @@ other under a single spectral budget.
 
 ![ZYGOTE SPECTRAIR user interface](docs/images/spectrair_ui_v0.6.png)
 
-> **Status: v0.6.0.** The engine is verified by 124 automated test cases and by objective
+> **Status: v0.6.1.** The engine is verified by 125 automated test cases and by objective
 > measurements on labelled synthetic material and on recordings of voices, guitars and songs with free licences
 > (validation reports of [v0.6](Research/Reports/VALIDATION_v0.6.md), [v0.5](Research/Reports/VALIDATION_v0.5.md),
 > [v0.4](Research/Reports/VALIDATION_v0.4.md), [v0.3](Research/Reports/VALIDATION_v0.3.md) and
@@ -138,11 +138,11 @@ Every number comes from the production DSP through the offline renderer, on sign
 reported latency. Synthetic material is labelled and seeded: it shows what the engine does to known signals and does not
 replace listening tests.
 
-### New in v0.6.0
+### New in v0.6
 
 ![LEARN page: what it heard, how sure it is, and three strengths](docs/images/spectrair_learn_v0.6.png)
 
-Measured on 81 recordings of people, guitars and songs that were not used to compute any constant or to take any decision
+Figures of v0.6.1 (v0.6.0 had a fault in Restore, see the [changelog](CHANGELOG.md)). Measured on 81 recordings of people, guitars and songs that were not used to compute any constant or to take any decision
 (VCTK, TSP, PTDB-TUG, VocalSet, URSing, GuitarSet and Creative Commons songs of the Free Music Archive; authors in
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)).
 
@@ -153,17 +153,19 @@ one ERB. RMS error of the level above the cut, and share of the bands more than 
 |---|---|---|---|---|
 | cut at 8 kHz, voiced sounds | 7.7 → **4.4 dB**, 27 → **5 %** | 9.7 → **5.2 dB**, 33 → **14 %** | 6.1 → **3.8 dB**, 18 → **9 %** | 5.8 → **4.3 dB**, 17 → **9 %** |
 | cut at 8 kHz, consonants, breaths, attacks | 6.9 → **5.0 dB** | 6.1 → **3.7 dB** | 4.5 → **2.8 dB** | 5.2 → **4.2 dB** |
-| cut at 4 kHz, voiced sounds | 12.4 → **8.8 dB**, 39 → **24 %** | 12.1 → **10.0 dB**, 29 → **25 %** | 8.8 → **7.2 dB**, 22 → **20 %** | 8.7 → **8.0 dB**, 30 → **19 %** |
-| cut at 4 kHz, consonants, breaths, attacks | 12.1 → **9.8 dB** | 13.0 → **8.8 dB** | 8.6 → **6.7 dB** | 7.9 → **8.1 dB** |
+| cut at 4 kHz, voiced sounds | 12.4 → **8.8 dB**, 39 → **24 %** | 12.1 → **9.7 dB**, 29 → **25 %** | 8.8 → **7.2 dB**, 22 → **20 %** | 8.7 → **8.0 dB**, 30 → **19 %** |
+| cut at 4 kHz, consonants, breaths, attacks | 12.1 → **9.8 dB** | 13.0 → **8.9 dB** | 8.6 → **6.7 dB** | 7.9 → **8.1 dB** |
 
 - Without Restore the same errors are 8 to 15 dB at 8 kHz and 17 to 27 dB at 4 kHz. Cut at 12 kHz
   little is left to hear and the two versions are alike (errors of 0.0 to 1.7 dB).
 - On real files the end of the band is found on 18 of 18 recordings coded as MP3 at 32 and 24 kbit/s and through a telephone
   line, on 17 of 18 sampled at 16 kHz; the error above it falls in every case (MP3 32 kbit/s 6.1 → 4.4 dB on voiced sounds, telephone
-  11.5 → 9.5). AAC and Opus encoders fill their own highs up to 18 kHz and more: there is nothing to restore there.
+  11.5 → 9.1). AAC and Opus encoders fill their own highs up to 18 kHz and more: there is nothing to restore there.
 - The texture is closer to a voice: between 8 and 12 kHz the envelope of sung vowels repeats with the pitch by 0.50 in the full
   recordings, 0.62 with v0.5 and 0.43 with v0.6 (read speech: 0.44, 0.60 and 0.43).
-- What is not better: songs cut at 4 kHz, away from the voiced sounds (7.9 → 8.1 dB, though 15 % of it is too loud instead of 24), and the
+- What is still there just below the cut stays as it is: more than 6 dB too loud in none of the 81 recordings, at 4 and at 8 kHz (v0.5: 2 and 7).
+- The balance over the whole recording, what a spectrum analyser shows above the cut, is off by 4.9 dB on average at 4 kHz and 4.2 dB at 8 kHz (v0.5: 6.8 and 5.9).
+- What is not better: songs come out about 3 dB darker than the full recording on average, where v0.5 was about right (with larger errors both ways); songs cut at 4 kHz, away from the voiced sounds (7.9 → 8.1 dB, though 15 % of it is too loud instead of 24), and the
   consonants of speech cut at 4 kHz are too loud a little more often (12 % instead of 10).
 
 **LEARN** hears one recording, and the settings it proposes are judged on *another* one of the same voice, guitar or song, through the
@@ -389,7 +391,7 @@ resonance is cut within about 20 ms (50 in v0.2), weaker ones a little later; tr
 
 ## Installation (Windows)
 
-1. Download `ZYGOTE-SPECTRAIR-v0.6.0-windows-x64-VST3.zip` from the
+1. Download `ZYGOTE-SPECTRAIR-v0.6.1-windows-x64-VST3.zip` from the
    [Releases](https://github.com/ZygoteCode/ZYGOTE-SPECTRAIR/releases) page and check it against
    `SHA256SUMS.txt`.
 2. Copy the whole **`ZYGOTE SPECTRAIR.vst3`** folder to `C:\Program Files\Common Files\VST3\`
@@ -398,7 +400,7 @@ resonance is cut within about 20 ms (50 in v0.2), weaker ones a little later; tr
    Fx | EQ. It works on mono, stereo and discrete surround tracks up to 9.1.6; an optional stereo
    sidechain input is available.
 
-A standalone application is in `ZYGOTE-SPECTRAIR-v0.6.0-windows-x64-Standalone.zip`. The binaries are
+A standalone application is in `ZYGOTE-SPECTRAIR-v0.6.1-windows-x64-Standalone.zip`. The binaries are
 not code-signed.
 
 ## Quick start
@@ -530,7 +532,7 @@ and `...\Standalone\ZYGOTE SPECTRAIR.exe`.
 
 ## Testing and measurement
 
-- `.\scripts\build.ps1` runs all 124 test cases (`ctest`): FFT against a double-precision reference on
+- `.\scripts\build.ps1` runs all 125 test cases (`ctest`): FFT against a double-precision reference on
   both instruction sets, every vectorised kernel against its portable version, STFT reconstruction, exact
   latency per mode and sample rate, resonance selectivity, level independence, Max Cut, low band, wide
   resonances, note profile, masking, formant tracking, restoration, block-size invariance and zero
@@ -539,7 +541,7 @@ and `...\Standalone\ZYGOTE SPECTRAIR.exe`.
   preset browser, LEARN, the song profile (first notes, repeatable bounces, session), the reference match, Zero
   Latency onsets, surround layouts and the LFE, instances that talk (groups, roles, timeline frames), Tonal Focus,
   Surgical Bass, the learned detector and the Algorithm of old and new sessions, noise evidence, Deep Range, De-Ess and
-  air of v0.5, Mid Air Focus and the presets of older versions, Restore's levels, breath and stereo image, LEARN's ear (different
+  air of v0.5, Mid Air Focus and the presets of older versions, Restore's levels, breath and stereo image, what it leaves alone below the cut, LEARN's ear (different
   sounds against a held note), its bands and its undo step, plug-in state, bypass, bus layouts, all factory presets,
   and loading the built VST3 through JUCE's VST3 host code.
 - Offline renderer `build\release\Tools\spectrair_render.exe` (`--in`, `--out`, `--sc`,
@@ -558,7 +560,7 @@ and `...\Standalone\ZYGOTE SPECTRAIR.exe`.
   `v05_presets.py` compares the factory presets that use air or De-Ess with those of v0.4; `spectrair_perf
   --algorithm 4|5` times the two algorithms. For v0.6: `v06_material.py` (which recordings fit, develop and judge),
   `v06_restore_fit.py` and `v06_evidence_fit.py` (they write the constants of Restore and of LEARN's ear), `v06_restore.py`,
-  `v06_texture.py`, `v06_codecs.py`, `v06_learn.py`, `v06_bands.py`, `v06_knobs.py` (the measurements) and `v06_validation.py` (the
+  `v06_balance.py`, `v06_texture.py`, `v06_codecs.py`, `v06_learn.py`, `v06_bands.py`, `v06_knobs.py` (the measurements) and `v06_validation.py` (the
   report, from the raw outputs in `Research/Reports/v0.6_raw`).
 - Datasets are optional local copies: `SPECTRAIR_VOCALSET`, `SPECTRAIR_PTDB`, and for v0.6 `SPECTRAIR_VCTK`, `SPECTRAIR_TSP`,
   `SPECTRAIR_URSING`, `SPECTRAIR_GUITARSET`, `SPECTRAIR_FMA`.
@@ -642,7 +644,7 @@ The engineering documentation is in Italian:
   seconds.
 - Restore invents plausible highs from the octave below the cutoff (from 3.25 kHz upwards); it cannot bring back what was lost. The level it guesses is off by 3 to 5 dB
   on average when the recording ends at 8 kHz and by 7 to 10 dB when it ends at 4 kHz; sung notes have clearer harmonics between 6
-  and 12 kHz than it makes. What an AAC or Opus file has already filled in is left as it is.
+  and 12 kHz than it makes; songs come out a little dark. What an AAC or Opus file has already filled in is left as it is.
 - The CPU of v0.6 was not measured. With Restore off the engine is that of v0.5.
 - The thresholds of the perceptual indicators come from noise reduction, loudspeaker and codec research.
 - Without AVX2 the engine needs about 1.5 to 2.5 times the CPU.

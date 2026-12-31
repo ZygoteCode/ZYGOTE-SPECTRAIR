@@ -4,6 +4,34 @@ All notable changes to ZYGOTE SPECTRAIR are documented here. Versions follow
 [Semantic Versioning](https://semver.org/); while the major version is 0 the software is in initial
 development and parameters or presets may still change.
 
+## [0.6.1] — 2026-12-31
+
+One fault of v0.6.0, found a few hours after its release by measuring what Restore does just *below* the end of a recording; the exam of v0.6.0 had
+only looked above it. If you use Restore, update. Everything else is as in v0.6.0.
+
+### Fixed
+- **Restore could bury what was left of a voice** (Algorithm v0.6, recordings that end between 3.3 and 7 kHz). Above the singer's formant many voices
+  fall as steeply as a filter does. v0.6.0 took that fall for the end of the recording, started up to 750 Hz too low and put new sound on top of the
+  faint highs that were still there: 9 to 29 dB too loud between 3.3 and 3.9 kHz in 9 of 80 sung recordings cut at 4 kHz. Two changes:
+  - below 7 kHz it starts where the recording really stops (one step lower at most, which is all that a telephone needs);
+  - on average over seconds, the new sound may exceed what the recording has right below its end by 8 dB at most, as all but about one in a hundred
+    full recordings do. The correction is slow and only lowers, so consonants keep their lead over vowels.
+
+  Of 250 recordings cut at 4 kHz none is now more than 6 dB too loud just below the cut. On the 81 that were never used for tuning: none at 4 and none at 8 kHz, against 2
+  and 7 with v0.5.
+- A recording with strong bass that ends at 4 kHz is found again, as in v0.5.
+
+### Measured
+- A new measurement, the long-term balance above the cut ([VALIDATION_v0.6.md](Research/Reports/VALIDATION_v0.6.md), section 3), for the 81 recordings: mean size of the error 6.8 → 4.9 dB
+  at 4 kHz and 5.9 → 4.2 dB at 8 kHz, v0.5 → v0.6.1. It also shows a weakness: songs come out about 3 dB darker than the full recording on average
+  (v0.5: about right, but with larger errors both ways).
+- The other results of Restore at 4 kHz, repeated: singing 12.1 → 9.7 dB on voiced sounds (v0.6.0: 10.0), telephones 11.5 → 9.1 (9.5). At 8 and 12 kHz the
+  figures do not change.
+
+### Compatibility
+- Sessions on Algorithm v0.5 and v0.4 are untouched (33 cases each, identical samples). Algorithm v0.6 now means the engine of this version: Restore
+  can sound different from v0.6.0, mostly on recordings that end below 7 kHz; with Restore off nothing changes.
+
 ## [0.6.0] — 2026-12-31
 
 Restore and LEARN are new. Everything else sounds exactly as in v0.5.0: with Restore off, Algorithm v0.6 is the v0.5 engine, and

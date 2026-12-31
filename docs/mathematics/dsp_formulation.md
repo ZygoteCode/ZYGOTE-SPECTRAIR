@@ -479,7 +479,9 @@ Medie e minimi quadrati, nessuna rete. Le costanti stimate vengono da registrazi
 ### 15.1 Restauro della banda (Algorithm v0.6, `Engine/ZHRE/LostBand.*`)
 Taglio $f_c$ dal rilevatore di §6.3, con tre differenze: cerca da 3,25 kHz (telefono), con un salto richiesto di 40 dB lì che scende a 25 dB a
 4,5 kHz; i primi cinque frame dopo il silenzio non contano (l'inizio della riproduzione a metà di un suono mette un gradino nello spettro);
-trovato il taglio, la generazione parte dove il livello ha lasciato di 10 dB le tre bande sotto, al massimo 1,25 kHz più in basso.
+trovato il taglio, da 7 kHz in su la generazione parte dove il livello ha lasciato di 10 dB le tre bande sotto, al massimo 1,25 kHz più in basso (la coda di un
+ricampionatore). Sotto i 7 kHz scende al massimo di 250 Hz, sotto i 6 di nulla (salvo il telefono, trovato a 4,25 kHz): sopra la formante del cantante una voce cade ripida quanto un
+filtro (v0.6.1).
 
 **Sorgente e bande.** $s$ è l'ottava $[f_c/2,\,0{,}97 f_c]$ (Butterworth passa-banda del sesto ordine). Sopra il taglio ci sono $M\le 8$ terzi
 d'ottava $[f_c2^{j/3},\,f_c2^{(j+1)/3}]$ fino a 20 kHz. Con ordine dispari (3 per lato) due bande vicine sono in quadratura sul bordo comune: la
@@ -507,6 +509,10 @@ in cui sta il 99 % dei fotogrammi, il risultato sotto il livello che un fotogram
 $$L_j=L^r_j+q\,(L^p_j-L^r_j),\qquad q=S(f_c;4{,}5,7{,}5\text{ kHz})\;\frac{1}{1+e^{\sigma_d-4}}$$
 Nelle canzoni $\sigma_d$ sta attorno a 3 dB (la pendenza si può continuare), nelle voci a 5-7 (cambia di continuo). Sotto i 4,5 kHz nessuna pendenza regge
 due ottave di estrapolazione.
+
+**Tetto lento** *(v0.6.1)*. In 169 registrazioni intere la densità di un terzo d'ottava sopra una frequenza supera quella appena sotto di oltre 8 dB in circa una su cento. Quindi, con
+$\langle\cdot\rangle$ la media su 3 s di programma pesata con la potenza della sorgente, $L_j\leftarrow L_j+\min\big(0,\;C_j-10\log_{10}\langle 10^{L_j/10}\rangle\big)$, dove $C_j$ è la densità media misurata in
+$[0{,}87,0{,}97]f_c$ (da 7 kHz in su $[0{,}80,0{,}87]f_c$) più 8 dB, riportata alla larghezza della banda. Abbassa tutti i momenti insieme: il rapporto fra consonanti e vocali non cambia.
 
 **Quanta parte armonica.** $\tau_j=\big(1-S(F;0{,}30,0{,}50)\big)\,e^{-0{,}6\,d_j}$, con $F$ la piattezza spettrale dell'ottava sotto il taglio e $d_j$ la distanza in
 ottave dal taglio. In registrazioni integre lo spettro diventa rumore allontanandosi, allo stesso modo in voci, chitarre e canzoni; con questa legge la

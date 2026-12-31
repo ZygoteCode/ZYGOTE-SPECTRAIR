@@ -134,8 +134,8 @@ void BandRestorer::analyse (const float* power) noexcept
         if (b + 1 < bands)
             above = std::max (above, levelDb[(std::size_t) b + 1]);
         // v0.6: from 3.25 kHz (telephones), and the lower the edge the deeper the drop has to be, because voices fall steeply
-        // there on their own (up to 28 dB at 3.25 kHz, 22 dB at 4 kHz among 110 recordings; a telephone falls by 45 and more).
-        const double needed = rebuilt ? kDropDb + (kTelephoneDropDb - kDropDb) * clamp01 ((4500.0 - edge) / 1250.0) : kDropDb;
+        // there on their own (up to 28 dB at 3.25 kHz, 24 dB at 4 kHz among 169 recordings; a telephone falls by 45 and more).
+        const double needed = rebuilt ? kDropDb + (kTelephoneDropDb - kDropDb) * clamp01 ((4250.0 - edge) / 1000.0) : kDropDb;
         if (b + 4 < bands && edge <= kHighestCutoffHz && (rebuilt || edge >= 2.0 * kLowestHz) && below - above >= needed)
             found = edge;
         else if (found > 0.0)
@@ -145,9 +145,13 @@ void BandRestorer::analyse (const float* power) noexcept
     {
         // A resampler leaves images above the end of the band, a gentle filter a slope: what is generated starts where the
         // level has left the three bands below it by 10 dB, at most 1.25 kHz lower. Without this a file made at 16 kHz kept a
-        // hole of almost 1 kHz.
+        // hole of almost 1 kHz. Below 7 kHz it goes down by one band at most, below 6 kHz by none, but for the one that a
+        // telephone needs (sampled at 8 kHz, it is found at 4.25 kHz): above the singer's formant a voice falls as steeply as a
+        // filter, and what is still there was buried under the new sound (v0.6.0, some singers cut at 4 kHz: 9 to 29 dB too
+        // loud at 3.3 to 3.9 kHz).
         int b = (int) std::lround ((found - kLowestHz) / kBandHz);
-        for (int step = 0; step < 5 && b > 5; ++step, --b)
+        const int most = found >= kSteepVoicesHz ? 5 : found >= 6000.0 || (found > 4000.0 && found < 4500.0) ? 1 : 0;
+        for (int step = 0; step < most && b > 5; ++step, --b)
             if (levelDb[(std::size_t) b - 1] > (levelDb[(std::size_t) b - 2] + levelDb[(std::size_t) b - 3] + levelDb[(std::size_t) b - 4]) / 3.0 - 10.0)
                 break;
         found = kLowestHz + b * kBandHz;
@@ -205,11 +209,24 @@ void BandRestorer::judgeSpectrum (const float* power, double slope, double level
     if (lost.numBands() == 0)
         return;
     // The same slope, band by band: the level of 250 Hz at the middle of each band, times its width.
-    double rule[LostBand::kMaxBands] {};
+    double rule[LostBand::kMaxBands] {}, ceiling[LostBand::kMaxBands] {};
+    // What the recording has right below the cutoff. From 7 kHz up a little further away: there the last bands may be the slope of
+    // a resampler, and voices do not fall that steeply on their own.
+    const double from = cutoff * (cutoff < kSteepVoicesHz ? 0.87 : 0.80), to = cutoff * (cutoff < kSteepVoicesHz ? 0.97 : 0.87);
+    double edge = 0.0;
+    int count = 0;
+    for (int b = 0; b < bands; ++b)
+        if (const double f = kLowestHz + (b + 0.5) * kBandHz; f >= from && f <= to)
+        {
+            edge += ltas[(std::size_t) b];
+            ++count;
+        }
+    const double most = count > 0 ? powerToDb (edge / count) + LostBand::kMostJumpDb : 300.0;
     for (int j = 0; j < lost.numBands(); ++j)
     {
-        const double lo = lost.lowEdge (j), hi = lost.highEdge (j);
-        rule[j] = levelAtCutoff + (slope - 6.0) * std::log2 (std::sqrt (lo * hi) / cutoff) + powerToDb ((hi - lo) / kBandHz) - powerToDb (source);
+        const double lo = lost.lowEdge (j), hi = lost.highEdge (j), width = powerToDb ((hi - lo) / kBandHz) - powerToDb (source);
+        rule[j] = levelAtCutoff + (slope - 6.0) * std::log2 (std::sqrt (lo * hi) / cutoff) + width;
+        ceiling[j] = most + width;
     }
     // Tone or noise just below the cutoff: flatness of the two halves of the octave, so that its slope does not count.
     auto flatness = [&] (double lo, double hi) {
@@ -222,7 +239,7 @@ void BandRestorer::judgeSpectrum (const float* power, double slope, double level
         }
         return std::exp2 (logs / (k1 - k0)) / (sum / (k1 - k0) + 1.0e-20);
     };
-    lost.setSpectrum (rule, std::sqrt (flatness (0.5 * cutoff, 0.7 * cutoff) * flatness (0.7 * cutoff, 0.97 * cutoff)));
+    lost.setSpectrum (rule, ceiling, std::sqrt (flatness (0.5 * cutoff, 0.7 * cutoff) * flatness (0.7 * cutoff, 0.97 * cutoff)));
 }
 
 void BandRestorer::processRebuilt (const float* const* in, float* const* out, int numChannels, int n) noexcept

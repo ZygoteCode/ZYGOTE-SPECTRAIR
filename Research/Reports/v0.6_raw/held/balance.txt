@@ -1,0 +1,21 @@
+held, 81 recordings: level minus the full recording's, dB; median (half of the recordings between), mean size of the error
+   4 k  read   v0.5     above  -1.8 ( -5.1 to  +3.5)   5.1   below  +0.8   0.9, buried  0   missed 0 of 27
+   4 k  read   v0.6     above  -0.4 ( -4.6 to  +2.0)   3.8   below  +0.6   0.8, buried  0   missed 0 of 27
+   4 k  sung   v0.5     above  -4.9 (-12.0 to  +6.7)  10.3   below  +0.6   1.3, buried  1   missed 0 of 24
+   4 k  sung   v0.6     above  -1.3 ( -6.5 to  +4.5)   6.4   below  +0.4   0.9, buried  0   missed 0 of 24
+   4 k  guitar v0.5     above  -5.4 (-10.3 to  +1.0)   6.1   below  +0.1   0.6, buried  0   missed 1 of 10
+   4 k  guitar v0.6     above  -3.6 ( -5.2 to  -2.8)   4.4   below  +0.4   0.4, buried  0   missed 0 of 10
+   4 k  music  v0.5     above  +1.0 ( -3.2 to  +5.8)   5.2   below  +0.6   1.6, buried  1   missed 0 of 20
+   4 k  music  v0.6     above  -3.6 ( -5.5 to  +0.5)   4.9   below  +0.2   0.3, buried  0   missed 0 of 20
+   4 k  all    v0.5     above  -1.7 ( -6.5 to  +3.8)   6.8   below  +0.6   1.2, buried  2   missed 1 of 81
+   4 k  all    v0.6     above  -2.7 ( -5.3 to  +2.3)   4.9   below  +0.4   0.7, buried  0   missed 0 of 81
+   8 k  read   v0.5     above  -0.8 ( -3.7 to  +2.3)   3.9   below  +0.4   1.0, buried  0   missed 0 of 27
+   8 k  read   v0.6     above  -2.4 ( -5.7 to  +0.2)   4.0   below  +0.5   0.6, buried  0   missed 0 of 27
+   8 k  sung   v0.5     above  +6.9 ( -2.3 to +12.6)   9.2   below  +0.5   2.8, buried  6   missed 1 of 24
+   8 k  sung   v0.6     above  -0.2 ( -3.6 to  +3.9)   4.1   below  +0.3   0.4, buried  0   missed 0 of 24
+   8 k  guitar v0.5     above  -0.4 ( -0.6 to  +2.5)   2.0   below  +0.5   0.5, buried  0   missed 1 of 10
+   8 k  guitar v0.6     above  -1.4 ( -3.7 to  -0.5)   2.4   below  +0.7   0.6, buried  0   missed 0 of 10
+   8 k  music  v0.5     above  +0.7 ( -2.9 to  +4.7)   6.5   below  +0.5   1.5, buried  1   missed 1 of 20
+   8 k  music  v0.6     above  -3.0 ( -4.5 to  -0.3)   5.5   below  +0.4   0.3, buried  0   missed 1 of 20
+   8 k  all    v0.5     above  +0.7 ( -2.9 to  +5.3)   5.9   below  +0.5   1.6, buried  7   missed 3 of 81
+   8 k  all    v0.6     above  -1.4 ( -4.5 to  +0.7)   4.2   below  +0.4   0.5, buried  0   missed 1 of 81

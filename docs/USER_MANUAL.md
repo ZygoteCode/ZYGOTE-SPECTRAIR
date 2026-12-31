@@ -22,7 +22,7 @@ Il coordinamento (ZSCI) evita che l'aria ricrei ciò che la soppressione ha tolt
 trasformazione totale: quando si chiede troppo, il motore riduce prima l'enhancement e poi la soppressione.
 
 ## 2. Installazione (Windows 10/11, 64 bit)
-1. Scarica `ZYGOTE-SPECTRAIR-v0.6.0-windows-x64-VST3.zip` dalla pagina Releases del repository.
+1. Scarica `ZYGOTE-SPECTRAIR-v0.6.1-windows-x64-VST3.zip` dalla pagina Releases del repository.
 2. Copia l'intera cartella **`ZYGOTE SPECTRAIR.vst3`** in `C:\Program Files\Common Files\VST3\` (servono i diritti di
    amministratore); se c'è una versione precedente, sostituiscila.
 3. Fai rileggere i plug-in all'host: compare come **ZYGOTE SPECTRAIR** di **ZygoteCode** (Fx | EQ). È disponibile anche
@@ -214,7 +214,7 @@ partenza. I tuoi vengono salvati in `Documenti\ZYGOTE SPECTRAIR\Presets\User`.
   alla cieca c'è (`Research/Experiments/v04_listening.py`). I confronti misurati con altri prodotti sono in
   `Research/Reports/COMPETITORS_v0.5.md`, con versioni e limiti.
 - **Restore inventa**: indovina il livello degli acuti da ciò che c'è sotto il taglio e sbaglia in media di 3-5 dB quando la registrazione finisce a 8 kHz, di 7-10 dB
-  quando finisce a 4 kHz (telefono). Fra 6,5 e 12 kHz le note cantate hanno armoniche più nitide di quelle che genera. File AAC e Opus riempiono da soli i loro
+  quando finisce a 4 kHz (telefono). Sulle canzoni resta in media circa 3 dB più scuro dell'originale: se serve, aggiungi un po' di High Air. Fra 6,5 e 12 kHz le note cantate hanno armoniche più nitide di quelle che genera. File AAC e Opus riempiono da soli i loro
   acuti: lì non c'è un taglio da trovare.
 - **LEARN** giudica con le misure, non con l'orecchio: con pochi suoni, o con una risonanza di pochi decibel, può non vederla; una gobba propria della voce o dello
   strumento può ancora sembrargli aggiunta (la percentuale serve a questo). Se non sei d'accordo, Undo.

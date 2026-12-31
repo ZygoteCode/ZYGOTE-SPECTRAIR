@@ -89,6 +89,9 @@ void LostBand::reset() noexcept
     for (auto* a : { &wanted, &breathGain, &breathStep })
         a->fill (0.0);
     slopeRule.fill (-12.0);
+    ceiling.fill (kHighestDb);
+    longBand.fill (0.0);
+    longSource = 0.0;
     ringAt = tickPosition = delayAt = 0;
     flat = flatTarget = 0.5;
     loudest = spreadWeight = spreadMean = spreadSquare = amountNow = 0.0;
@@ -155,10 +158,13 @@ void LostBand::setCutoff (double hz) noexcept
     }
 }
 
-void LostBand::setSpectrum (const double* slopeRuleDb, double flatness) noexcept
+void LostBand::setSpectrum (const double* slopeRuleDb, const double* ceilingDb, double flatness) noexcept
 {
     for (int j = 0; j < bands; ++j)
+    {
         slopeRule[(std::size_t) j] = std::clamp (slopeRuleDb[j], kLowestDb, kHighestDb);
+        ceiling[(std::size_t) j] = std::clamp (ceilingDb[j], kLowestDb, kHighestDb);
+    }
     flatTarget = clamp01 (flatness);
 }
 
@@ -364,7 +370,8 @@ void LostBand::judge() noexcept
     // How steady the local slope just below the cutoff is, over 3 s of programme (not of its pauses).
     const double decay = std::exp2 (-tickSize / fs / 1.5);
     loudest = std::max (source, loudest * decay);
-    if (source > 1.0e-4 * loudest)
+    const bool programme = source > 1.0e-4 * loudest;
+    if (programme)
     {
         const double d = last.feature[0] - last.feature[1];
         spreadWeight = 1.0 + aSpread * spreadWeight;
@@ -380,10 +387,17 @@ void LostBand::judge() noexcept
 
     std::array<double, kMaxBands> lines {};
     fittedLevels (cutoff, last.feature.data(), bands, lines.data());
+    if (programme)
+        longSource = source + aSpread * longSource;
     for (std::size_t j = 0; j < (std::size_t) bands; ++j)
     {
         last.slope[j] = slopeRule[j];
-        last.level[j] = std::clamp (lines[j] + last.steady * (slopeRule[j] - lines[j]), kLowestDb, kHighestDb);
+        const double estimate = std::clamp (lines[j] + last.steady * (slopeRule[j] - lines[j]), kLowestDb, kHighestDb);
+        // The ceiling holds the average of the estimates over seconds, not the single moment.
+        if (programme)
+            longBand[j] = source * dbToPower (estimate) + aSpread * longBand[j];
+        last.held[j] = longSource > 0.0 ? std::min (0.0, ceiling[j] - powerToDb (longBand[j] / longSource)) : 0.0;
+        last.level[j] = std::max (kLowestDb, estimate + last.held[j]);
         wanted[j] = known ? last.level[j] + aLevel * (wanted[j] - last.level[j]) : last.level[j];
     }
     known = true;

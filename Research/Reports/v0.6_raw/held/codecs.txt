@@ -1,9 +1,9 @@
 held, 18 recordings: found at (median Hz, end of the band in brackets), after s | RMS error above it, voiced / unvoiced (dB)
 MP3 64k        v0.5: 16/18 at  16500 ( 16750),  1.6 s |   0.0 /   0.0   v0.6: 16/18 at  16500 ( 16750),  1.6 s |   0.0 /   0.0
 MP3 32k        v0.5: 18/18 at   8125 (  8500),  1.6 s |   6.1 /   6.3   v0.6: 18/18 at   8000 (  8500),  1.6 s |   4.4 /   4.1
-MP3 24k        v0.5: 18/18 at   6000 (  6250),  1.5 s |   8.7 /  13.2   v0.6: 18/18 at   6000 (  6250),  1.6 s |   7.1 /  10.0
+MP3 24k        v0.5: 18/18 at   6000 (  6250),  1.5 s |   8.7 /  13.2   v0.6: 18/18 at   6000 (  6250),  1.6 s |   7.1 /  10.2
 AAC 48k        v0.5:  3/18 at  18750 ( 20000),  1.5 s |   nan /   nan   v0.6:  3/18 at  18750 ( 20000),  1.6 s |   nan /   nan
 Opus 24k       v0.5:  0/18 at    nan ( 20000),  nan s |   nan /   nan   v0.6:  0/18 at    nan ( 20000),  nan s |   nan /   nan
 Opus 16k       v0.5:  0/18 at    nan ( 20000),  nan s |   nan /   nan   v0.6:  0/18 at    nan ( 20000),  nan s |   nan /   nan
 16 kHz file    v0.5: 17/18 at   9000 ( 16000),  1.8 s |   3.9 /   4.5   v0.6: 17/18 at   8750 ( 16000),  1.6 s |   3.4 /   2.6
-telephone      v0.5: 18/18 at   4250 (  4500),  1.5 s |  11.5 /  12.2   v0.6: 18/18 at   4000 (  4500),  1.6 s |   9.5 /  10.7
+telephone      v0.5: 18/18 at   4250 (  4500),  1.5 s |  11.5 /  12.2   v0.6: 18/18 at   4000 (  4500),  1.6 s |   9.1 /  10.9

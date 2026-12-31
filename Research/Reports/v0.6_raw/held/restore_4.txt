@@ -2,8 +2,8 @@ held: bias / RMS error (dB) / share more than 6 dB over (%), bands above the cut
     cut  group   frames                     missing                    v0.5                    v0.6
     4 k  read    voiced        -13.8 / 19.2 /   0      +5.1 / 12.4 /  39      +1.3 /  8.8 /  24 
     4 k  read    unvoiced      -16.8 / 24.3 /   0      -4.7 / 12.1 /  10      -2.9 /  9.8 /  12 
-    4 k  sung    voiced        -13.9 / 19.4 /   0      +2.6 / 12.1 /  29      +1.6 / 10.0 /  25 
-    4 k  sung    unvoiced      -14.5 / 20.2 /   0      -7.0 / 13.0 /   7      -4.3 /  8.8 /   5 
+    4 k  sung    voiced        -13.9 / 19.4 /   0      +2.6 / 12.1 /  29      +1.4 /  9.7 /  25 
+    4 k  sung    unvoiced      -14.5 / 20.2 /   0      -7.0 / 13.0 /   7      -4.5 /  8.9 /   5 
     4 k  guitar  voiced        -11.6 / 18.0 /   0      +1.3 /  8.8 /  22      +1.3 /  7.2 /  20 
     4 k  guitar  unvoiced      -11.4 / 16.9 /   0      -2.9 /  8.6 /  11      -1.7 /  6.7 /  10 
     4 k  music   voiced        -18.5 / 24.1 /   0      +3.6 /  8.7 /  30      +0.8 /  8.0 /  19 
